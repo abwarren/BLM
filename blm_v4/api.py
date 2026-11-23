@@ -3205,6 +3205,77 @@ def v4_scorecard() -> dict:
     }
 
 
+# ── BLM LEDGER STEP 1 (directive 2026-11-23) ──────────────────────────
+# ONE read-only row per (game, checkpoint) joining the alert, the gate, the
+# execution and the result, with each block separately labelled and each
+# carrying the row it came from.  Additive: every existing endpoint above is
+# untouched, and the old pages keep serving exactly what they served before.
+# No schema, no writes: ``blm_v4.ledger`` opens each store ``mode=ro``.
+
+def _pace_by_slug() -> dict:
+    """The same cached league reference the /live payload serves, keyed by
+    canonical competition slug — the ledger's ``strength`` must be the number
+    the alert block reports, not a second computation of it."""
+    try:
+        conn = _connect()
+        try:
+            return _pace_reference(conn) or {}
+        finally:
+            conn.close()
+    except Exception:
+        return {}
+
+
+def _league_avg_for(reference: dict):
+    def avg_for(slug: str):
+        entry = (reference or {}).get(slug) or {}
+        value = entry.get("avg_pace")
+        return value if isinstance(value, (int, float)) else None
+    return avg_for
+
+
+@router.get("/ledger")
+def v4_ledger(window: int = Query(24, ge=1, le=168),
+               state: str = Query(""),
+               league: str = Query(""),
+               date: str = Query(""),
+               cursor: str = Query(""),
+               until: str = Query(""),
+               limit: int = Query(200, ge=1, le=500)) -> dict:
+    """The merged ledger — one row per (game_id, checkpoint).
+
+    Window defaults to 24 h, capped at 7 d.  ``until`` pins the window's end
+    so a classification is reproducible while the resolver is live.  Ordering
+    is (trigger_at DESC, game_id, checkpoint) and ``cursor`` is a keyset over
+    that same tuple, so pages cannot overlap or skip.
+    """
+    from blm_v4 import ledger as ledger_mod
+    return ledger_mod.build_rows(
+        window_hours=window, until=until or None, state=state, league=league,
+        date=date, cursor=cursor or None, limit=limit,
+        league_avg_for=_league_avg_for(_pace_by_slug()))
+
+
+@router.get("/ledger/{game_id}/{checkpoint}")
+def v4_ledger_detail(game_id: str, checkpoint: str) -> dict:
+    """The deep evidence behind ONE ledger row (loaded on row expand).
+
+    Same four blocks as the list row, plus the trigger snapshot, the gate's
+    recorded evidence, the reconciliation cause from ``checks_json``, the
+    execution's audit trail (balance evidence) and the receipt.  A key with
+    no trigger is a 404 — the ledger never invents a row.
+    """
+    from blm_v4 import ledger as ledger_mod
+    key = int(checkpoint) if str(checkpoint).isdigit() else checkpoint
+    detail = ledger_mod.build_detail(
+        game_id, str(key),
+        league_avg_for=_league_avg_for(_pace_by_slug()))
+    if detail is None:
+        raise HTTPException(status_code=404,
+                            detail="no trigger for this game/checkpoint")
+    return detail
+
+
 @router.get("/trends")
 def v4_trends() -> dict:
     """Historical market & time-of-day trends over CLEAN games only.

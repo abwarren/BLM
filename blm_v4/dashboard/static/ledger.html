@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BLM — Ledger</title>
+  <link rel="stylesheet" href="/static/ledger.css">
+</head>
+<body>
+  <!-- BLM LEDGER (Step 1).  This page reads ONLY /api/v4/ledger and
+       /api/v4/ledger/{game_id}/{checkpoint}: every line, verdict, status and
+       final is served verbatim, and nothing here compares numbers. -->
+  <header class="lg-head">
+    <h1>BLM Ledger</h1>
+    <div class="lg-window" id="lgWindow"></div>
+  </header>
+
+  <section class="lg-counters" id="lgCounters" aria-label="counters"></section>
+
+  <form class="lg-filters" id="lgFilters">
+    <label>State
+      <select name="state">
+        <option value="">all</option>
+        <option value="live">live</option>
+        <option value="triggered">triggered</option>
+        <option value="qualified">qualified</option>
+        <option value="bet">bet</option>
+        <option value="unconfirmed">unconfirmed</option>
+        <option value="settled">settled</option>
+        <option value="unresolved">unresolved</option>
+      </select>
+    </label>
+    <label>League <input name="league" placeholder="e.g. betual-nba" size="14"></label>
+    <label>Date <input name="date" placeholder="YYYY-MM-DD" size="11"></label>
+    <label>Window
+      <select name="window">
+        <option value="24">24 h</option>
+        <option value="72">3 d</option>
+        <option value="168">7 d</option>
+      </select>
+    </label>
+    <button type="submit">Apply</button>
+    <button type="button" id="lgReset">Reset</button>
+  </form>
+
+  <p class="lg-note" id="lgNote"></p>
+
+  <table class="lg-table">
+    <thead>
+      <tr>
+        <th>UTC</th><th>League</th><th>Game</th><th>Score / progress</th>
+        <th>Frozen line</th><th>Strength</th><th>Qualified</th>
+        <th>Bet</th><th>Final</th><th>Verdict</th><th>State</th>
+      </tr>
+    </thead>
+    <tbody id="lgRows"></tbody>
+  </table>
+
+  <button type="button" class="lg-more" id="lgMore" hidden>Load more</button>
+
+  <script src="/static/ledger.js"></script>
+</body>
+</html>
