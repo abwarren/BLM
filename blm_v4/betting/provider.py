@@ -416,6 +416,16 @@ class PokerBetBrowserProvider(BetProvider):
     #: id (PokerBet renders it as the profile's account number).
     ACCOUNT_ENV = "BLM_EXPECTED_ACCOUNT_ID"
 
+    #: A BLIND identity read is retried before it is believed.  The SPA
+    #: re-renders on navigation, so a single DOM read taken moments after a
+    #: claim can see no identity while the account is perfectly signed in
+    #: (observed live 2026-11-23: two ACCOUNT_MISMATCH blocks 86 ms after
+    #: their claim, each from one read).  Empty reads are retried; a
+    #: readable-but-WRONG id is not, because retrying that would turn a real
+    #: account swap into a placed bet on the wrong account.
+    ACCOUNT_READ_ATTEMPTS = 3
+    ACCOUNT_READ_SETTLE_S = 0.5
+
     @property
     def _auto_live_account(self) -> bool:
         """True when the operator authorized "the account already signed in".
@@ -468,20 +478,8 @@ class PokerBetBrowserProvider(BetProvider):
         # pinned; otherwise an unreadable page would exempt itself from GATE 8.
         return self._auto_live_account or bool(self.configured_account_id)
 
-    @property
-    def authenticated_account_id(self) -> Optional[str]:
-        """The account the BROWSER is signed into, read live (never cached).
-
-        The adapter reads the numeric PokerBet user id when the session
-        exposes it, and otherwise the signed-in account's email from the
-        bookmaker's own ``LaUserDetails`` cookie (a session that was restored
-        from cookies has no localStorage auth blob).  None means unprovable,
-        which the guard treats as a refusal, never as a match.
-
-        With ``BLM_EXPECTED_ACCOUNT_ID=auto`` the first readable identity is
-        pinned as the authorized account; later reads are compared against
-        that pin, so signing into a different account blocks the bet.
-        """
+    def _read_account_once(self) -> Optional[str]:
+        """ONE live read of the signed-in account; None means unreadable."""
         try:
             self._wire()
         except Exception:
@@ -493,17 +491,50 @@ class PokerBetBrowserProvider(BetProvider):
             account = rd()
         except Exception:
             return None
-        account = str(account or "").strip()
-        if not account:
-            return None
-        if self._auto_live_account and not getattr(
-                self, "_pinned_live_account", None):
-            self._pinned_live_account = account
-        return account
+        return str(account or "").strip() or None
 
-    def _gate(self, command: dict, stake_amount: float) -> dict:
+    @property
+    def authenticated_account_id(self) -> Optional[str]:
+        """The account the BROWSER is signed into, read live (never cached).
+
+        The adapter reads the numeric PokerBet user id when the session
+        exposes it, and otherwise the signed-in account's email from the
+        bookmaker's own ``LaUserDetails`` cookie (a session that was restored
+        from cookies has no localStorage auth blob).  None means unprovable,
+        which the guard treats as a refusal, never as a match.
+
+        An EMPTY read is retried (``ACCOUNT_READ_ATTEMPTS`` over roughly
+        ``ACCOUNT_READ_SETTLE_S`` each) so a mid-render page is not mistaken
+        for a missing session; the settle lets the SPA finish re-rendering,
+        and every attempt performs a fresh DOM read.  A read that returns a
+        DIFFERENT id is returned immediately: that is a real identity, and
+        the guard must be free to refuse it.
+
+        With ``BLM_EXPECTED_ACCOUNT_ID=auto`` the first readable identity is
+        pinned as the authorized account; later reads are compared against
+        that pin, so signing into a different account blocks the bet.
+        """
+        attempts = max(1, int(self.ACCOUNT_READ_ATTEMPTS))
+        for attempt in range(attempts):
+            account = self._read_account_once()
+            if account:
+                if self._auto_live_account and not getattr(
+                        self, "_pinned_live_account", None):
+                    self._pinned_live_account = account
+                return account
+            if attempt + 1 < attempts:
+                time.sleep(max(0.0, float(self.ACCOUNT_READ_SETTLE_S)))
+        return None
+
+    def _gate(self, command: dict, stake_amount: float,
+              timer=None) -> dict:
         """Resolve → select → verify the betslip → PRICE/STAKE gate, then STOP.
-        Never submits.  Returns {ready, reason, ...}."""
+        Never submits.  Returns {ready, reason, ...}.
+
+        ``timer`` (a ``blm_v4.timing.StageTimer``) records how long each stage
+        actually took.  Instrumentation is strictly optional: every mark is
+        already exception-free, so a timing fault can never block a bet.
+        """
         from blm_v4.execution.browser_bridge import BrowserBridge  # noqa: F401
         try:
             obs = self._bridge.observe(command)
@@ -511,6 +542,8 @@ class PokerBetBrowserProvider(BetProvider):
             raise
         except Exception as e:
             raise ProviderUnavailable(str(e)[:300])
+        if timer is not None:
+            timer.mark("market")
         if obs is None:
             return {"ready": False, "reason": "MARKET_NOT_RESOLVED"}
         try:
@@ -518,6 +551,8 @@ class PokerBetBrowserProvider(BetProvider):
                 return {"ready": False, "reason": "SELECTION_NOT_ADDED"}
         except Exception as e:
             return {"ready": False, "reason": "CLICK_ERROR", "detail": str(e)[:200]}
+        if timer is not None:
+            timer.mark("click")
         # betslip verify — a click is never proof
         try:
             from blm_v4.execution.betslip_verifier import (
@@ -529,6 +564,8 @@ class PokerBetBrowserProvider(BetProvider):
                             position=str(command.get("selection") or "UNDER"),
                             game_id=str(command.get("game_id") or "") or None)
             check = verify_leg_in_betslip(self._adapter, sel, obs.line, obs.price)
+            if timer is not None:
+                timer.mark("verify")
             if check.outcome != VERIFIED:
                 return {"ready": False, "reason": check.outcome}
         except Exception as e:
@@ -545,6 +582,8 @@ class PokerBetBrowserProvider(BetProvider):
             gate = prep(float(stake_amount), obs)
         except Exception as e:
             return {"ready": False, "reason": "GATE_ERROR", "detail": str(e)[:200]}
+        if timer is not None:
+            timer.mark("stake")
         return gate if isinstance(gate, dict) else {"ready": False,
                                                     "reason": "GATE_NO_RESULT"}
 
@@ -552,6 +591,8 @@ class PokerBetBrowserProvider(BetProvider):
                selection: str, price: Optional[float],
                stake_amount: float, market: str = "TOTAL",
                line: Optional[float] = None) -> dict:
+        from blm_v4.timing import StageTimer, timed_stages
+        timer = StageTimer()
         try:
             self._wire()
         except Exception as e:
@@ -561,6 +602,10 @@ class PokerBetBrowserProvider(BetProvider):
             self._register_game(str(game_id))
         except Exception:
             raise ProviderUnavailable("event registration failed")
+        # attach + event registration: the "navigate" stage.  In the gate-only
+        # path the actual page navigation is inside observe(), so it lands in
+        # "market" instead — the split is honest about what was measured.
+        timer.mark("navigate")
         command = {"game_id": str(game_id), "alert_id": alert_id,
                    "event": self._event_label(str(game_id)),
                    "market": market, "selection": selection,
@@ -568,15 +613,17 @@ class PokerBetBrowserProvider(BetProvider):
 
         # ── gate-only: prove the chain reaches GATE_READY, never submit ──
         if not self._live:
-            gate = self._gate(command, stake_amount)
+            gate = self._gate(command, stake_amount, timer=timer)
             if not gate.get("ready"):
                 return {"status": "FAILED", "provider_ref": None,
                         "error_code": gate.get("reason") or "GATE_NOT_READY",
-                        "error_message": f"gate not ready: {gate.get('reason')}"}
+                        "error_message": f"gate not ready: {gate.get('reason')}",
+                        "timings": timed_stages(timer)}
             return {"status": "ACCEPTED",
                     "provider_ref": f"gate-ready-{execution_id}",
                     "error_code": None,
-                    "error_message": "GATE_READY — no submit (gate-only mode)"}
+                    "error_message": "GATE_READY — no submit (gate-only mode)",
+                    "timings": timed_stages(timer)}
 
         # ── live: the SECOND INTERLOCK is re-checked HERE, at the final
         # submission boundary — after the gate, immediately before the click.
@@ -587,7 +634,8 @@ class PokerBetBrowserProvider(BetProvider):
                     "error_code": "SUBMIT_NOT_AUTHORIZED",
                     "error_message": ("BETTING_BROWSER_SUBMIT is not enabled "
                                       "— real submission refused at the "
-                                      "submission boundary")}
+                                      "submission boundary"),
+                    "timings": timed_stages(timer)}
 
         # ── the gate ran inside place_parlay; the outcome is honest ──
         try:
@@ -602,12 +650,16 @@ class PokerBetBrowserProvider(BetProvider):
         if status not in ("SUBMITTED", "ACCEPTED", "REJECTED", "FAILED",
                           "UNKNOWN"):
             raise ProviderAmbiguous(f"unmapped bridge status {status!r}")
+        timer.mark("response")
         return {"status": status, "provider_ref": out.get("provider_ref"),
                 "error_code": out.get("error_code"),
                 "error_message": out.get("error_message"),
                 "odds_accepted": out.get("odds_accepted"),
                 "observed_odds": out.get("observed_odds"),
-                "observed_line": out.get("observed_line")}
+                "observed_line": out.get("observed_line"),
+                # the bridge times each attempt in finer detail (navigate,
+                # market, click, verify, response); fall back to ours
+                "timings": out.get("timings") or timed_stages(timer)}
 
 
 def provider_from_config(cfg) -> BetProvider:

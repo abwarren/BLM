@@ -37,6 +37,7 @@ from blm_v4.betting import command as _command
 from blm_v4.betting import ladder as _ladder
 from blm_v4.betting import settlement as _settlement
 from blm_v4.betting import stake as _stake
+from blm_v4.util import finite_float as _finite
 from blm_v4.trade_window import (EXEC_MIN_PROGRESS_PCT,
                                  execution_window_reason, score_reason,
                                  exec_price_reason)
@@ -50,15 +51,17 @@ STATUS_FAILED = "FAILED"
 STATUS_CANCELLED = "CANCELLED"
 STATUS_UNKNOWN = "UNKNOWN"
 
+#: Refusals that are provably MONEY-FREE and transient: the browser could not
+#: be seen at all, or the transport could not be reached.  A claim burned by
+#: one of these is re-opened by the store (same row, fresh quote) instead of
+#: costing the game its checkpoint.  Kill switch, limits, ambiguity and a
+#: bookmaker rejection are deliberately NOT here — those stay terminal.
+TRANSIENT_CLAIM_BLOCKS = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE")
 
-def _finite(value: Any) -> Optional[float]:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
+#: How many times ONE idempotency key may be claimed (first claim included).
+#: Bounded so a permanently blind browser cannot loop on a checkpoint all
+#: night — it pays 3 attempts, then the key is terminal again.
+CLAIM_ATTEMPTS_MAX = 3
 
 
 def _alert_age_s(game: dict) -> Optional[float]:
@@ -81,12 +84,17 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
              enabled: bool, unit_price: Optional[float],
              stats: dict, claim: bool = True,
              game_enabled: bool = True,
-             balance: Optional[float] = None) -> dict:
+             balance: Optional[float] = None,
+             provider=None) -> dict:
     """Evaluate ONE game's payload as a potential execution candidate.
 
     Returns ``{"decision": "EXECUTE"|"NO_BET"|"WOULD_BET", "reason":
     ..., "candidate": {...}|None}``.  In DRY_RUN a passing evaluation is
     reported as ``WOULD_BET`` (§11) with the full would-be stake.
+
+    ``provider`` (optional) enables the PRE-CLAIM account identity probe: the
+    claim is the one thing in this function that is not undone on refusal, so
+    the identity is checked BEFORE it is taken.  See step 9b.
     """
     ik = None
     # ── 1. the kill switch (persisted; OFF unless explicitly enabled) ──
@@ -291,8 +299,30 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
         "unit_limit": unit_price,
         "status": STATUS_PENDING,
     }
+    # ── 9b. ACCOUNT IDENTITY, BEFORE the claim (2026-11-23) ──────────
+    # Measured in production: two ACCOUNT_MISMATCH blocks, each 86 ms after
+    # its claim, from ONE DOM read taken while the page was mid-render.  The
+    # claim is keyed on ``game|checkpoint|alert`` and is terminal once taken
+    # (no path reopens a BLOCKED row), so a blind read did not merely refuse
+    # the bet — it BURNED that game's checkpoint for the rest of the match.
+    #
+    # Probing here means a transient blindness costs one 5 s pass, not a
+    # game.  execute() STILL re-checks at the submission boundary (an earlier
+    # check cannot authorise a later provider call), and that check stays the
+    # authority on whether money moves; this one only decides whether the
+    # slot is worth taking.  Without a provider the step is skipped, so
+    # read-only callers (the /state preview) are unchanged.
+    if claim and provider is not None:
+        try:
+            _blind = verify_account(provider)
+        except Exception as e:  # noqa: BLE001 — unprovable is NOT a pass
+            _blind = f"identity probe raised: {str(e)[:120]}"
+        if _blind:
+            return _no("account_unverified", ik)
     if claim:
-        claimed, existing = store.claim(rec)
+        claimed, existing = store.claim(
+            rec, reclaimable=TRANSIENT_CLAIM_BLOCKS,
+            max_attempts=CLAIM_ATTEMPTS_MAX)
         if not claimed:
             return {"decision": "NO_BET", "reason": "duplicate_execution",
                     "idempotency_key": ik, "existing": existing,
@@ -502,9 +532,13 @@ def execute(candidate: dict, *, cfg: BettingConfig, store: BettingStore,
                          "provider_ref": result.get("provider_ref"),
                          "price_requested": requested_price,
                          "price_accepted": accepted_price,
-                         "price_drift": drift})
+                         "price_drift": drift,
+                         # per-attempt stage latencies (ms) — without these a
+                         # miss cannot be told apart from a slow DOM wait
+                         "timings": result.get("timings")})
     return {"status": status, "provider_ref": result.get("provider_ref"),
-            "price": accepted_price}
+            "price": accepted_price,
+            "timings": result.get("timings")}
 
 
 def _no(reason: str, ik: Optional[str]) -> dict:

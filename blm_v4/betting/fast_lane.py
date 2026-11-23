@@ -41,7 +41,6 @@ ends the game's retries immediately — that money may already have moved.
 from __future__ import annotations
 
 import sqlite3
-import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -62,6 +61,7 @@ from blm_v4.trade_window import (
 )
 from blm_v4.betting import market_heat
 from blm_v4.betting import qualify as _qualify
+from blm_v4.workers import PeriodicWorker
 from blm_v2.telemetry.logging import get_logger
 
 logger = get_logger("fast_lane")
@@ -125,8 +125,13 @@ def first_refusal(leg_map: dict) -> Optional[str]:
     return None
 
 
-class FastLaneWorker:
+class FastLaneWorker(PeriodicWorker):
     """Fresh-row evaluator sharing the betting worker's executor and provider."""
+
+    thread_name = "blm-fast-lane"
+    failure_event = "fast_lane_error"
+    #: the pass reads the freshest rows, so the first one waits a cadence
+    run_immediately = False
 
     def __init__(self, *, prod_db_path: Path, clean_db_path: Path,
                  cfg, store, provider=None, interval_s: float = 3.0,
@@ -159,8 +164,7 @@ class FastLaneWorker:
         self._gap_logged: dict[str, float] = {}
         self._log = log or logger.info
         self._warn = getattr(logger, "warning", logger.info)
-        self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        super().__init__(interval_s=interval_s, log=self._log)
         self._slugs: dict[str, str] = {}
         self._slugs_at = 0.0
         self._pace: dict = {}
@@ -172,20 +176,7 @@ class FastLaneWorker:
         self.last_error: Optional[str] = None
 
     # ── lifecycle ────────────────────────────────────────────────────
-    def start(self) -> "FastLaneWorker":
-        if self._thread and self._thread.is_alive():
-            return self
-        self._thread = threading.Thread(
-            target=self._run, name="blm-fast-lane", daemon=True)
-        self._thread.start()
-        return self
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=timeout)
-
-    def _run(self) -> None:
+    def _before_loop(self) -> None:
         # build the provider HERE, on this thread, so its Playwright objects
         # are bound to this thread for the life of the lane.  The balance read
         # that follows is the proof the browser connection works from this
@@ -200,13 +191,15 @@ class FastLaneWorker:
         except Exception as e:
             self._warn("fast_lane_provider_wire_failed",
                        error=str(e)[:200])
-        while not self._stop.wait(self.interval_s):
-            try:
-                self.pass_once()
-                self.last_error = None
-            except Exception as e:  # the lane NEVER dies noisy
-                self.last_error = f"{type(e).__name__}: {e}"[:300]
-                self._warn("fast_lane_error", error=self.last_error)
+
+    def run_once(self) -> None:
+        self.pass_once()
+        self.last_error = None
+
+    def _pass_failed(self, exc: BaseException) -> None:
+        """The lane NEVER dies noisy."""
+        self.last_error = f"{type(exc).__name__}: {exc}"[:300]
+        self._warn(self.failure_event, error=self.last_error)
 
     # ── read-only references ─────────────────────────────────────────
     @staticmethod
@@ -474,7 +467,8 @@ class FastLaneWorker:
             res = evaluate(
                 game, cfg=self.cfg, store=self.store, enabled=True,
                 unit_price=unit_price, stats=stats, balance=bal,
-                game_enabled=self.store.is_game_enabled(base))
+                game_enabled=self.store.is_game_enabled(base),
+                provider=self._provider())
             if res["decision"] == "NO_BET":
                 key = str(res.get("reason") or "unspecified")
                 summary["refused"][key] = summary["refused"].get(key, 0) + 1
@@ -596,13 +590,19 @@ class FastLaneWorker:
           * an AMBIGUOUS attempt means money may already have moved — the
             operator's rule is that it is never retried, so the game's
             retries end there;
-          * the cap is counted from the ledger, so a restart cannot reset it.
+          * the cap is counted from the ledger, so a restart cannot reset it;
+          * the BUDGET counts submission attempts only, so a refusal that
+            never reached the book (blind browser, account mismatch) does
+            not spend one of the three;
+          * the NUMBER counts every row, so excluding a refusal from the
+            budget can never make two attempts share a ``#rN`` key.
         Returns ``(attempt_number, refusal_or_None)``.
         """
         try:
             if self.store.ambiguous_today(game_id):
                 return 0, "eligibility:ambiguous_hold"
             used = self.store.attempts_today(game_id)
+            rows = self.store.ledger_rows_today(game_id)
         except Exception:
             return 0, "eligibility:attempts_unverifiable"
         if used >= self.stale_attempts:
@@ -613,7 +613,10 @@ class FastLaneWorker:
         if last is not None and (time.monotonic() - last) < self.retry_gap_s:
             return 0, "eligibility:retry_backoff"
         self._last_attempt_at[game_id] = time.monotonic()
-        return used + 1, None
+        # NOTE: ``_last_attempt_at`` is PACE-only (1.5 s between DOM cycles) and
+        # is intentionally in memory — the BUDGET is the ledger count above,
+        # so a restart can never refill the three tries.
+        return rows + 1, None
 
     def _provider(self):
         """The provider, built on first use in the calling thread."""

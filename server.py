@@ -749,6 +749,35 @@ def main() -> None:
                     dry_run=betting_cfg.dry_run,
                     enabled=betting_store.is_enabled())
 
+        # ── PROVIDER WATCHDOG: notice blindness BEFORE a bet does ─────
+        # Every other guard here is reactive (identity is probed at the
+        # submission boundary), so a dead browser or drifted tab is only
+        # found when a qualifying bet is already blocked — after the claim
+        # has burned the game's checkpoint.  This probes identity + balance
+        # every 10 s and alarms on two consecutive failures, while nothing
+        # is at stake.  Its OWN provider: Playwright objects are
+        # thread-affine, so it must not borrow another worker's.  Pointless
+        # in DRY_RUN (nothing is signed in to read), so it is skipped there.
+        if not betting_cfg.dry_run and str(os.environ.get(
+                "PROVIDER_WATCHDOG_ENABLED", "1")).strip().lower() \
+                not in ("0", "false", "no", "off", ""):
+            try:
+                from blm_v4.betting.provider import provider_from_config
+                from blm_v4.betting.watchdog import ProviderWatchdog
+                watchdog = ProviderWatchdog(
+                    provider_from_config(betting_cfg),
+                    interval_s=float(os.environ.get(
+                        "PROVIDER_WATCHDOG_INTERVAL_S", "10")),
+                    failures_before_alert=int(os.environ.get(
+                        "PROVIDER_WATCHDOG_FAILURES", "2")),
+                    log=logger)
+                watchdog.start()
+                app.state._provider_watchdog = watchdog
+                logger.info("provider_watchdog_started",
+                            interval_s=watchdog.status()["interval_s"])
+            except Exception:
+                logger.exception("provider_watchdog_start_failed")
+
         # ── FAST LANE: decide on FRESH rows, not the 90-190 s payload ──
         # The poll worker above reads _live_games_for_betting(), whose build is
         # cached (BLM_LIVE_CACHE_TTL_S), so a qualifying state that lasts a few
@@ -832,6 +861,9 @@ def main() -> None:
         fast_lane = getattr(app.state, "_fast_lane", None)
         if fast_lane is not None:
             fast_lane.stop(timeout=2)
+        provider_watchdog = getattr(app.state, "_provider_watchdog", None)
+        if provider_watchdog is not None:
+            provider_watchdog.stop(timeout=2)
         betting_worker = getattr(app.state, "_betting_worker", None)
         if betting_worker is not None:
             betting_worker.stop(timeout=2)

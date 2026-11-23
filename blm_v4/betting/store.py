@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS bet_executions (
     submitted_at_utc    TEXT,
     resolved_at_utc     TEXT,
     day_utc             TEXT NOT NULL,
+    -- how many times this idempotency key has been CLAIMED.  The first claim
+    -- is 1; a bounded re-claim of a transient, money-free refusal increments
+    -- it.  Once it reaches the cap the key is terminal again, so a
+    -- permanently blind browser cannot loop on one checkpoint all night.
+    claim_attempts      INTEGER NOT NULL DEFAULT 0,
     created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
@@ -155,6 +160,11 @@ _STATUSES = ("PENDING", "WOULD_BET", "SUBMITTING", "SUBMITTED",
 _TERMINAL_STATUSES = {"WOULD_BET", "ACCEPTED", "REJECTED", "BLOCKED",
                       "EXPIRED", "FAILED", "CANCELLED"}
 
+#: Refusals that carry NO money risk and may be re-claimed (bounded).  A
+#: kill switch, a daily limit, an exposure cap and an ambiguous submit are
+#: deliberately absent: those are terminal by operator rule.
+_PRE_SUBMIT_REFUSAL_CODES = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE")
+
 
 def _now() -> str:
     import datetime as _dt
@@ -190,6 +200,7 @@ class BettingStore:
             "rejection_reason": "TEXT",
             "execution_state": "TEXT",
             "elapsed_ms": "INTEGER",
+            "claim_attempts": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, decl in additions.items():
             if name not in existing:
@@ -261,16 +272,50 @@ class BettingStore:
         return row is not None
 
     def attempts_today(self, game_id: str) -> int:
-        """How many execution attempts this game already has TODAY.
+        """How many SUBMISSION attempts this game already has TODAY.
 
-        Counted from the ledger, not from memory, so the cap survives a
-        restart.  Every attempt inserts one row (a retry carries its own
-        ``#rN`` idempotency key), so this is the honest count."""
+        Counted from the ledger, not from memory, so the budget survives a
+        restart — a fresh process cannot re-grant it.  Rows refused BEFORE
+        any provider interaction (``_PRE_SUBMIT_REFUSAL_CODES``) are
+        excluded: a blind browser must not spend a retry it never used,
+        which is what let a drifted tab burn all three in seconds.
+
+        Numbering (``#rN``) is a different question — see
+        :meth:`ledger_rows_today`, which counts EVERY row so a reused key
+        can never collide."""
+        with self._conn() as c:
+            marks = ",".join("?" for _ in _PRE_SUBMIT_REFUSAL_CODES)
+            row = c.execute(
+                "SELECT COUNT(*) FROM bet_executions WHERE game_id=? "
+                "AND day_utc=? AND COALESCE(error_code,'') NOT IN "
+                f"({marks})",
+                (str(game_id), _day(),
+                 *_PRE_SUBMIT_REFUSAL_CODES)).fetchone()
+        return int(row[0]) if row else 0
+
+    def ledger_rows_today(self, game_id: str) -> int:
+        """EVERY ledger row this game has today, whatever its status.
+
+        The stale-retry NUMBER is derived from this (``rows + 1``), never
+        from the submission budget: excluding a refused row from the budget
+        must not make two attempts share a ``#rN`` key."""
         with self._conn() as c:
             row = c.execute(
                 "SELECT COUNT(*) FROM bet_executions WHERE game_id=? "
                 "AND day_utc=?", (str(game_id), _day())).fetchone()
         return int(row[0]) if row else 0
+
+    @staticmethod
+    def _reclaimable(row, reclaimable, cap: int) -> bool:
+        """True when this spent claim may be re-opened (see :meth:`claim`)."""
+        try:
+            if str(row["status"] or "").upper() not in ("BLOCKED", "FAILED"):
+                return False
+            if str(row["error_code"] or "") not in tuple(reclaimable):
+                return False
+            return int(row["claim_attempts"] or 0) < int(cap)
+        except (KeyError, IndexError, TypeError, ValueError):
+            return False
 
     def ambiguous_today(self, game_id: str) -> bool:
         """True when ANY attempt on this game today ended AMBIGUOUS.
@@ -438,17 +483,28 @@ class BettingStore:
             return False
 
     # ── idempotent claim ───────────────────────────────────────────────
-    def claim(self, rec: dict) -> tuple[bool, Optional[dict]]:
+    def claim(self, rec: dict, *, reclaimable=(),
+              max_attempts: int = 3) -> tuple[bool, Optional[dict]]:
         """Atomically claim an execution slot for ``rec``'s idempotency
-        key.
+        key, or RE-CLAIM a slot that a transient refusal burned.
 
         Returns ``(claimed, existing)``.  When the key already exists the
         claim is refused and the EXISTING record is returned — the caller
         must not bet again.  The INSERT OR IGNORE + SELECT pair runs
         inside one transaction so two concurrent workers can never both
         win (§4 / concurrency test).
+
+        ``reclaimable`` is the allow-list of ``error_code`` values that are
+        PROVABLY money-free and transient (see executor
+        ``TRANSIENT_CLAIM_BLOCKS``).  A key left ``BLOCKED``/``FAILED`` by
+        one of those is re-opened in place — same row, same audit trail,
+        ``claim_attempts`` incremented — up to ``max_attempts`` total
+        claims.  Everything else (kill switch, limits, ambiguity, a
+        rejection) is NOT in the list and stays terminal, so this can
+        never become a retry loop on a permanently broken browser.
         """
         ik = rec["idempotency_key"]
+        cap = max(1, int(max_attempts))
         with self._lock, self._conn() as c:
             c.execute("BEGIN IMMEDIATE")
             cur = c.execute(
@@ -459,8 +515,8 @@ class BettingStore:
                     execution_state,
                     requested_at_utc, day_utc, requested_amount,
                     accepted_amount, simulated_amount, unit_limit,
-                    rejection_reason)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    rejection_reason, claim_attempts)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
                 (rec["execution_id"], ik, rec["game_id"], rec["alert_id"],
                  rec["checkpoint"], rec.get("market") or
                  "MONEYLINE_TOTAL_UNDER", rec.get("selection") or "UNDER",
@@ -475,6 +531,31 @@ class BettingStore:
                 row = c.execute(
                     "SELECT * FROM bet_executions WHERE idempotency_key=?",
                     (ik,)).fetchone()
+                if row is not None and self._reclaimable(
+                        row, reclaimable, cap):
+                    c.execute(
+                        """UPDATE bet_executions SET
+                               status='PENDING', execution_state='PENDING',
+                               error_code=NULL, error_message=NULL,
+                               rejection_reason=NULL, resolved_at_utc=NULL,
+                               submitted_at_utc=NULL,
+                               requested_at_utc=?, day_utc=?,
+                               claim_attempts=claim_attempts+1,
+                               triggered_line=?, price=?, unit_price=?,
+                               stake_units=?, stake_amount=?,
+                               requested_amount=?, simulated_amount=?
+                           WHERE idempotency_key=?
+                             AND status IN ('BLOCKED','FAILED')""",
+                        (_now(), _day(), rec.get("triggered_line"),
+                         rec.get("price"), rec.get("unit_price"),
+                         rec.get("stake_units"), rec.get("stake_amount"),
+                         rec.get("requested_amount"),
+                         rec.get("simulated_amount"), ik))
+                    row = c.execute(
+                        "SELECT * FROM bet_executions WHERE "
+                        "idempotency_key=?", (ik,)).fetchone()
+                    c.commit()
+                    return True, (dict(row) if row else None)
                 c.commit()
                 return False, (dict(row) if row else None)
             row = c.execute(
