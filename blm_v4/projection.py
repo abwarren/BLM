@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 from typing import Any, Optional
 
 from blm_v4.util import parse_ts as _parse_ts
@@ -99,6 +100,7 @@ def _i(v: Any) -> Optional[int]:
     return None if v is None else int(v)
 
 
+@lru_cache(maxsize=8192)
 def clock_minutes(quarter: Optional[int], clock: Optional[str],
                   quarter_minutes: float = QUARTER_MINUTES) -> Optional[float]:
     """Elapsed game minutes from period + clock (MM:SS or M').
@@ -134,6 +136,7 @@ def clock_minutes(quarter: Optional[int], clock: Optional[str],
 _PERIOD_Q_RE = re.compile(r"(\d)(?:st|nd|rd|th)?\s*quarter")
 
 
+@lru_cache(maxsize=4096)
 def period_quarter(period_label: Optional[str]) -> Optional[int]:
     """Derive quarter number from a period label ("3rd Quarter" -> 3).
 
