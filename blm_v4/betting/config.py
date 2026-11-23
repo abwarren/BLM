@@ -19,10 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-
-def _env(name: str, default: str) -> str:
-    v = os.environ.get(name)
-    return v.strip() if v is not None and v.strip() != "" else default
+from blm_v4.util import env_str as _env
 
 
 def _env_bool(name: str, default: str) -> bool:

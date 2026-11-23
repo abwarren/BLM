@@ -93,6 +93,7 @@ from blm_v4.live_analytics.under_alert import (  # noqa: E402
 from blm_v4.live_analytics.under_fingerprints import (  # noqa: E402
     FINGERPRINT_KEYS, FINGERPRINT_LABELS, evaluate_fingerprints)
 from blm_v4.projection import duration_for  # noqa: E402
+from blm_v4.workers import PeriodicWorker  # noqa: E402
 from blm_v4.trade_window import (  # noqa: E402
     EXEC_MIN_PROGRESS_PCT, EXEC_MAX_PROGRESS_PCT, MIN_SCORED_POINTS,
     EXEC_MIN_PACE_RATIO, min_price_for)
@@ -902,7 +903,7 @@ def get_stats(prod_path: Path, clean_path: Path, ttl_s: float = _STATS_TTL_S,
         return stats
 
 
-class StatsWorker:
+class StatsWorker(PeriodicWorker):
     """Recompute the stats payload on a timer, off the request path.
 
     WHY A WORKER AND NOT A TTL CACHE IN THE ROUTE.  ``compute_stats`` is a
@@ -925,19 +926,18 @@ class StatsWorker:
     scan, so the cadence is what bounds CPU.
     """
 
+    thread_name = "blm-stats-worker"
+
     def __init__(self, prod_path: Path, clean_path: Path,
                  interval_s: float = 60.0, log: Any = None,
                  max_age_s: float = 900.0) -> None:
         self._prod = prod_path
         self._clean = clean_path
-        self._interval_s = max(5.0, float(interval_s))
+        super().__init__(interval_s=max(5.0, float(interval_s)), log=log)
         #: Backstop: rescan anyway once the payload is this old, even if the
         #: dirty key has not moved.  Guarantees the tab can never sit on a
         #: payload older than this, whatever the change-detector does.
         self._max_age_s = max(60.0, float(max_age_s))
-        self._log = log
-        self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._latest: Optional[dict] = None
         self._latest_at: float = 0.0
@@ -947,24 +947,9 @@ class StatsWorker:
         self._skips = 0
         self._failures = 0
 
-    # ── lifecycle ───────────────────────────────────────────────────────
-    def start(self) -> "StatsWorker":
-        if self._thread and self._thread.is_alive():
-            return self
-        self._thread = threading.Thread(target=self._loop,
-                                        name="blm-stats-worker", daemon=True)
-        self._thread.start()
-        return self
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=timeout)
-
-    def _loop(self) -> None:
-        while not self._stop.is_set():
-            self._run_once()
-            self._stop.wait(self._interval_s)
+    # ── the pass ────────────────────────────────────────────────────────
+    def run_once(self) -> None:
+        self._run_once()
 
     def should_scan(self) -> tuple[bool, str]:
         """(scan?, why).  Cheap: one indexed aggregate (~6 ms measured).

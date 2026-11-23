@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime
 from typing import Any, Optional
+
+from blm_v4.util import parse_ts as _parse_ts
 
 # Regulation duration defaults — BETUAL_NBA / unknown classifications are
 # 4 × 10-minute quarters.  CYBER_2K26 is 4 × 12 (confirmed from source
@@ -96,15 +97,6 @@ def _f(v: Any) -> Optional[float]:
 
 def _i(v: Any) -> Optional[int]:
     return None if v is None else int(v)
-
-
-def _parse_ts(iso: Optional[str]) -> Optional[datetime]:
-    if not iso:
-        return None
-    try:
-        return datetime.fromisoformat(iso.replace("Z", "+00:00"))
-    except Exception:
-        return None
 
 
 def clock_minutes(quarter: Optional[int], clock: Optional[str],

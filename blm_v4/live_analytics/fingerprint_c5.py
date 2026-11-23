@@ -57,6 +57,8 @@ import sqlite3
 import time
 from typing import Any, Optional
 
+from blm_v4.util import db_identity as _db_identity
+
 # ── the named condition (directive #2) ─────────────────────────────────
 C5_NAME = "HISTORICAL_UNDER_FINGERPRINT_C5"
 
@@ -236,13 +238,3 @@ def _quarter_minutes(classification: Optional[str]) -> Optional[float]:
     except Exception:
         return None
 
-
-def _db_identity(conn: sqlite3.Connection) -> str:
-    """A stable key for the database behind this connection."""
-    try:
-        for _seq, name, path in conn.execute("PRAGMA database_list"):
-            if name == "main":
-                return path or ":memory:"
-    except sqlite3.Error:
-        pass
-    return "unknown"

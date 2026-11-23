@@ -35,13 +35,9 @@ from typing import Optional
 from blm_v4.auth.config import AuthConfig
 from blm_v4.auth.passwords import hash_password
 from blm_v4.auth.store import AuthStore
+from blm_v4.util import env_str as _env
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
-
-
-def _env(name: str, default: str = "") -> str:
-    v = os.environ.get(name)
-    return v.strip() if v is not None and v.strip() != "" else default
 
 
 def _plan() -> list[dict]:

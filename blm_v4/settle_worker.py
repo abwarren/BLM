@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
@@ -64,6 +63,7 @@ from blm_v4.result_policy import (
     is_results_page_verdict,
 )
 from blm_v4.scorecard import SCORECARD_SCHEMA, Scorecard, _snapshot_history_quality
+from blm_v4.workers import PeriodicWorker
 
 logger = logging.getLogger("blm_v4.settle_worker")
 
@@ -350,8 +350,11 @@ def _utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-class SettleWorker:
+class SettleWorker(PeriodicWorker):
     """The dedicated settlement thread — a daemon, like the reconciler."""
+
+    thread_name = "blm-settle-worker"
+    failure_event = "settle_worker_pass_failed"
 
     def __init__(self, db_path: Path | str, *,
                  interval_s: float = DEFAULT_INTERVAL_S,
@@ -365,8 +368,7 @@ class SettleWorker:
         #: so those settle first (None = no priority, today's ordering).
         self._betting_db_path = betting_db_path
         self._log = log or logger
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
+        super().__init__(interval_s=interval_s, log=self._log)
 
     def run_once(self) -> dict:
         from blm_v4.bet_result_priority import pending_bet_game_ids
@@ -374,25 +376,3 @@ class SettleWorker:
                            batch_limit=self._batch_limit,
                            priority_ids=pending_bet_game_ids(
                                self._betting_db_path))
-
-    def loop(self) -> None:
-        import time
-        while not self._stop.is_set():
-            try:
-                self.run_once()
-            except Exception:
-                # the WORKER never dies: a locked/unreadable DB is logged
-                # and retried on the next cadence tick
-                self._log.exception("settle_worker_pass_failed")
-            self._stop.wait(self._interval_s)
-
-    def start(self) -> threading.Thread:
-        self._thread = threading.Thread(
-            target=self.loop, name="blm-settle-worker", daemon=True)
-        self._thread.start()
-        return self._thread
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=timeout)

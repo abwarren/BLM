@@ -77,6 +77,7 @@ from blm_v4.result_policy import (
     validate_page_result,
 )
 from blm_v4.scorecard import SCORECARD_SCHEMA
+from blm_v4.workers import PeriodicWorker
 
 logger = logging.getLogger("blm_v4.result_reconciler")
 
@@ -1308,12 +1309,15 @@ class ResultReconciler:
 
 # ── Daemon wrapper (mirrors SettleWorker's shape) ──────────────────────
 
-class ResultReconcilerWorker:
+class ResultReconcilerWorker(PeriodicWorker):
     """Background reconciliation loop — a daemon sibling of SettleWorker.
 
     Cadence + bounds are env-tunable; the loop never dies (a failed
     pass is logged and retried on the next tick).
     """
+
+    thread_name = "blm-result-reconciler"
+    failure_event = "result_reconciliation_pass_failed"
 
     def __init__(self, db_path: Path | str, *,
                  interval_s: float = 900.0,
@@ -1328,8 +1332,7 @@ class ResultReconcilerWorker:
         self._interval_s = float(interval_s)
         self._mark_batch = int(mark_batch)
         self._log = log or logger
-        self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        super().__init__(interval_s=interval_s, log=self._log)
         # The authoritative source is WIRED IN by the composition root
         # (server.main), never opened implicitly: a library default that
         # dials the network would make every test and probe hit the live
@@ -1365,22 +1368,3 @@ class ResultReconcilerWorker:
         out = {"needs_stamped": stamped, **stats}
         self._log.info("result_reconciliation_pass %s", json.dumps(out))
         return out
-
-    def loop(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self.run_once()
-            except Exception:
-                self._log.exception("result_reconciliation_pass_failed")
-            self._stop.wait(self._interval_s)
-
-    def start(self) -> threading.Thread:
-        self._thread = threading.Thread(
-            target=self.loop, name="blm-result-reconciler", daemon=True)
-        self._thread.start()
-        return self._thread
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=timeout)

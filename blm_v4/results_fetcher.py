@@ -55,6 +55,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional, Protocol
 
+from blm_v4.util import nonempty_lines as _lines
+
 # ── Parsing (text-based — identical policy to event_parser.py) ────────
 
 # The compact scoreboard line: "112:93 (22:25, 24:17, 40:34, 26:17)".
@@ -77,10 +79,6 @@ _FAILED_QUORUM = 2
 _RE_COMPETITION = re.compile(r"^[A-Za-z].*\([A-Za-z ]+\)$")
 _RE_DATEY = re.compile(
     r"^(?:\d{4}-\d{2}-\d{2}\b|\d{2}:\d{2}\b|\d{1,2}\s+\w+\s+\d{4})")
-
-
-def _lines(text: str) -> list[str]:
-    return [l.strip() for l in (text or "").split("\n") if l.strip()]
 
 
 # ── Row-based DOM observation (2026-09-24) ───────────────────────────

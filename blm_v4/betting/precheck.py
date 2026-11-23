@@ -15,9 +15,10 @@ log always shows the same first-failure for the same inputs.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Optional
+
+from blm_v4.util import finite_float as _fin
 
 
 @dataclass(frozen=True)
@@ -34,16 +35,6 @@ class PrecheckResult:
         return {"ok": self.ok, "reason": self.reason,
                 "detail": self.detail, "checks_run": self.checks_run,
                 "observed": dict(self.observed)}
-
-
-def _fin(v) -> Optional[float]:
-    if v is None or isinstance(v, bool):
-        return None
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
 
 
 def run_precheck(signal: dict, *, adapter, session, pre: "PrecheckLimits",

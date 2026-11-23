@@ -66,6 +66,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
+from blm_v4.workers import PeriodicWorker
+
 logger = logging.getLogger("blm_v4.result_verifier")
 
 # ── env-configurable knobs (names pinned by the directive) ────────────
@@ -539,11 +541,14 @@ class ResultVerifier:
 
 # ── daemon wrapper (mirrors ResultReconcilerWorker's shape) ───────────
 
-class ResultVerifierWorker:
+class ResultVerifierWorker(PeriodicWorker):
     """Background verification loop — a daemon sibling of the other
     workers.  Cadence is env-tunable (RECONCILE_VERIFY_INTERVAL_S, default
     3600).  Every tick fails SOFT: a pass that cannot reach the source is
     logged and the next tick retries; the thread never dies."""
+
+    thread_name = "blm-result-verifier"
+    failure_event = "results_verification_pass_failed"
 
     def __init__(self, db_path: Path | str, *,
                  interval_s: float = DEFAULT_INTERVAL_S,
@@ -553,9 +558,7 @@ class ResultVerifierWorker:
                  source: Optional[FinalsSource] = None,
                  log: Optional[logging.Logger] = None):
         self._log = log or logger
-        self._interval_s = float(interval_s)
-        self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        super().__init__(interval_s=interval_s, log=self._log)
         self._verifier = ResultVerifier(
             db_path,
             source=source,
@@ -573,24 +576,8 @@ class ResultVerifierWorker:
     def run_once(self) -> dict:
         return self._verifier.run_pass()
 
-    def loop(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self.run_once()
-            except Exception:
-                self._log.exception("results_verification_pass_failed")
-            self._stop.wait(self._interval_s)
-
-    def start(self) -> threading.Thread:
-        self._thread = threading.Thread(
-            target=self.loop, name="blm-result-verifier", daemon=True)
-        self._thread.start()
-        return self._thread
-
-    def stop(self, timeout: float = 2.0) -> None:
-        self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=timeout)
+    def on_stop(self) -> None:
+        """Close the (possibly network) source once the loop has stopped."""
         try:
             self._verifier._source.close()
         except Exception:
