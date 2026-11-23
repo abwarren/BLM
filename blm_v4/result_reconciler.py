@@ -110,7 +110,11 @@ CREATE TABLE IF NOT EXISTS result_reconciliation (
     classification     TEXT,
     attempt            INTEGER NOT NULL DEFAULT 0,
     outcome            TEXT NOT NULL,          -- VERIFIED | FAILED_ATTEMPT |
-                                               -- TEMPLATE_FAILED | CONFLICT
+                                               -- TEMPLATE_FAILED | CONFLICT |
+                                               -- REJECTED (the page was
+                                               -- fetched and refused: no
+                                               -- match, or a render that
+                                               -- failed verification)
     rendered_home      TEXT,
     rendered_away      TEXT,
     final_home         INTEGER,
@@ -129,6 +133,8 @@ CREATE INDEX IF NOT EXISTS idx_rr_game
 CREATE TABLE IF NOT EXISTS result_reconciliation_state (
     source_game_id   TEXT PRIMARY KEY,
     classification   TEXT,
+    -- same vocabulary as result_reconciliation.outcome (REJECTED included);
+    -- this table records the ATTEMPT, game_results records the RESULT
     outcome          TEXT NOT NULL,
     attempt          INTEGER NOT NULL DEFAULT 0,
     final_home       INTEGER,
@@ -943,7 +949,19 @@ class ResultReconciler:
         silent absence.  Existing rows are never downgraded, and a row
         that is NOT OK never keeps a stale RESULTS_PAGE provenance (the
         column would claim a verified result the row does not hold — the
-        exact lie the pre-2026-09-24 clobber left behind)."""
+        exact lie the pre-2026-09-24 clobber left behind).
+
+        AN ATTEMPTED GAME CAN STILL READ ``UNKNOWN``, and that is not a
+        gap.  The stamp is conditional on the row being ABSENT, so a game
+        the settle worker already stamped ``UNKNOWN`` (it ended and no
+        final was derivable from its own observations) keeps that status
+        when its results-page attempt later fails: the attempt is recorded
+        in ``result_reconciliation_state`` by ``_record`` regardless, and
+        ``UNKNOWN`` remains the accurate RESULT state — no final exists.
+        ``NEEDS_RECONCILIATION`` is the state for a game with NO result row
+        at all; the two tables separate the ATTEMPT from the RESULT, and
+        ``candidate_games()`` re-attempts both (any non-OK row qualifies).
+        """
         with self._lock:
             conn = self._connect()
             try:

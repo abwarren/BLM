@@ -234,7 +234,10 @@ CREATE TABLE IF NOT EXISTS game_results (
     final_away          INTEGER,
     final_total         INTEGER,
     result_at           TEXT NOT NULL,
-    final_result_status TEXT NOT NULL DEFAULT 'UNKNOWN',  -- OK | UNKNOWN
+    -- OK | UNKNOWN | NEEDS_RECONCILIATION | INVALID (UNKNOWN = the game
+    -- ended and no final was derivable; NEEDS_RECONCILIATION = no result
+    -- row could be established at all; only OK is a verdict)
+    final_result_status TEXT NOT NULL DEFAULT 'UNKNOWN',
     UNIQUE(source_game_id)
 );
 

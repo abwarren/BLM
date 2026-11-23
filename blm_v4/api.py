@@ -47,6 +47,9 @@ from blm_v4.event_parser import select_total_market
 from blm_v4.live_analytics.league import PROVIDERS
 from blm_v4.live_analytics.historical_context import (
     ANALYTICAL_MIN_REMAINING_MINUTES)
+from blm_v4.live_analytics.score_provability import (
+    alert_eligibility_with_score,
+)
 from blm_v4.live_analytics.under_alert import (
     checkpoint_for,
     q3_break_snapshot,
@@ -2495,6 +2498,16 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                     or state_age > ALERT_MAX_STATE_AGE_S):
                 eligibility = {"eligible": False,
                                "reason": "stale_state"}
+            # SCORE-PROVABILITY GATE: a PRESENT but impossible score (0-0 at
+            # a 75% checkpoint) is not a live opportunity — the required pace
+            # would be arithmetic on a missing scoreboard, which is exactly
+            # the phantom the executor's own score_reason() refuses.  The
+            # same verdict suppresses BOTH alert families here (the Q3 break
+            # consumes this eligibility), so the panel never shows a
+            # condition the scoreboard cannot support.  An ABSENT score is
+            # left to the pace layer, which then has no required pace either.
+            eligibility = alert_eligibility_with_score(
+                eligibility, proj.get("current_total_points"))
             g["under_alert_eligibility"] = eligibility
             # the LIVE TRADE combo — computed HERE because the league average
             # pace is only available on this side; served so the executor and

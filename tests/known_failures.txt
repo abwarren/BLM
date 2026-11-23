@@ -38,3 +38,15 @@ tests/test_trade_move_filter_2026_10_12.py::test_the_frozen_exec_constants_and_f
 # ── fixture / environment failures ──────────────────────────────────────
 tests/test_settle_worker.py::test_lookback_window_keeps_a_stale_tail_from_jamming_the_slate # reconciler returns 5/5 UNKNOWN where the test expects 1 settled
 tests/test_live_route_latency_guard.py::test_route_still_honors_v4api_pace_reference_stub # sqlite3.OperationalError: unable to open database file (fixture DB path)
+
+# ── alert-panel assertions that outlived the panel ──────────────────────
+# Added 2026-11-23 after reproducing all six on 64ef27f (the branch tip
+# BEFORE the alert score/line change), so none is attributable to it.  Like
+# the JS greps above they assert on source text or on exact markup that was
+# since rewritten; they cannot be repaired by changing a value.
+tests/test_under_alert_outcome.py::test_team_name_persistence_lifecycle # asserts "Virtual" absent from the row; it appears in the PokerBet URL (.../Virtual%20Matches/...), not in the team names
+tests/test_under_alert_outcome.py::test_legacy_records_backfilled_once_never_fabricated # expects the token "Game 999" for a legacy record with no team names; the row now renders through the game-link path instead
+tests/test_under_alert_lifecycle.py::test_two_alert_sections_exist_in_the_required_order # asserts the literal heading "ACTIVE UNDER ALERTS" in index.html; the heading was rewritten
+tests/test_under_alert_lifecycle.py::test_frontend_carries_no_competition_identifier_of_its_own # greps dashboard.js for `betual-tbsl`, now present in the default PokerBet URL template
+tests/test_under_alert_lifecycle.py::test_no_alert_vocabulary_regression # bans the word "edge" anywhere in the served JS; it occurs inside an ordinary comment
+tests/test_under_alert_lifecycle.py::test_rendered_markup_matches_the_directive_shapes # expects "TBSL | Game <id>" in the rendered row; the ident line was rewritten

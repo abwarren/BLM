@@ -670,9 +670,10 @@ function alertOutcomeLine(rec) {
   const line = triggeredLineOf(rec);
   const trigger = `Triggered Line: <span class="al-trigger-line">${t(line)}</span>`;
   const fin = (oc.final_total != null)
-    ? ` · Final: <span class="al-num">${t(oc.final_total)}</span>` : "";
+    ? ` · Final: <span class="al-num">${t(oc.final_total)}</span>`
+      + finalProvenanceHTML(oc) : "";
   return `<div class="al-line"><span class="al-outcome">${st.word}</span>`
-    + ` · ${trigger}${fin}</div>`;
+    + ` · ${trigger}${fin}${settlementLineDivergenceHTML(rec, oc)}</div>`;
 }
 
 /* ── THE RESULT of an alert — PENDING until the backend settles it ──
@@ -703,7 +704,8 @@ function alertResultHTML(rec) {
     ? rec.triggered_line : oc.trigger_total;
   const fin = (oc.final_total == null) ? ""
     : ` <span class="al-result">(final ${t(oc.final_total)}`
-      + ` vs triggered ${t(line)})</span>`;
+      + ` vs triggered ${t(line)})</span>` + finalProvenanceHTML(oc)
+      + settlementLineDivergenceHTML(rec, oc);
   return `<span class="al-outcome">${word}</span>${fin}`;
 }
 
@@ -821,6 +823,44 @@ function sealTriggeredLine(rec, candidate) {
   if (candidate == null || !isFinite(candidate)) return false;
   rec.triggered_line = candidate;
   return true;
+}
+
+/* ── WHEN THE VERDICT AND THE FROZEN LINE DISAGREE ──────────────────────
+   The triggered line on screen stays the record's SEALED line — the market
+   total captured when the alert fired, which is also the line the executor
+   and the alert's own settlement contract are pinned to.  It is never
+   swapped for a per-poll value.
+
+   The BACKEND's verdict, though, is computed as `final_total` vs the
+   settlement block's `trigger_total`, and that block is RE-DERIVED from the
+   canonical store on every poll.  When the two values differ, the row shows
+   a verdict whose arithmetic does not match the number printed beside it
+   ("OVER · line 166.5 · final 169.0" — numbers that say UNDER).  Hiding
+   that by printing whichever value looks consistent would erase the
+   evidence; the row instead NAMES the second value, so the disagreement is
+   visible and reviewable.  It is an integrity signal — the settlement's
+   boundary line moved under a frozen trigger — not a display choice. */
+function settlementLineDivergenceHTML(rec, oc) {
+  if (!rec || !oc || oc.status == null) return "";
+  const sealed = rec.triggered_line, settled = oc.trigger_total;
+  if (sealed == null || !isFinite(sealed)) return "";
+  if (settled == null || !isFinite(settled) || settled === sealed) return "";
+  const t = (v) => (v == null || !isFinite(v)) ? "–" : v.toFixed(1);
+  const why = "frozen trigger line and settlement boundary disagree";
+  return ` <span class="muted" title="${why}">· verdict used ${t(settled)}</span>`;
+}
+
+/* ── THE FINAL'S PROVENANCE — never an observation dressed as a result ──
+   The backend's settlement carries which authority produced the final:
+   the scorecard's settled `game_results` row (authoritative) or, as an
+   explicit fallback, the game's own last terminal observation.  A
+   fallback final is kept on screen (it is real evidence) but it is LABELLED
+   as unverified, so a card can never present a live-score fallback as the
+   game's result.  Records sealed before this field existed carry neither
+   flag and are left unlabelled — unknown is not the same as unverified. */
+function finalProvenanceHTML(oc) {
+  if (!oc || oc.authoritative !== false) return "";
+  return ` <span class="muted">· unverified final (no settled result)</span>`;
 }
 
 /* ── THE RESULT is sealed exactly like the line it settles against ──
