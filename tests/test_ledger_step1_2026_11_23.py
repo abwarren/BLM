@@ -276,7 +276,7 @@ def _find(body: dict, gid: str, cp="75") -> dict:
 # ══════════════════════════════════════════════════════════════════════
 
 def test_LD01_KEYS_unique_keys_and_no_orphans(stores):
-    body = _ledger(stores, window=24, limit=500)
+    body = _ledger(stores, window=24, limit=200)
     keys = [(r["key"]["game_id"], r["key"]["checkpoint"])
             for r in body["rows"]]
     assert keys, "fixture produced no ledger rows"
@@ -295,7 +295,7 @@ def test_LD01_KEYS_unique_keys_and_no_orphans(stores):
 # ══════════════════════════════════════════════════════════════════════
 
 def test_LD02_CONTRACT_blocks_and_provenance(stores):
-    body = _ledger(stores, window=24, limit=500)
+    body = _ledger(stores, window=24, limit=200)
     for row in body["rows"]:
         for block in ("alert", "qualify", "execution", "result"):
             assert block in row, (block, row["key"])
@@ -317,7 +317,7 @@ def test_LD02_CONTRACT_blocks_and_provenance(stores):
 
 @pytest.mark.parametrize("gid", ["31660130", "31658913", "31621694"])
 def test_LD03_TRUTH_settled_rows_are_over(stores, gid):
-    row = _find(_ledger(stores, window=24, limit=500), gid)
+    row = _find(_ledger(stores, window=24, limit=200), gid)
     assert row["result"]["final_total"] > row["alert"]["frozen_line"]
     assert row["result"]["verdict"] == "OVER"
 
@@ -329,7 +329,7 @@ def test_LD03_TRUTH_no_result_row_means_no_final(stores):
     null, verdict PENDING — and the number does not appear anywhere in the
     result block.
     """
-    row = _find(_ledger(stores, window=24, limit=500), "31620086")
+    row = _find(_ledger(stores, window=24, limit=200), "31620086")
     assert row["result"]["final_total"] is None
     assert row["result"]["verdict"] == "PENDING"
     assert row["result"]["status"] is None
@@ -337,7 +337,7 @@ def test_LD03_TRUTH_no_result_row_means_no_final(stores):
 
 
 def test_LD03_TRUTH_submitted_is_not_placed(stores):
-    sub = _find(_ledger(stores, window=24, limit=500), "31650001")
+    sub = _find(_ledger(stores, window=24, limit=200), "31650001")
     assert sub["execution"]["status"] == "SUBMITTED"
     assert sub["execution"]["confirmed"] is False
     assert sub["execution"]["receipt"] is None
@@ -347,13 +347,13 @@ def test_LD03_TRUTH_submitted_is_not_placed(stores):
     assert sub["qualify"]["ok"] is True
     assert sub["qualify"]["gates"]["outcome"] == "PLACED"
     assert "SUBMITTED" in sub["state_strip"]
-    placed = _find(_ledger(stores, window=24, limit=500), "31650002")
+    placed = _find(_ledger(stores, window=24, limit=200), "31650002")
     assert placed["execution"]["confirmed"] is True
     assert placed["execution"]["receipt"] == "PB-9911"
 
 
 def test_LD03_TRUTH_ended_at_is_never_invented(stores):
-    body = _ledger(stores, window=24, limit=500)
+    body = _ledger(stores, window=24, limit=200)
     for row in body["rows"]:
         ended = row["result"]["ended_at"]
         if ended is not None:               # when known it is a real stamp
@@ -365,8 +365,8 @@ def test_LD03_TRUTH_ended_at_is_never_invented(stores):
 # ══════════════════════════════════════════════════════════════════════
 
 def test_LD04_FILTERS_pagination_is_stable_and_complete(stores):
-    full = _ledger(stores, window=24, limit=500)
-    again = _ledger(stores, window=24, limit=500)
+    full = _ledger(stores, window=24, limit=200)
+    again = _ledger(stores, window=24, limit=200)
     assert json.dumps(full["rows"], sort_keys=True) == \
         json.dumps(again["rows"], sort_keys=True)
 
@@ -391,7 +391,7 @@ def test_LD04_FILTERS_pagination_is_stable_and_complete(stores):
 @pytest.mark.parametrize("state", ["qualified", "unconfirmed", "settled",
                                    "unresolved", "triggered"])
 def test_LD04_FILTERS_state_filters_return_consistent_rows(stores, state):
-    body = _ledger(stores, window=24, state=state, limit=500)
+    body = _ledger(stores, window=24, state=state, limit=200)
     for row in body["rows"]:
         if state == "qualified":
             assert row["qualify"]["ok"] is True
@@ -596,7 +596,7 @@ def test_LD09_AGREE_with_the_legacy_sources(stores):
     """
     from blm_v4.live_analytics.under_outcome import trigger_market_total
 
-    body = _ledger(stores, window=24, limit=500)
+    body = _ledger(stores, window=24, limit=200)
     poker = sqlite3.connect(f"file:{stores['poker']}?mode=ro", uri=True)
     betting = sqlite3.connect(f"file:{stores['betting']}?mode=ro", uri=True)
     checked = 0

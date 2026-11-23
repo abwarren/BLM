@@ -56,7 +56,10 @@ CHECKPOINTS = (CHECKPOINT_75, CHECKPOINT_Q3_BREAK)
 WINDOW_DEFAULT_H = 24
 WINDOW_MAX_H = 168
 LIMIT_DEFAULT = 200
-LIMIT_MAX = 500
+# The list payload budget is 250 KB.  On the one-week stage slice a 200-row
+# page is ~193 KB, so 200 is also the ceiling: a caller asking for more would
+# breach the budget rather than get more rows (2026-11-23 measurement).
+LIMIT_MAX = 200
 
 #: states a row can be filtered by (the directive's vocabulary)
 STATES = ("live", "triggered", "qualified", "bet", "unconfirmed",

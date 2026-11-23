@@ -3241,7 +3241,7 @@ def v4_ledger(window: int = Query(24, ge=1, le=168),
                date: str = Query(""),
                cursor: str = Query(""),
                until: str = Query(""),
-               limit: int = Query(200, ge=1, le=500)) -> dict:
+               limit: int = Query(200, ge=1, le=200)) -> dict:
     """The merged ledger — one row per (game_id, checkpoint).
 
     Window defaults to 24 h, capped at 7 d.  ``until`` pins the window's end
