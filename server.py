@@ -114,6 +114,20 @@ STATS_INTERVAL_S = float(os.environ.get("BLM_STATS_INTERVAL_S", "60"))
 #: often, so a change-detector miss can never leave the tab on a frozen
 #: payload.  Applies even when no game has settled.
 STATS_MAX_AGE_S = float(os.environ.get("BLM_STATS_MAX_AGE_S", "900"))
+#: PAGE-CACHE TRIMMER cadence (2026-11-29 memory-cap incident).  The unit's
+#: cgroup charges the page cache of every database page it reads, so scanning
+#: a 35 GB pokerbet.db made it look like a ~250 MB/h leak: memory.current
+#: climbed to the 5 GiB MemoryHigh and the process then wedged in
+#: mem_cgroup_handle_over_high (D state, no OOM kill, Restart=always silent).
+#: Measured decomposition at the wedge: anon 0.69 GB flat, file cache 3.03 GB.
+#: The trimmer fadvise(DONTNEED)s the database files once memory.current
+#: reaches CACHE_TRIM_RATIO of MemoryHigh, which returns the clean, reclaimable
+#: pages without touching the heap (measured 3.76 GB -> 0.79 GB live).
+#: 0 disables it.  See blm_v4/memory_hygiene.py.
+CACHE_TRIM_INTERVAL_S = float(os.environ.get("BLM_CACHE_TRIM_INTERVAL_S", "180"))
+#: Fraction of the unit's MemoryHigh at which the cache is released.  Below it
+#: nothing happens, so the hot working set stays cached during normal running.
+CACHE_TRIM_RATIO = float(os.environ.get("BLM_CACHE_TRIM_RATIO", "0.6"))
 #: PACE REFERENCE worker cadence (empty-live-data fix, diagnostic
 #: 2026-09-25).  Precomputes the competition pace + Q3 pace references on
 #: its own thread so /api/v4/live never runs the minutes-long whole-table
@@ -301,6 +315,25 @@ def main() -> None:
         configure_line_reference_worker(line_ref_worker)
         app.state._line_ref_worker = line_ref_worker
 
+    # ── CGROUP PAGE-CACHE TRIMMER (memory-cap incident 2026-11-29) ──
+    # The two production databases are 35 GB and 9.9 GB; every page the
+    # workers read for their scans is charged to THIS unit's cgroup as clean
+    # ``inactive_file``.  Unchecked, memory.current climbs to MemoryHigh and
+    # the process thrashes there instead of finishing its scan — the wedge
+    # that took the API down for 2 h on 2026-11-29 while the unit still said
+    # ``active``.  The trimmer releases that cache (fadvise DONTNEED) only
+    # once the cgroup is at CACHE_TRIM_RATIO of its ceiling.  Read-only and
+    # unprivileged; it touches no database, gate or model input.
+    cache_trimmer = None
+    if CACHE_TRIM_INTERVAL_S > 0:
+        from blm_v4.memory_hygiene import CacheTrimmer
+        cache_trimmer = CacheTrimmer(
+            [root / "blm_pokerbet.db", root / "blm_metrics_clean.db"],
+            interval_s=CACHE_TRIM_INTERVAL_S,
+            threshold_ratio=CACHE_TRIM_RATIO,
+            log=logger)
+        app.state._cache_trimmer = cache_trimmer
+
     # ── LIVE ALERT STATS worker (operator stats tab) ─────────
     # Recomputes the stats payload on its own daemon thread so the
     # /api/v4/stats route never scans on the request path.  READ-ONLY over
@@ -308,7 +341,7 @@ def main() -> None:
     # (fingerprints stay RECORDED context, the alert window is REPORTED not
     # enforced).  0 disables it.
     stats_worker = None
-    if STATS_INTERVAL_S > 0:
+    if STATS_INTERVAL_S > 0 and os.environ.get("BLM_STATS_WORKER","1").strip().lower() not in ("0","false","no","off"):
         from blm_v4.live_analytics.fingerprint_stats import StatsWorker
         stats_worker = StatsWorker(
             root / "blm_pokerbet.db",
@@ -795,6 +828,11 @@ def main() -> None:
         if stats_worker is not None:
             stats_worker.start()
             logger.info("stats_worker_started", interval_s=STATS_INTERVAL_S)
+        if cache_trimmer is not None:
+            cache_trimmer.start()
+            logger.info("cache_trimmer_started",
+                        interval_s=CACHE_TRIM_INTERVAL_S,
+                        threshold_ratio=CACHE_TRIM_RATIO)
         logger.info("pipeline_started")
 
     @app.on_event("shutdown")
@@ -830,6 +868,9 @@ def main() -> None:
         stats_worker_obj = getattr(app.state, "_stats_worker", None)
         if stats_worker_obj is not None:
             stats_worker_obj.stop(timeout=2)
+        cache_trimmer_obj = getattr(app.state, "_cache_trimmer", None)
+        if cache_trimmer_obj is not None:
+            cache_trimmer_obj.stop(timeout=2)
         pace_ref_worker = getattr(app.state, "_pace_ref_worker", None)
         if pace_ref_worker is not None:
             pace_ref_worker.stop(timeout=2)
