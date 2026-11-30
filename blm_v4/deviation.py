@@ -192,6 +192,14 @@ CREATE TABLE IF NOT EXISTS deviation_residuals (
 );
 CREATE INDEX IF NOT EXISTS idx_dev_res_key_time
     ON deviation_residuals(benchmark_key, captured_at, observation_id);
+-- COVERING index for the per-bucket aggregate live z needs (2026-11-30).
+-- Counting a bucket's residuals through idx_dev_res_key_time meant one random
+-- table fetch per matching row; production measured 42 s for ONE bucket at
+-- 3.79M residuals, and the slate's z stalled on every cache expiry.  With the
+-- residual itself in the index the same COUNT/SUM/SUM(x*x) is index-only.
+CREATE INDEX IF NOT EXISTS idx_dev_res_bucket_cover
+    ON deviation_residuals(benchmark_key, captured_at,
+                           market_trajectory_residual);
 CREATE INDEX IF NOT EXISTS idx_dev_res_game
     ON deviation_residuals(source_game_id, captured_at);
 """

@@ -573,6 +573,15 @@ BROWSER_MAX_LIFETIME_S = 3600.0
 STATE_DIR = Path(__file__).resolve().parent / "state"
 COMP_IDS_FILE = STATE_DIR / "comp_ids.json"
 STATE_FILE = STATE_DIR / "collector_state.json"
+# The LIVE SLATE snapshot (operator directive 2026-11-30): the dashboard's
+# SLATE tab reads this file instead of rebuilding itself from
+# blm_metrics_clean.db, whose newest row per game trails the collector's own
+# capture by minutes.  Written once per fast tick from the rows this process
+# just accepted — no DB read on the serving path.
+LIVE_SLATE_FILE = STATE_DIR / "live_slate.json"
+#: a row older than this is no longer "the live slate" (same shape as the
+#: dashboard's own 120 s lookback, widened for a slow event-view round)
+LIVE_SLATE_WINDOW_S = 600.0
 
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -807,6 +816,11 @@ class PokerBetCollector:
         self._resolve_failures = 0
         self._market_queue: list[str] = []   # round-robin of source_game_ids
         self._last_market_at: dict[str, str] = {}  # gid -> last event-view capture ts
+        # gid -> the newest VALID clean row this process accepted, for the
+        # live slate file.  Both the fast tick and the WS snapshot worker
+        # write it, so it is lock-guarded; only the tick serialises it.
+        self._live_rows: dict[str, dict] = {}
+        self._live_rows_lock = threading.RLock()
         # Diagnostic separation of ATTEMPT vs OBSERVATION (2026-09-09):
         # _last_market_at arms the refresh gate only when a visit actually
         # OBSERVED a market (persisted snapshot/WS bridge).  An attempt
@@ -2403,6 +2417,86 @@ class PokerBetCollector:
             logger.error("relaunch failed:\n%s", traceback.format_exc())
             raise
 
+    # ── LIVE SLATE snapshot (operator directive 2026-11-30) ──────────
+    # The SLATE tab must show what the collector is seeing NOW.  Rebuilding
+    # it from blm_metrics_clean.db made every row as old as the newest
+    # persisted observation of that game (25–355 s in the 2026-11-30 audit),
+    # because markets arrive per game and the DB read cannot outrun the
+    # capture.  The collector already holds the accepted row in its hand at
+    # the moment it persists it, so it publishes that row here instead.
+
+    def _remember_live_row(self, game: PokerBetGame, obs: MarketObservation,
+                           row: Optional[dict]) -> None:
+        """Keep the newest VALID clean row for one game (lock-guarded)."""
+        try:
+            if not row or row.get("status") != "VALID":
+                return
+            gid = str(row.get("source_game_id")
+                      or getattr(game, "source_game_id", ""))
+            if not gid:
+                return
+            live = {
+                "source_game_id": gid,
+                "home": game.home_team,
+                "away": game.away_team,
+                "classification": (row.get("classification")
+                                   or game.classification),
+                "competition_slug": getattr(game, "competition_slug", "") or "",
+                "source_url": game.source_url,
+                "captured_at": row.get("captured_at"),
+                "period_label": (row.get("period_label")
+                                 or getattr(obs, "period_label", "")),
+                "clock": row.get("clock") or getattr(obs, "clock", None),
+                "home_score": row.get("home_score"),
+                "away_score": row.get("away_score"),
+                "total_points": row.get("total_points"),
+                "progress_pct": row.get("progress_pct"),
+                "remaining_game_minutes": row.get("remaining_game_minutes"),
+                "required_pts_per_min": row.get("required_pts_per_min"),
+                "actual_pts_per_min": row.get("actual_pts_per_min"),
+                "live_total_line": row.get("live_total_line"),
+                "over_price": row.get("over_price"),
+                "under_price": row.get("under_price"),
+                "market_captured_at": row.get("market_captured_at"),
+                "projected_final_total": row.get("projected_final_total"),
+            }
+            with self._live_rows_lock:
+                self._live_rows[gid] = live
+        except Exception:
+            logger.error("live slate row remember failed:\n%s",
+                         traceback.format_exc())
+
+    def _write_live_slate(self) -> None:
+        """Serialise the in-memory live rows for the dashboard (atomic).
+
+        Only games the collector is still tracking and that were captured
+        inside LIVE_SLATE_WINDOW_S are published; stale entries are pruned
+        from memory as well, so the payload stays bounded.  The write is
+        tmp+rename, so a reader never sees a half-written file.
+        """
+        window = LIVE_SLATE_WINDOW_S
+        rows: list[dict] = []
+        with self._live_rows_lock:
+            for gid in list(self._live_rows):
+                live = self._live_rows[gid]
+                if _ts_age_s(live.get("captured_at") or "") > window:
+                    self._live_rows.pop(gid, None)
+                    continue
+                game = self._find_tracked(gid)
+                if game is None or getattr(game, "status", "") == "ended":
+                    continue
+                rows.append(live)
+        payload = {
+            "generated_at": utcnow_iso(),
+            "tick": self.stats.get("ticks", 0),
+            "window_s": window,
+            "games": rows,
+        }
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = LIVE_SLATE_FILE.with_name(LIVE_SLATE_FILE.name + ".tmp")
+        tmp.write_text(json.dumps(payload, default=str))
+        tmp.replace(LIVE_SLATE_FILE)
+
     def _write_state(self, *, success: bool, idle: bool = False) -> None:
         with PERFORMANCE.measure("collector.write_state"):
             return self._write_state_impl(success=success, idle=idle)
@@ -3872,6 +3966,17 @@ class PokerBetCollector:
         t_state = time.monotonic()
         self._write_state(success=True)
         logger.info("tick %d state_write took %.3fs", self.stats["ticks"], time.monotonic() - t_state)
+        # Live slate: publish the rows THIS tick captured, so the dashboard
+        # never has to wait for (or read) the clean DB.  Failure-isolated —
+        # a slate write can never cost a capture cycle.
+        t_slate = time.monotonic()
+        try:
+            self._write_live_slate()
+        except Exception:
+            logger.error("live slate write failed:\n%s",
+                         traceback.format_exc())
+        logger.info("tick %d live_slate_write took %.3fs",
+                    self.stats["ticks"], time.monotonic() - t_slate)
         self._wal_housekeeping()
         self._tick_stats["fast_work_ms"].append(time.monotonic() - t_tick)
         self._tick_stats["work"].append(time.monotonic() - t_tick)
@@ -4502,7 +4607,8 @@ class PokerBetCollector:
         if self.clean_metrics is None:
             return
         try:
-            self.clean_metrics.record_snapshot_obs(game, obs, self.store)
+            row = self.clean_metrics.record_snapshot_obs(game, obs, self.store)
+            self._remember_live_row(game, obs, row)
             # Mark dirty BEFORE _refresh_projections so the pace projector
             # still runs immediately (for subsequent-observation linkage),
             # but the deviation refresh is deferred to the end-of-tick flush.
