@@ -13,6 +13,7 @@ READ-ONLY: both connections are opened ``mode=ro``.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -27,9 +28,82 @@ from blm_v4.betting import market_heat
 DEFAULT_LOOKBACK_S = 120.0
 #: how long one built slate is reused (the page polls faster than this)
 CACHE_S = 3.0
+#: the collector's tick-time slate (operator directive 2026-11-30).  Written
+#: by blm_v4.collector from the rows IT just captured, so the board is as
+#: fresh as the DOM/feed cadence instead of the clean DB's write order.  A
+#: file younger than this is served INSTEAD of a DB rebuild; older means the
+#: collector is not publishing, and the DB path takes over.
+LIVE_SLATE_MAX_AGE_S = 60.0
+LIVE_SLATE_REL = Path("blm_v4") / "state" / "live_slate.json"
+
+
+def _live_slate_rows(prod_db: Path) -> Optional[dict]:
+    """The collector's published slate rows, or None when untrustworthy.
+
+    The file is next to the database it belongs to (both live under the data
+    root), so a server pointed at another root -- a test fixture -- never
+    picks up the production snapshot by accident.
+    """
+    path = Path(prod_db).parent / LIVE_SLATE_REL
+    try:
+        age = time.time() - path.stat().st_mtime
+    except OSError:
+        return None
+    if age > LIVE_SLATE_MAX_AGE_S:
+        return None
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    games = data.get("games") if isinstance(data, dict) else None
+    if not isinstance(games, list):
+        return None
+    rows: list[dict] = []
+    for g in games:
+        if not isinstance(g, dict):
+            continue
+        gid = str(g.get("source_game_id") or "")
+        if not gid:
+            continue
+        line = g.get("live_total_line")
+        rows.append({
+            # same key shape as _live_rows(), so the gate maths below is shared
+            "obs_id": None,
+            "source_game_id": gid,
+            "captured_at": g.get("captured_at"),
+            "total_points": g.get("total_points"),
+            "progress_pct": g.get("progress_pct"),
+            "required_pts_per_min": g.get("required_pts_per_min"),
+            "actual_pts_per_min": g.get("actual_pts_per_min"),
+            "live_total_line": line,
+            "under_price": g.get("under_price"),
+            "remaining_game_minutes": g.get("remaining_game_minutes"),
+            "classification": g.get("classification"),
+            "status": "VALID",
+            "market_captured_at": g.get("market_captured_at"),
+            "terminal": 0,
+            "home_team": g.get("home"),
+            "away_team": g.get("away"),
+            "game_status": "live",
+            # the collector hands over the projection it just computed, so z
+            # = line - projected_final is available without the clean DB
+            "proj_line": line,
+            "proj_final": g.get("projected_final_total"),
+            "period_label": g.get("period_label"),
+            "_competition_slug": (g.get("competition_slug") or None),
+            "_source_url": (g.get("source_url") or None),
+        })
+    return {"generated_at": data.get("generated_at"),
+            "age_s": round(age, 1), "rows": rows}
 
 _cache: dict = {}
 _cache_lock = threading.Lock()
+#: One build per key at a time.  A TTL cache alone does not protect the cold
+#: window: a 2 s poll against a multi-minute build stacked 40 concurrent full
+#: scans in blm-server (2026-11-26), starving /api/v4/status past its 8 s
+#: client abort.  Waiters take the leader's result rather than rebuilding.
+_inflight: dict = {}
+_inflight_lock = threading.Lock()
 
 
 def _ro(path) -> sqlite3.Connection:
@@ -67,6 +141,14 @@ def _slugs(prod_db: Path, game_ids: list[str]) -> dict:
     return out
 
 
+def _val(row, key):
+    """Read a column from either a dict row or a sqlite3.Row (absent -> None)."""
+    try:
+        return row[key]
+    except (KeyError, IndexError):
+        return None
+
+
 def _live_rows(clean_db: Path, lookback_s: float) -> list:
     """The newest row per game captured within the lookback.
 
@@ -80,14 +162,21 @@ def _live_rows(clean_db: Path, lookback_s: float) -> list:
         max_id = con.execute("SELECT MAX(id) FROM clean_observations").fetchone()[0] or 0
         window = 20000          # ~10 min of capture; the lookback filters below
         rows = list(con.execute(
-            """SELECT o.source_game_id, o.captured_at, o.total_points,
+            """SELECT o.id AS obs_id, o.source_game_id, o.captured_at, o.total_points,
                       o.progress_pct, o.required_pts_per_min,
                       o.actual_pts_per_min, o.live_total_line, o.under_price,
                       o.remaining_game_minutes, o.classification, o.status,
                       o.market_captured_at, o.terminal,
-                      g.home_team, g.away_team, g.status AS game_status
+                      g.home_team, g.away_team, g.status AS game_status,
+                      p.live_total_line AS proj_line,
+                      p.projected_final_total AS proj_final,
+                      p.period_label
                  FROM clean_observations o
                  LEFT JOIN clean_games g ON g.source_game_id = o.source_game_id
+                 LEFT JOIN clean_projections p
+                        ON p.source_game_id = o.source_game_id
+                       AND p.captured_at = o.captured_at
+                       AND p.observation_id = o.id
                 WHERE o.id >= ?
                   AND o.captured_at >= ?
                   AND o.status = 'VALID'
@@ -126,11 +215,46 @@ def _eta_to_band_min(progress: Optional[float], left_min: Optional[float]) -> Op
     return round(max(0.0, total) * (TW.TRADE_MIN_PROGRESS_PCT - progress) / 100.0, 1)
 
 
+def _source_urls(prod_db: Path, ids: list) -> dict:
+    """game_id -> the collector's own PokerBet URL (the only guaranteed-correct link)."""
+    if not ids:
+        return {}
+    out: dict = {}
+    con = _ro(prod_db)
+    try:
+        marks = ",".join("?" * len(ids))
+        for row in con.execute(
+                f"SELECT source_game_id, source_url FROM games "
+                f"WHERE source_game_id IN ({marks})", list(ids)):
+            if row["source_url"]:
+                out[str(row["source_game_id"]).split("#")[0]] = row["source_url"]
+    except Exception:
+        return {}
+    finally:
+        con.close()
+    return out
+
+
 def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> dict:
     prod_db, clean_db = Path(prod_db), Path(clean_db)
-    rows = _live_rows(clean_db, lookback_s)
+    live = _live_slate_rows(prod_db)
+    if live is not None:
+        rows = live["rows"]
+        source = "live"
+    else:
+        rows = _live_rows(clean_db, lookback_s)
+        source = "db"
     ids = [r["source_game_id"] for r in rows]
-    slugs = _slugs(prod_db, ids)
+    slugs = {r["source_game_id"]: _val(r, "_competition_slug") for r in rows
+             if _val(r, "_competition_slug")}
+    missing = [i for i in ids if i not in slugs]
+    if missing:
+        slugs.update(_slugs(prod_db, missing))
+    urls = {r["source_game_id"]: _val(r, "_source_url") for r in rows
+            if _val(r, "_source_url")}
+    missing_urls = [i for i in ids if i not in urls]
+    if missing_urls:
+        urls.update(_source_urls(prod_db, missing_urls))
     pace = _pace_reference(prod_db)
     now = time.time()
     # the global guardrail: one verdict for the whole market this pass
@@ -142,7 +266,10 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
                    if heat_tripped else None)
     # the strip beside the banner: the same OVER share, one row per UTC day.
     # Only the slate pays for it — the lane reads state() alone, every 3 s.
-    if heat.get("enabled"):
+    # The live path skips it: it is a daily display strip, and the operator's
+    # 2026-11-30 directive is that presentation may be traded for a lighter,
+    # faster board (the banner verdict itself still comes from state()).
+    if heat.get("enabled") and source == "db":
         heat["history"] = market_heat.history(prod_db, clean_db, now=now)
 
     games = []
@@ -197,6 +324,10 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
             "need": round(TW.TRADE_MIN_PACE_RATIO - ratio, 4) if ratio is not None else None,
             "shortfall": (round(float(req) - float(act), 3)
                           if (req is not None and act is not None) else None),
+            "z": _live_z_for(clean_db, r),
+            "z_band": None,
+            "source_url": urls.get(gid),
+            "url": urls.get(gid),
             "price": price,
             "line": r["live_total_line"],
             "line_age_s": TW.line_age_seconds(r["captured_at"],
@@ -224,6 +355,11 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "lookback_s": lookback_s,
+        # where these rows came from: the collector's own tick (live, no DB
+        # read) or a rebuild from blm_metrics_clean.db (fallback)
+        "source": source,
+        "live_slate": ({"generated_at": live.get("generated_at"),
+                        "age_s": live.get("age_s")} if live is not None else None),
         "gate": {
             "band": [TW.TRADE_MIN_PROGRESS_PCT, TW.TRADE_MAX_PROGRESS_PCT],
             "min_points": TW.TRADE_MIN_SCORED_POINTS,
@@ -247,15 +383,65 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
     }
 
 
+def _live_z_for(clean_db: Path, r) -> float | None:
+    """The live fair-vs-market z for one slate row (shadow statistic, display only)."""
+    try:
+        from blm_v4.betting import live_z as _lz
+        out = _lz.z_for(str(clean_db),
+                        live_total_line=(r["proj_line"]
+                                         if r["proj_line"] is not None
+                                         else r["live_total_line"]),
+                        projected_final_total=r["proj_final"],
+                        classification=r["classification"],
+                        progress_pct=r["progress_pct"],
+                        period_label=r["period_label"],
+                        captured_at=r["captured_at"])
+        return out.get("z") if out else None
+    except Exception:
+        return None
+
+
 def cached_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> dict:
-    """``build_slate`` with a short TTL so a 2 s page poll cannot stack scans."""
+    """``build_slate`` with a short TTL and single-flight (one build per key)."""
     key = (str(prod_db), str(clean_db), lookback_s)
     now = time.time()
     with _cache_lock:
         hit = _cache.get(key)
         if hit and now - hit[0] < CACHE_S:
             return hit[1]
-    data = build_slate(prod_db, clean_db, lookback_s)
-    with _cache_lock:
-        _cache[key] = (now, data)
-    return data
+
+    # Only one thread may build a given key.  Everyone else waits on that
+    # thread's Event and reads its result/error instead of starting a scan.
+    with _inflight_lock:
+        leader = _inflight.get(key)
+        if leader is not None:
+            done, box = leader
+        else:
+            done, box = threading.Event(), {}
+            _inflight[key] = (done, box)
+            leader = None
+
+    if leader is not None:
+        if not done.wait(timeout=600) or "error" in box:
+            # A stuck leader must not freeze waiters forever; fall back to a
+            # build of our own rather than hanging the poll indefinitely.
+            return build_slate(prod_db, clean_db, lookback_s)
+        return box["value"]
+
+    data = None
+    try:
+        data = build_slate(prod_db, clean_db, lookback_s)
+    except BaseException as exc:
+        with _inflight_lock:
+            box["error"] = exc
+        raise
+    else:
+        with _cache_lock:
+            _cache[key] = (time.time(), data)
+        return data
+    finally:
+        box["value"] = data if "error" not in box else None
+        done.set()
+        with _inflight_lock:
+            if _inflight.get(key) is not None:
+                del _inflight[key]

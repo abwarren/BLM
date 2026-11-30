@@ -35,6 +35,10 @@
   .team{color:var(--txt)}
   .comp{color:var(--muted);font-size:10.5px}
   .gid{color:var(--grey);font-size:10.5px}
+  /* the game id is a link to the PokerBet event view for that fixture */
+  .gid a.gid-link{color:inherit;text-decoration:underline;
+    text-decoration-color:rgba(57,208,166,.45);text-underline-offset:2px}
+  .gid a.gid-link:hover{color:var(--accent);text-decoration-color:var(--accent)}
   .muted{color:var(--muted)}
   .num{font-variant-numeric:tabular-nums}
   /* band meter */
@@ -108,6 +112,7 @@
         <th>Prog %</th>
         <th>Pts</th>
         <th title="live market total line for this game (same value the gate reads)">Line</th>
+        <th title="fair-vs-market deviation z = (line − projected final − cold mean) / cold sample std, computed live. z>=2 with TC-X = PREMIUM+ 3.5u · z>=2 = PREMIUM 2.5u · 1.5-2 = STANDARD 2u · 1-1.5 = BASE 1u · <1 = NO_BET. Display only.">z</th>
         <th>Req</th>
         <th>Act</th>
         <th title="competition league-average pace — the denominator of Ratio">Avg</th>
@@ -263,8 +268,19 @@ async function tick(){
     const newest = d.games.reduce((m,g)=> Math.max(m, g.age_s), 0);
     const dot = $("#liveDot");
     dot.className = "dot" + (newest > 90 ? " dead" : newest > 30 ? " stale" : "");
+    // WHERE these rows came from matters: "live" is the collector's own
+    // tick (straight from the PokerBet capture, no DB read); "db" means the
+    // collector is not publishing and the board was rebuilt from
+    // blm_metrics_clean.db, so the rows are as old as that game's last
+    // persisted observation.  The snapshot age makes the difference visible
+    // instead of leaving a quiet board looking healthy.
+    const src = d.source === "live" ? "live capture" : "DB rebuild";
+    const snapAge = (d.live_slate && d.live_slate.age_s != null)
+      ? ` · snapshot ${fmt(d.live_slate.age_s,1)}s` : "";
     $("#stamp").textContent = `updated ${new Date().toLocaleTimeString()}  ·  `
-      + `${d.games.length} live games  ·  newest capture ${fmt(newest,0)}s old`;
+      + `${d.games.length} live games  ·  newest capture ${fmt(newest,0)}s old`
+      + `  ·  source ${src}${snapAge}`;
+    if (d.source !== "live") dot.className = "dot stale";
 
     if (!d.games.length){
       $("#rows").innerHTML = `<tr><td colspan="15" class="empty">no live captures in the last ${d.lookback_s}s</td></tr>`;
@@ -276,15 +292,22 @@ async function tick(){
         ? g.actual_pace / g.avg_pace : null;
       const need = g.need === null ? "–" : (g.need <= 0 ? "+" + fmt(-g.need,3) : "−" + fmt(g.need,3));
       const needColor = g.need !== null && g.need <= 0 ? "var(--accent)" : (g.need !== null && g.need <= 0.10 ? "var(--amber)" : "inherit");
+      // Link only to the exact fixture URL supplied by the server. Never guess a
+      // competition path from the numeric game ID.
+      const sourceUrl = g.source_url || g.url || "";
+      const gidUrl = /^https?:\/\//i.test(String(sourceUrl)) ? String(sourceUrl) : "";
       return `<tr class="${cls}">
         <td class="l">
           <div class="team">${g.home ?? "?"} <span class="muted">v</span> ${g.away ?? "?"}</div>
-          <div class="comp">${g.competition ?? "?"} · <span class="gid">${g.game_id}</span></div>
+          <div class="comp">${g.competition ?? "?"} · ${gidUrl
+            ? `<a class="gid gid-link" href="${gidUrl}" target="_blank" rel="noopener noreferrer" title="open game ${g.game_id} on PokerBet">${g.game_id}</a>`
+            : `<span class="gid">${g.game_id}</span>`}</div>
         </td>
         <td>${meter(g.progress_pct, [d.gate.band[0], d.gate.band[1]])}</td>
         <td class="num">${fmt(g.progress_pct,1)}</td>
         <td class="num">${g.total_points ?? "–"}</td>
         <td class="num" title="${g.line_age_s == null ? "line age unreadable — refused" : "captured " + fmt(g.line_age_s,1) + "s after the market line"}">${fmt(g.line,1)}</td>
+        <td class="num" style="color:${g.z == null ? "var(--muted)" : (g.z >= 2 ? "var(--accent)" : (g.z >= 1 ? "var(--blue)" : "inherit"))}">${fmt(g.z,2)}</td>
         <td class="num">${fmt(g.required_pace,2)}</td>
         <td class="num">${fmt(g.actual_pace,2)}</td>
         <td class="num muted">${fmt(g.avg_pace,2)}</td>
