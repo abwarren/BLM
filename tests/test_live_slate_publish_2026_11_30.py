@@ -141,3 +141,46 @@ def test_ended_tracked_game_is_not_published(monkeypatch, tmp_path):
     c._remember_live_row(game, _obs(), _row())
     c._write_live_slate()
     assert json.loads((tmp_path / "slate.json").read_text())["games"] == []
+
+
+def test_totals_stall_reloads_the_fast_page_once(monkeypatch):
+    """Post-boot failure mode (2026-11-30): subscriptions sent, no totals.
+
+    The feed answered NONE of our per-game subscriptions for 50+ minutes after
+    a reboot while `sent` kept incrementing, and market capture fell to 10.8
+    rows/game/30 min.  A fresh page (fresh document -> fresh authenticated
+    swarm socket) restored it, so the collector now heals itself: after
+    WS_TOTALS_STALL_S without a MatchTotal reply it reloads the fast page once,
+    clears the subscribe stamps so the next ticks re-subscribe, and does not
+    reload again inside the cooldown.
+    """
+    import time as _time
+
+    c, _game = _stub()
+    c._market_sub = {"31747332": "2026-11-30T17:00:00Z"}
+    c._market_sub_stats = {"passed": 1, "sent": 5, "games": 1, "errors": 0}
+    c._ws_heals = 0
+    c._last_ws_heal_at = 0.0
+    c._last_market_frame_at = _time.monotonic() - C.WS_TOTALS_STALL_S - 1
+    c._active_games = lambda *a, **k: []
+
+    calls = []
+
+    class Page:
+        def reload(self, **kw):
+            calls.append(kw)
+
+    c._sync_market_subscriptions(Page())
+    assert len(calls) == 1, "a stalled socket must reload the page once"
+    assert c._market_sub == {}, "subscribe stamps must be cleared to re-subscribe"
+    assert c._ws_heals == 1
+
+    # inside the cooldown -> no second reload
+    c._sync_market_subscriptions(Page())
+    assert len(calls) == 1
+
+    # totals flowing again -> never reload
+    c._last_market_frame_at = _time.monotonic()
+    c._last_ws_heal_at = 0.0
+    c._sync_market_subscriptions(Page())
+    assert len(calls) == 1

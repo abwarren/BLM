@@ -498,6 +498,20 @@ LIVE_MARKET_FRESH_TARGET_S = 30.0
 WS_SUB_REFRESH_S = 20.0
 # Safety valve: cap games subscribed per sync pass (0 = no cap).
 WS_SUB_MAX_GAMES = 0
+# ── TOTALS-STALL SELF-HEAL (boot regression 2026-11-30) ──────────────
+# After the 19:11 SAST reboot this collector kept re-sending a market
+# subscription per game (errors 0) while the feed answered NONE of them:
+# retained frames carrying our `blmsub-*` rid were 0/280 for 50+ minutes and
+# market capture fell to 10.8 rows/game/30 min (86.5 before the boot, and
+# 71.3 again after a plain `systemctl restart`).  A fresh page makes a fresh
+# document and therefore a fresh authenticated swarm socket, which restores
+# the per-game pushes — so rather than wait for an operator, the collector
+# heals itself: if we have sent subscriptions but no MatchTotal reply has
+# arrived for this long, reload the fast page once (rate-limited), clear the
+# subscribe timestamps, and let the next ticks re-subscribe on the new
+# socket.
+WS_TOTALS_STALL_S = 180.0
+WS_TOTALS_HEAL_COOLDOWN_S = 900.0
 # A game counts as ACTIVE in the freshness report only while the collector
 # is still collecting it (lobby sighting or market observation inside the
 # window).  A tracked game that has gone quiet longer than this is
@@ -1016,6 +1030,10 @@ class PokerBetCollector:
         self._market_sub_stats = {
             "passed": 0, "sent": 0, "games": 0, "errors": 0,
         }
+        # totals-stall self-heal (see WS_TOTALS_STALL_S)
+        self._last_market_frame_at: float = time.monotonic()
+        self._last_ws_heal_at: float = 0.0
+        self._ws_heals: int = 0
         self._browser_started_at = 0.0
         self._started_at_iso = utcnow_iso()
         self._last_success_iso = ""
@@ -1216,6 +1234,10 @@ class PokerBetCollector:
         WS → snapshot bridge semantics are unchanged.
         """
         gid = obs["source_game_id"]
+        # The feed answered with a game-total market: totals are flowing
+        # (stamped before the dedup return — a duplicate still proves the
+        # socket is being served).
+        self._last_market_frame_at = time.monotonic()
         last = self._ws_market_last.get((gid, obs["line_value"]))
         if last and _ts_age_s(last) < WS_MARKET_DEDUP_S:
             return
@@ -2271,6 +2293,29 @@ class PokerBetCollector:
         happens in the existing WS frame handler (unchanged semantics).
         """
         if page is None:
+            return
+        # Totals-stall self-heal BEFORE building the batch: a socket that
+        # accepted subscriptions but never delivers a game total is the
+        # post-boot failure mode, and re-sending on the same socket never
+        # fixed it.  Reload once (rate-limited); next ticks re-subscribe.
+        now_m = time.monotonic()
+        if (self._market_sub_stats["sent"] > 0
+                and (now_m - self._last_market_frame_at) > WS_TOTALS_STALL_S
+                and (now_m - self._last_ws_heal_at) > WS_TOTALS_HEAL_COOLDOWN_S):
+            self._last_ws_heal_at = now_m
+            self._market_sub.clear()
+            self._ws_heals += 1
+            logger.warning(
+                "ws totals stalled %.0fs despite %d sent subscriptions — "
+                "reloading the fast page to re-establish the market socket "
+                "(heal #%d)",
+                now_m - self._last_market_frame_at,
+                self._market_sub_stats["sent"], self._ws_heals)
+            try:
+                page.reload(wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
+            except Exception:
+                logger.error("ws stall heal reload failed:\n%s",
+                             traceback.format_exc())
             return
         games = self._active_games()
         if WS_SUB_MAX_GAMES and len(games) > WS_SUB_MAX_GAMES:
