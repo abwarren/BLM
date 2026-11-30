@@ -23,6 +23,7 @@ from typing import Optional
 from blm_v4 import trade_window as TW
 from blm_v4.betting.fast_lane import legs, first_refusal
 from blm_v4.betting import market_heat
+from blm_v4.pace_projector import trajectory_projection
 
 #: rows older than this are not "the slate" any more
 DEFAULT_LOOKBACK_S = 120.0
@@ -244,6 +245,19 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
     else:
         rows = _live_rows(clean_db, lookback_s)
         source = "db"
+    # The residual benchmark is line - trajectory_projection(total, observed
+    # pace, remaining) -- see blm_v4.pace_projector and deviation.py.  The
+    # clean row's stored projected_final_total is the FAIR total, a DIFFERENT
+    # model, so standardising that residual against the trajectory bucket
+    # pushed every live z to about +2.5 (2026-11-30 audit: 31748410 read +2.5
+    # where the batch, on the same observation, read -0.1).  Recompute the
+    # projection the bucket actually standardises; when it is undefined
+    # (no remaining time / no pace) z is None, exactly as the batch leaves it.
+    rows = [dict(r) for r in rows]
+    for r in rows:
+        r["proj_final"] = trajectory_projection(
+            r["total_points"], r["actual_pts_per_min"],
+            r["remaining_game_minutes"])
     ids = [r["source_game_id"] for r in rows]
     slugs = {r["source_game_id"]: _val(r, "_competition_slug") for r in rows
              if _val(r, "_competition_slug")}
