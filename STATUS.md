@@ -327,6 +327,20 @@ z<=1 20 games 60.0%; 1<z<1.5 11 games 63.6%; 1.5<=z<2 14 games **100%**;
 z>=2 12 games **100%**; no-real-z 372 games 66.4%. 251 of 673 candidate games
 remain unsettleable (malformed `game_results`).
 
+**RESTARTED 2026-12-01 04:51:58 SAST** (operator-authorized):
+`systemctl --user restart blm-server.service`, new MainPID **500078**, started
+from `/home/ubuntu/blm-fix-price-mapping` via drop-in `70-runtime-tree.conf`
+(the unit's own `ExecStart=/home/ubuntu/BLM/server.py` is overridden — that is
+why the mirror tree is the live tree). `healthz` 200 on 2262; collector still
+active. `fast_lane_started` / `fast_lane_pass` running, `would_bet: 0` on every
+pass since the restart (no in-band qualifying rows this hour), so no
+`z_source` row has been written yet — the guard and the trajectory z will first
+appear on the next candidate. No errors on the z path in the journal. The
+pre-existing `database disk image is malformed` failures (scorecard,
+settle_worker) continue, as expected until the rebuild.
+Production z admission is armed by drop-in `99z-cohort-z.conf`:
+`AUTOBET_Z_COHORT_ENABLED=true`, `MIN_Z=1.0`, `MAX_AGE_S=120`, `WINDOW_N=20000`.
+
 **Runtime note:** the live server process is `/home/ubuntu/blm-fix-price-mapping/server.py`
 (pid 406773), not `WorkingDirectory=/home/ubuntu/BLM` as the unit claims — so
 the z guard lives in the tree that is actually serving, and takes effect on the
