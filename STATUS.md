@@ -353,6 +353,29 @@ written before the restart; none carry `live_trajectory` yet because
 Write path proven against a copy of the production schema: `record_candidate`
 returns an id, the row carries `z_source`, and a NULL refresh keeps it.
 
+**Board z aligned with the graded z (2026-12-01 08:05 SAST, server tree `537502f`).**
+The slate's z came from `slate._live_z_for()`, which passed the SNAPSHOT
+`period_label` while the fast lane passes the PROJECTION row's `proj_period` —
+the board and the ladder could standardise against different benchmark buckets.
+It now goes through `slate._z_block()`: `fair=False` (trajectory), `proj_period`,
+`z_band` from the default floors, and an explicit `z_reason`
+(`NO_PROJECTION` / `NO_BENCHMARK` / `DEGENERATE_Z`) where it used to return a
+bare, indistinguishable `None`. The repeated-value check is the new READ-ONLY
+`live_z.is_degenerate()`, so rendering a board cannot consume a registry slot
+and make the lane refuse a value. `slate.html` prints the value for every live
+game (armed or not), shows `copied` when the guard refuses it, and explains each
+blank in the z cell's tooltip.
+
+**Live z is currently low, not missing.** Direct build against the production DB
+at 07:5x SAST: 28 games, z present for every row with `z_source=live_trajectory`
+and values 0.12–0.99 (one at −0.27) — all BELOW the BASE floor of 1.0, so no
+band and no bet. Separately, every game is still refused at the pace leg because
+`competition_pace_reference()` returns `{}`: its `game_results JOIN games` query
+raises `database disk image is malformed` and the module swallows the error
+(`live_analytics/competition_pace.py:90`). That is the torn page again; the
+vacuum rebuild (2026-12-02 01:00 SAST) remains the unblocker. A
+distinct `PACE_REF_UNAVAILABLE` reason + red health signal is NOT implemented.
+
 Production z admission is armed by drop-in `99z-cohort-z.conf`:
 `AUTOBET_Z_COHORT_ENABLED=true`, `MIN_Z=1.0`, `MAX_AGE_S=120`, `WINDOW_N=20000`.
 
