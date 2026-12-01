@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from blm_v4.betting.executor import evaluate, execute
+from blm_v4 import trade_window as TW
 from blm_v4.trade_window import (
     EXEC_MIN_PROGRESS_PCT,
     exec_alert_reason,
@@ -61,6 +62,7 @@ from blm_v4.trade_window import (
 )
 from blm_v4.betting import market_heat
 from blm_v4.betting import qualify as _qualify
+from blm_v4.betting.cohort_units import _sel_config_for
 from blm_v4.live_analytics.under_fingerprints import evaluate_fingerprints
 from blm_v2.telemetry.logging import get_logger
 
@@ -162,9 +164,6 @@ class FastLaneWorker:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._slugs: dict[str, str] = {}
-        #: classification per game, filled by the same games scan as _slugs —
-        #: it selects the quarter length the Q3 segment is divided by
-        self._cls: dict[str, str] = {}
         self._slugs_at = 0.0
         self._pace: dict = {}
         self._pace_at = 0.0
@@ -229,12 +228,10 @@ class FastLaneWorker:
                 conn = self._ro(self._prod_db)
                 try:
                     for r in conn.execute(
-                            "SELECT source_game_id, competition_slug, "
-                            "       classification FROM games "
+                            "SELECT source_game_id, competition_slug FROM games "
                             "WHERE competition_slug IS NOT NULL "
                             "AND competition_slug <> ''"):
                         self._slugs[r["source_game_id"]] = r["competition_slug"]
-                        self._cls[r["source_game_id"]] = r["classification"]
                 finally:
                     conn.close()
                 self._slugs_at = now
@@ -264,67 +261,27 @@ class FastLaneWorker:
             self._warn("fast_lane_pace_ref_failed", error=str(e)[:200])
         return self._pace
 
-    def _q3_evidence(self, base: str) -> dict:
-        """The game's OWN third-quarter evidence, exactly as the served
-        payload carries it — so the strength×fingerprint gate can evaluate
-        C3/C5/R2 instead of reading Q3 as UNAVAILABLE on every candidate.
-
-        Two authorities, both imported rather than reimplemented (directive
-        2026-11-15 §6):
-
-          * ``api._q3_pace_reference()`` — the per-competition average Q3
-            pace, served from the in-process ``PaceReferenceWorker``'s last
-            completed scan (``{}`` while it warms up, never an inline scan:
-            that would read the whole 115 GB archive on this thread);
-          * ``api._q3_game_ppm()`` — the Q3 segment rule (cumulative score at
-            the '3rd Quarter' end minus the '2nd Quarter' end over the
-            classification's quarter minutes) over this game's own snapshot
-            rows, read through ``idx_snapshots_game_ts``.
-
-        Missing operands stay ``None``: the gate then treats Q3 as
-        UNAVAILABLE and its own directive branch decides, so this can only
-        ever ADD proof, never invent one.  Callers must not read a ``None``
-        here as FALSE.
-        """
-        out: dict = {"q3_ppm": None, "league_q3_avg": None}
-        try:
-            from blm_v4.api import _q3_game_ppm, _q3_pace_reference
-        except Exception as e:                        # import cycle / absence
-            self._warn("fast_lane_q3_import_failed", error=str(e)[:200])
-            return out
-        try:
-            slug = self._slug_for(base)
-            ref = _q3_pace_reference() if slug else {}
-            out["league_q3_avg"] = (ref.get(slug) or {}).get("avg_q3_pace")
-        except Exception as e:
-            self._warn("fast_lane_q3_ref_failed", error=str(e)[:200])
-        try:
-            conn = self._ro(self._prod_db)
-            try:
-                # Range bounds, not ``= ? OR LIKE ?||'#%'``: the OR form is
-                # planned as a SCAN of the whole archive (verified on this DB),
-                # the range uses idx_snapshots_source_ts and touches only this
-                # game's rows.  The suffix match is then made exact in Python,
-                # so a longer id sharing the prefix can never contaminate it.
-                rows = conn.execute(
-                    "SELECT source_game_id, period_label, home_score, "
-                    "       away_score "
-                    "  FROM snapshots "
-                    " WHERE source_game_id >= ? AND source_game_id <= ? "
-                    "   AND period_label IN ('2nd Quarter', '3rd Quarter') "
-                    " ORDER BY captured_at", (base, base + "\uffff")).fetchall()
-            finally:
-                conn.close()
-            keep = [r for r in rows
-                    if r[0] == base or str(r[0]).startswith(base + "#")]
-            # _q3_game_ppm reads dict keys; sqlite3.Row has no .get()
-            out["q3_ppm"] = _q3_game_ppm(
-                {"classification": self._cls.get(base)}, [dict(r) for r in keep])
-        except Exception as e:
-            self._warn("fast_lane_q3_segment_failed", error=str(e)[:200])
-        return out
-
     # ── the fresh rows ───────────────────────────────────────────────
+    def _optional_tables(self, conn) -> set:
+        """Which OPTIONAL tables this metrics DB has (probed once per 5 min).
+
+        ``deviation_residuals`` and ``clean_projections`` are enrichments, never
+        requirements: a metrics DB without them (the stage box) must serve rows
+        with NULL z / NULL projection instead of raising and stalling the lane.
+        """
+        nowm = time.monotonic()
+        if getattr(self, "_opt_at", 0.0) and (nowm - self._opt_at) < 300.0:
+            return self._opt_tables
+        try:
+            names = {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+                "('deviation_residuals','clean_projections')")}
+        except Exception:
+            names = set()
+        self._opt_tables = names
+        self._opt_at = nowm
+        return names
+
     def fresh_rows(self) -> list:
         """Captured rows from the last ``lookback_s`` that are inside the
         trade band, newest first — the whole point of the lane is that these
@@ -352,29 +309,52 @@ class FastLaneWorker:
                     self._rate = (max_id - self._rate_id) / span
             self._rate_at, self._rate_id = now, max_id
             window = int(max(2000.0, (self._rate or 0.0) * self.lookback_s * 3))
-            return list(conn.execute(
-                """SELECT source_game_id, captured_at, total_points,
-                          progress_pct, required_pts_per_min,
-                          actual_pts_per_min, live_total_line, under_price,
-                          market_captured_at, status, terminal
-                     FROM clean_observations
-                    WHERE id >= ?
-                      AND captured_at >= ?
-                      AND status = 'VALID'
-                      AND (terminal IS NULL OR terminal = 0)
-                      AND progress_pct >= ? AND progress_pct <= 92
-                      AND total_points >= 70
-                      AND required_pts_per_min IS NOT NULL
-                      AND actual_pts_per_min IS NOT NULL
-                      AND under_price IS NOT NULL
-                    ORDER BY captured_at DESC
-                    LIMIT 400""", (max_id - window, since,
-                                    int(EXEC_MIN_PROGRESS_PCT))))
+            have = self._optional_tables(conn)
+            dev_join = ("LEFT JOIN deviation_residuals d ON d.observation_id = o.id"
+                        if "deviation_residuals" in have else "")
+            dev_col = ("d.z_score" if "deviation_residuals" in have
+                       else "NULL AS z_score")
+            proj_join = ("LEFT JOIN clean_projections p"
+                         " ON p.source_game_id = o.source_game_id"
+                         " AND p.captured_at = o.captured_at"
+                         " AND p.observation_id = o.id"
+                         if "clean_projections" in have else "")
+            proj_cols = ("p.live_total_line AS proj_line,"
+                         " p.projected_final_total AS proj_final,"
+                         " p.period_label AS proj_period"
+                         if "clean_projections" in have
+                         else "NULL AS proj_line, NULL AS proj_final,"
+                              " NULL AS proj_period")
+            sql = f"""SELECT o.source_game_id, o.captured_at, o.total_points,
+                          o.progress_pct, o.required_pts_per_min,
+                          o.actual_pts_per_min, o.live_total_line, o.under_price,
+                          o.market_captured_at, o.status, o.terminal,
+                          {dev_col}, o.classification, {proj_cols}
+                     FROM clean_observations o
+                     {dev_join}
+                     {proj_join}
+                    WHERE o.id >= ?
+                      AND o.captured_at >= ?
+                      AND o.status = 'VALID'
+                      AND (o.terminal IS NULL OR o.terminal = 0)
+                      AND o.progress_pct >= ? AND o.progress_pct <= ?
+                      AND o.total_points >= 70
+                      AND o.required_pts_per_min IS NOT NULL
+                      AND o.actual_pts_per_min IS NOT NULL
+                      AND o.under_price IS NOT NULL
+                    ORDER BY o.captured_at DESC
+                    LIMIT 400"""
+            return list(conn.execute(sql, (max_id - window, since,
+                                           float(TW.TRADE_MIN_PROGRESS_PCT),
+                                           float(TW.TRADE_MAX_PROGRESS_PCT))))
+        except sqlite3.Error:
+            # one locked / IO-broken metrics read is ONE empty pass, not a dead lane
+            return []
         finally:
             conn.close()
 
     def build_game(self, row, slug: Optional[str], avg_pace, now: float,
-                   attempt: int = 0, fingerprint: Optional[dict] = None) -> dict:
+                   attempt: int = 0) -> dict:
         """The executor's input contract, built from one captured row.
 
         ONLY the fields ``evaluate`` reads are populated.  Everything that
@@ -412,51 +392,155 @@ class FastLaneWorker:
             # executor records under its own ``#rN`` identity
             "under_alert_attempt": int(attempt or 0),
             # the competition's league-average pace, for the strength tier of
-            # the auto-bet qualification gate (directive 2026-11-15).
+            # the auto-bet qualification gate (directive 2026-11-15).  This
+            # path carries NO Q3 evidence: the strength tier still resolves,
+            # and the gate treats Q3 as UNAVAILABLE — it never guesses one.
             "competition_pace": {"avg_pace": avg_pace},
-            # Q3 evidence for the fingerprint half of that gate: the SAME
-            # block shape the served payload carries, built from this game's
-            # own snapshot segment and the competition's Q3 reference.  It is
-            # present but empty when either operand is unprovable, so the
-            # gate's ``q3_ratio is None`` branch (= UNAVAILABLE) applies
-            # rather than being silently assumed.  Without this block a
-            # Tier-B candidate could never be confirmed — every fast-lane
-            # candidate would pass on the base rate.
-            "under_alert_fingerprint": dict(fingerprint or {}),
             "under_alert_competition": {"slug": slug, "known": True,
                                         "reason": None},
             "under_alert_line_move": {"entry_line": line, "open_line": None,
                                       "league_avg_line": None,
                                       "move_norm": None, "reason": None},
+            # operator directive 2026-11-26: the stake bracket, resolved from the
+            # cohort's SETTLED performance.  Absent/None = the pre-existing one-unit
+            # contract (fail-safe: a missing rollup never doubles a stake).
+            "trade_class": self.trade_class_for(row, slug, avg_pace),
         }
 
-    def _fingerprint_block(self, row, avg) -> Optional[dict]:
-        """The ``under_alert_fingerprint`` block for one captured row.
+    # ── bet classes (operator directive 2026-11-26) ──────────────────
+    def _class_config(self) -> dict:
+        """The operator-editable bracket config, re-read at most once a minute."""
+        import time as _t
+        from . import classes as _classes
+        nowm = _t.monotonic()
+        if nowm - getattr(self, "_cls_cfg_at", 0.0) > 60.0:
+            try:
+                self._cls_cfg = _classes.config_from(
+                    lambda k: self.store.get_config(k, ""))
+            except Exception:
+                self._cls_cfg = dict(_classes.DEFAULTS)
+            self._cls_cfg_at = nowm
+        return self._cls_cfg
 
-        Same operands, same evaluation function and therefore the same
-        three-state verdicts as the served payload — C3/C5/R2 can be TRUE here
-        now that the Q3 segment is supplied.  ``None`` (no block) only when the
-        competition pace is unusable, which the gate then refuses as
-        MISSING_INPUT, exactly as before.
-        """
-        if not isinstance(avg, (int, float)) or avg <= 0:
+    def _refresh_class_perf(self, cfg: dict) -> None:
+        """Rebuild the cohort rollups at most every 15 minutes (fail-soft)."""
+        import time as _t
+        from . import class_perf as _cp
+        nowm = _t.monotonic()
+        if nowm - getattr(self, "_cls_refresh_at", 0.0) < 900.0:
+            return
+        self._cls_refresh_at = nowm          # set FIRST: a slow refresh never stampedes
+        try:
+            _cp.refresh(self.store.db_path, self._prod_db,
+                        window_days=int(cfg.get("bet_class_window_days", 30)), cfg=cfg,
+                        metrics_db=self._clean_db)
+            self._cls_perf_cache = {}
+        except Exception:
+            pass
+
+    def _shadow_z(self, row):
+        """The LIVE deviation for this observation (shadow: recorded, never gated)."""
+        try:
+            from . import live_z as _lz
+            # the PROJECTION row is the batch's input: the observation's own
+            # projected_final_total is a different number (median z error 4.5)
+            out = _lz.z_for(
+                self._clean_db,
+                live_total_line=(row["proj_line"]
+                                 if row["proj_line"] is not None
+                                 else row["live_total_line"]),
+                projected_final_total=row["proj_final"],
+                classification=row["classification"],
+                fair=True,
+                progress_pct=row["progress_pct"],
+                period_label=row["proj_period"],
+                captured_at=row["captured_at"])
+            if not isinstance(out, dict):
+                return {"z": None, "z_source": None, "reason": "NO_Z"}
+            z = out.get("z")
+            game_key = row["source_game_id"] if "source_game_id" in row.keys() \
+                else row.get("game_id")
+            if z is not None and _lz.is_repeated(z, game_key):
+                # one value cannot serve every game: refuse it and say why, so
+                # the ledger shows a gap instead of a number that clears every
+                # floor (the 4.988 defect, 2026-11-02 -> 2026-11-30)
+                degraded = dict(out)
+                degraded.update(z=None, z_source="degenerate",
+                                reason="DEGENERATE_Z")
+                return degraded
+            tagged = dict(out)
+            tagged["z_source"] = out.get("z_source") or "live_fair"
+            return tagged
+        except Exception:
             return None
-        base = str(row["source_game_id"]).split("#")[0]
-        q3 = self._q3_evidence(base)
-        block = evaluate_fingerprints(
-            row["required_pts_per_min"], avg, q3["q3_ppm"],
-            q3["league_q3_avg"], None, row["actual_pts_per_min"])
-        # the pace authority ``inputs_from_game`` reads first, so the gate and
-        # the audit record use the ratio this lane actually computed
-        block["league_average_pace"] = avg
-        return block
+
+    def trade_class_for(self, row, slug, avg_pace):
+        """The bracket verdict for one captured row (None when unresolvable)."""
+        try:
+            from . import classes as _classes
+            from . import trade_cohorts as _tc
+            cfg = self._class_config()
+            self._refresh_class_perf(cfg)
+            price = row["under_price"]
+            shadow = self._shadow_z(row) or {}
+            resolved = _tc.resolve_cohort(
+                progress_pct=row["progress_pct"], total_points=row["total_points"],
+                required_pace=row["required_pts_per_min"], avg_pace=avg_pace,
+                actual_pace=row["actual_pts_per_min"], under_price=price,
+                competition_slug=slug,
+                # SHADOW (Phase 1): the live z is recorded but cannot earn a bracket
+                # until bet_class_z_enabled is flipped (Phase 2, operator decision).
+                z_score=shadow.get("z")
+                         if cfg.get("bet_class_z_enabled") else None)
+            codes = resolved.get("codes") or []
+            if not codes:
+                return _classes.unknown(None, price, cfg)
+            basis = cfg.get("bet_class_basis", "marginal")
+            cache = getattr(self, "_cls_perf_cache", None)
+            if cache is None:
+                cache = self._cls_perf_cache = {}
+            perfs = {}
+            for code in codes:
+                key = (basis, code)
+                if key not in cache:
+                    # a cohort with no LEDGER history (TC-Z: the ledger never carried
+                    # z) falls back to its ARCHIVE measurement, so it still earns a
+                    # bracket instead of being silently dropped from the vote
+                    _p = self.store.class_perf_latest(code, basis)
+                    if not _p or not _p.get("n"):
+                        _p = (self.store.class_perf_latest(code, "archive") or _p)
+                    cache[key] = _p
+                perfs[code] = cache[key]
+            # z decides the band (operator 2026-11-26); cohorts only qualify
+            verdict = _classes.class_from_z(
+                z=shadow.get("z"), codes=codes, perfs=perfs,
+                price=price, cfg=cfg, basis=basis)
+            if isinstance(verdict, dict):
+                verdict["z_source"] = (shadow.get("z_source")
+                                       if shadow.get("z") is not None else
+                                       (shadow.get("z_source") or None))
+            return verdict
+        except Exception:
+            return None
 
     # ── one pass ─────────────────────────────────────────────────────
     def pass_once(self) -> dict:
         summary = {"rows": 0, "games": 0, "armed": 0, "executed": 0,
                    "would_bet": 0, "refused": {}}
-        if not self.store.is_enabled():
-            return summary
+        # bet-class rollups refresh on their OWN clock: a quiet market (every game
+        # refused at pace) must not leave the brackets frozen on old numbers
+        try:
+            self._refresh_class_perf(self._class_config())
+        except Exception:
+            pass
+        # Operator directive 2026-11-19: a switched-OFF Auto-Bet must still
+        # LIST the games that clear the trade legs — "off" is a fact about
+        # execution, not about qualification.  The lane keeps evaluating the
+        # legs while off and records each qualified game with reason
+        # ``autobet_off``; the execution path is never reached, so nothing can
+        # be priced, claimed or submitted.
+        enabled = self.store.is_enabled()
+        summary["autobet_off"] = not enabled
         rows = self.fresh_rows()
         summary["rows"] = len(rows)
         if not rows:
@@ -466,17 +550,22 @@ class FastLaneWorker:
             self._log_pass(summary)
             return summary
         pace_ref = self._pace_reference()
-        stats = self.store.today_stats()
-        unit_price = self.store.get_unit_price()
-        balance = self._balance()
-        summary["balance"] = (round(balance, 2)
-                               if isinstance(balance, (int, float))
-                               else None)
-        try:
-            from blm_v4.betting.api import set_balance as _set_balance
-            _set_balance(balance)
-        except Exception:
-            pass
+        if enabled:
+            stats = self.store.today_stats()
+            unit_price = self.store.get_unit_price()
+            balance = self._balance()
+            summary["balance"] = (round(balance, 2)
+                                  if isinstance(balance, (int, float))
+                                  else None)
+            try:
+                from blm_v4.betting.api import set_balance as _set_balance
+                _set_balance(balance)
+            except Exception:
+                pass
+        else:
+            stats = {}
+            unit_price = None
+            balance = None
         now = time.time()
         # GLOBAL leg, evaluated once per pass: while unders are being beaten
         # market-wide every per-game leg can still pass on a game whose edge
@@ -509,10 +598,13 @@ class FastLaneWorker:
             stale = (refusal is None
                      and (market_age is None or market_age > MAX_MARKET_AGE_S))
             attempt = 0
-            if stale:
+            if stale and enabled:
                 # operator directive 2026-10-28: a stale captured line is not
                 # refused outright — retry it up to N times and let the book's
-                # live betslip be the authority on line and price.
+                # live betslip be the authority on line and price.  This is an
+                # EXECUTION rule: while Auto-Bet is OFF the retry machinery is
+                # skipped, so a stale market neither spends an attempt nor
+                # hides the qualification.
                 attempt, refusal = self._stale_attempt(base)
             if refusal is not None:
                 key = refusal.split(":")[0]
@@ -529,19 +621,19 @@ class FastLaneWorker:
                     continue
             except Exception:
                 continue
-            game = self.build_game(
-                row, slug, avg, now, attempt=attempt,
-                fingerprint=self._fingerprint_block(row, avg))
+            if not enabled:
+                # Qualification is LISTED while OFF; execution never runs.
+                self._record_candidate(row, base, avg, attempt,
+                                       outcome="NOT_PLACED",
+                                       reason="autobet_off")
+                continue
+            game = self.build_game(row, slug, avg, now, attempt=attempt)
             # ── STRENGTH × FINGERPRINT QUALIFICATION (directive 2026-11-15) ──
-            # The payload now carries the game's real Q3 segment, so Tier B is
-            # decided by C3/C5/R2 rather than falling through the "Q3
-            # unavailable" branch on every candidate: a Tier-B game whose Q3
-            # is on record and fires nothing is REFUSED here exactly as the
-            # poll worker refuses it.  Q3 that is genuinely unprovable (no 2nd/
-            # 3rd-Quarter rows yet, no league reference) still reads
-            # UNAVAILABLE and keeps the directive's base-rate branch.
-            # Refused candidates never claim a slot.
-            qualification = _qualify.check_game(game)
+            # The lane's synthetic payload carries the competition slug and its
+            # league pace but NO Q3 evidence, so the gate's "Q3 unavailable"
+            # branch applies literally: a Tier-B base rate may proceed, a
+            # Tier-C edge may not.  Refused candidates never claim a slot.
+            qualification = _qualify.check_game(game, store=self.store)
             if not qualification["qualified"]:
                 key = f"autobet_gate:{qualification['reason']}"
                 summary["refused"][key] = summary["refused"].get(key, 0) + 1
@@ -549,8 +641,12 @@ class FastLaneWorker:
                                        outcome="NOT_PLACED", reason=key)
                 continue
             bal = balance if isinstance(balance, (int, float)) else None
+            # PER-COHORT UNIT SIZE: a strongest-match overlay may raise the
+            # stake for THIS game only, via a copied config — never mutating
+            # the process-wide cfg and never touching risk limits.
+            eff_cfg = _sel_config_for(self.cfg, qualification)
             res = evaluate(
-                game, cfg=self.cfg, store=self.store, enabled=True,
+                game, cfg=eff_cfg, store=self.store, enabled=True,
                 unit_price=unit_price, stats=stats, balance=bal,
                 game_enabled=self.store.is_game_enabled(base))
             if res["decision"] == "NO_BET":
@@ -725,6 +821,7 @@ class FastLaneWorker:
         req = row["required_pts_per_min"]
         act = row["actual_pts_per_min"]
         ratio = (req / avg_pace) if avg_pace else None
+        tc = self.trade_class_for(row, self._slug_for(game_id), avg_pace)
         self.store.record_candidate(dict(
             dedupe_key=(f"{game_id}:{self._progress_band(row['progress_pct'])}"
                         f":{int(attempt or 0)}"),
@@ -746,6 +843,21 @@ class FastLaneWorker:
             execution_state=execution_state,
             stake_units=stake_units,
             stake_amount=stake_amount,
+            z_score=(tc or {}).get("z"),
+            z_source=(tc or {}).get("z_source"),
+            z_band=(tc or {}).get("z_band"),
+            cohort_code=(tc or {}).get("cohort"),
+            bet_class=(tc or {}).get("bet_class"),
+            class_units=(tc or {}).get("units"),
+            class_basis=(tc or {}).get("basis"),
+            class_n=(tc or {}).get("n"),
+            class_wr=(tc or {}).get("wr"),
+            class_wr_lb=(tc or {}).get("wr_lb"),
+            class_floor_wr=(tc or {}).get("floor_wr"),
+            class_refusal=(tc or {}).get("refusal"),
+            class_window_start=(tc or {}).get("window_start"),
+            class_window_end=(tc or {}).get("window_end"),
+            class_hits=",".join((tc or {}).get("hits") or []) or None,
         ))
 
     def balance(self):

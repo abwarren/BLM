@@ -47,6 +47,55 @@ _FAIR_FILE_MEM: dict[str, dict] = {}
 _FAIR_LOCK = threading.Lock()
 _FAIR_Q_LABEL = {1: "1st Quarter", 2: "2nd Quarter", 3: "3rd Quarter", 4: "4th Quarter"}
 
+#: ── degeneracy guard (2026-12-01) ──────────────────────────────────────
+#: A bucket-standardised z is a continuous quantity, so the SAME exact value
+#: cannot legitimately serve many different games.  It did: 1,413 of 1,573
+#: `bet_candidates` rows carried z = 4.988 -- one game's 2026-11-02 snapshot --
+#: with no `z_source`, and 4.988 cleared every floor in the system (Z1+/Z2+/
+#: Z2+TC-X).  A repeated value is therefore treated as NO VALUE: the caller
+#: gets None and records the reason, never a number it cannot attribute.
+Z_REPEAT_LIMIT = int(os.environ.get("BLM_Z_REPEAT_LIMIT", "3"))
+_REPEAT_LOCK = threading.Lock()
+_REPEAT: dict[float, set[str]] = {}
+_REPEAT_MAX_KEYS = 4096
+
+
+def is_repeated(z: Optional[float], game_key: Any) -> bool:
+    """True when this exact z has already been served to enough OTHER games.
+
+    ``game_key`` is the game identity the value is being produced for (a base
+    ``source_game_id``).  The first ``Z_REPEAT_LIMIT`` distinct games are
+    accepted (a genuine tie is conceivable); the next distinct game is
+    rejected, because by then the value is demonstrably not per-game.
+    Repeat calls for the SAME game are idempotent and never rejected -- one
+    game legitimately re-reads its own z every tick.
+    """
+    value = _f(z)
+    if value is None:
+        return False
+    key = round(value, 6)
+    base = str(game_key or "").split("#", 1)[0]
+    with _REPEAT_LOCK:
+        served = _REPEAT.get(key)
+        if served is None:
+            if len(_REPEAT) >= _REPEAT_MAX_KEYS:
+                _REPEAT.clear()
+            _REPEAT[key] = {base}
+            return False
+        if base in served:
+            return False
+        if len(served) >= Z_REPEAT_LIMIT:
+            return True
+        served.add(base)
+        return False
+
+
+def clear_repeat_state() -> None:
+    """Test/ops helper: forget which values have been served."""
+    with _REPEAT_LOCK:
+        _REPEAT.clear()
+
+
 #: Operationally the period is the only bucket component the lane's row lacks.
 #: Inside the z band (75-92) analytics show period 4 in 20,902 of 20,940 rows
 #: (99.8 %), so deriving it from progress is safe there and only there.

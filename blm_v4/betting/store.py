@@ -161,6 +161,36 @@ CREATE TABLE IF NOT EXISTS bet_candidates (
 
 CREATE INDEX IF NOT EXISTS idx_bet_candidates_day
     ON bet_candidates(day_utc, id DESC);
+
+CREATE TABLE IF NOT EXISTS cohort_perf (
+    cohort_code       TEXT NOT NULL,
+    basis             TEXT NOT NULL,
+    window_start      TEXT NOT NULL,
+    window_end        TEXT NOT NULL,
+    n                 INTEGER NOT NULL,
+    wins              INTEGER NOT NULL,
+    wr                REAL,
+    wr_lb             REAL,
+    roi               REAL,
+    bracket           TEXT,
+    units             REAL,
+    computed_at       TEXT NOT NULL,
+    PRIMARY KEY (cohort_code, basis, window_start)
+);
+
+CREATE TABLE IF NOT EXISTS bet_class_ledger (
+    game_id           TEXT NOT NULL,
+    checkpoint        TEXT NOT NULL DEFAULT '',
+    cohort_code       TEXT,
+    bet_class         TEXT,
+    units             REAL,
+    price             REAL,
+    line              REAL,
+    final_total       REAL,
+    verdict           TEXT,
+    settled_at_utc    TEXT,
+    PRIMARY KEY (game_id, checkpoint)
+);
 """
 
 # Kill-switch keys (betting_config).  Anything absent/corrupt reads OFF.
@@ -194,6 +224,7 @@ class BettingStore:
         with self._conn() as c:
             c.executescript(SCHEMA)
             self._ensure_execution_columns(c)
+            self._ensure_candidate_columns(c)
 
     @staticmethod
     def _ensure_execution_columns(c: sqlite3.Connection) -> None:
@@ -212,6 +243,45 @@ class BettingStore:
         for name, decl in additions.items():
             if name not in existing:
                 c.execute(f"ALTER TABLE bet_executions ADD COLUMN {name} {decl}")
+
+    @staticmethod
+    def _ensure_candidate_columns(c: sqlite3.Connection) -> None:
+        """Additive migration for the bet-class columns; never rebuilds data.
+
+        The bracket columns are nullable on purpose: a row written before this
+        change (or by a path that never resolved a cohort) reads as "unclassified",
+        and the executor treats an absent class as the pre-existing one-unit
+        contract rather than inventing a multiplier.
+        """
+        existing = {r["name"] for r in c.execute(
+            "PRAGMA table_info(bet_candidates)").fetchall()}
+        additions = {
+            "cohort_code": "TEXT",
+            "bet_class": "TEXT",
+            "class_units": "REAL",
+            "class_basis": "TEXT",
+            "class_n": "INTEGER",
+            "class_wr": "REAL",
+            "class_wr_lb": "REAL",
+            "class_floor_wr": "REAL",
+            "class_refusal": "TEXT",
+            "class_window_start": "TEXT",
+            "class_window_end": "TEXT",
+            "z_score": "REAL",
+            # provenance: which z this row was graded on.  Without it a copied
+            # or degenerate value is indistinguishable from a measurement
+            # (1,413 rows carried 4.988 and z_source was empty).
+            "z_source": "TEXT",
+            "z_band": "TEXT",
+            "class_hits": "TEXT",
+        }
+        for name, decl in additions.items():
+            if name not in existing:
+                c.execute(f"ALTER TABLE bet_candidates ADD COLUMN {name} {decl}")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_bet_candidates_class "
+                  "ON bet_candidates(bet_class, day_utc)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_bet_candidates_cohort "
+                  "ON bet_candidates(cohort_code, at_utc)")
 
     def _conn(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=30,
@@ -698,8 +768,12 @@ class BettingStore:
                         total_points, required_pace, actual_pace, pace_ratio,
                         shortfall, attempt, outcome, reason, execution_id,
                         execution_state, stake_units, stake_amount,
+                        cohort_code, bet_class, class_units, class_basis,
+                        class_n, class_wr, class_wr_lb, class_floor_wr,
+                        class_refusal, class_window_start, class_window_end,
+                        z_score, z_source, z_band, class_hits,
                         updated_at_utc)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT(dedupe_key) DO UPDATE SET
                         at_utc=CASE WHEN bet_candidates.outcome='PLACED'
                                      THEN bet_candidates.at_utc
@@ -750,6 +824,34 @@ class BettingStore:
                                           THEN bet_candidates.stake_amount
                                           ELSE COALESCE(excluded.stake_amount,
                                                bet_candidates.stake_amount) END,
+                        cohort_code=COALESCE(excluded.cohort_code,
+                                             bet_candidates.cohort_code),
+                        bet_class=COALESCE(excluded.bet_class,
+                                           bet_candidates.bet_class),
+                        class_units=COALESCE(excluded.class_units,
+                                             bet_candidates.class_units),
+                        class_basis=COALESCE(excluded.class_basis,
+                                             bet_candidates.class_basis),
+                        class_n=COALESCE(excluded.class_n,
+                                         bet_candidates.class_n),
+                        class_wr=COALESCE(excluded.class_wr,
+                                          bet_candidates.class_wr),
+                        class_wr_lb=COALESCE(excluded.class_wr_lb,
+                                             bet_candidates.class_wr_lb),
+                        class_floor_wr=COALESCE(excluded.class_floor_wr,
+                                                bet_candidates.class_floor_wr),
+                        class_refusal=COALESCE(excluded.class_refusal,
+                                               bet_candidates.class_refusal),
+                        class_window_start=COALESCE(excluded.class_window_start,
+                                                    bet_candidates.class_window_start),
+                        class_window_end=COALESCE(excluded.class_window_end,
+                                                  bet_candidates.class_window_end),
+                        z_score=COALESCE(excluded.z_score, bet_candidates.z_score),
+                        z_source=COALESCE(excluded.z_source,
+                                          bet_candidates.z_source),
+                        z_band=COALESCE(excluded.z_band, bet_candidates.z_band),
+                        class_hits=COALESCE(excluded.class_hits,
+                                            bet_candidates.class_hits),
                         updated_at_utc=excluded.updated_at_utc""",
                     (key, rec.get("at_utc") or now, rec.get("day_utc") or _day(),
                      str(rec.get("game_id")), rec.get("checkpoint"),
@@ -761,7 +863,16 @@ class BettingStore:
                      rec.get("shortfall"), int(rec.get("attempt") or 0),
                      rec.get("outcome") or "NOT_PLACED", rec.get("reason"),
                      rec.get("execution_id"), rec.get("execution_state"),
-                     rec.get("stake_units"), rec.get("stake_amount"), now))
+                     rec.get("stake_units"), rec.get("stake_amount"),
+                     rec.get("cohort_code"), rec.get("bet_class"),
+                     rec.get("class_units"), rec.get("class_basis"),
+                     rec.get("class_n"), rec.get("class_wr"),
+                     rec.get("class_wr_lb"), rec.get("class_floor_wr"),
+                     rec.get("class_refusal"), rec.get("class_window_start"),
+                     rec.get("class_window_end"),
+                     rec.get("z_score"), rec.get("z_source"),
+                     rec.get("z_band"),
+                     rec.get("class_hits"), now))
                 row = c.execute(
                     "SELECT id FROM bet_candidates WHERE dedupe_key=?",
                     (key,)).fetchone()
@@ -811,6 +922,9 @@ class BettingStore:
                     for r in rows:      # last row per game = newest
                         out[str(r["game_id"])] = {
                             "execution_id": r["execution_id"],
+                            # same value as the map key: additive, so a panel
+                            # that flattens the map still knows the fixture
+                            "game_id": str(r["game_id"]),
                             "status": r["status"],
                             "line": r["triggered_line"],
                             "price": r["price"],
@@ -1015,6 +1129,26 @@ class BettingStore:
                 out.append(dict(r))
             c.commit()
         return out
+
+    # ── bet classes (operator directive 2026-11-26) ────────────────────
+    def class_perf_latest(self, cohort: str, basis: str = "marginal") -> dict | None:
+        """The newest measured rollup for one cohort, or None when absent."""
+        try:
+            with self._conn() as c:
+                row = c.execute(
+                    """SELECT * FROM cohort_perf
+                        WHERE cohort_code=? AND basis=?
+                        ORDER BY computed_at DESC LIMIT 1""",
+                    (cohort, basis)).fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error:
+            return None
+
+    def set_class_config(self, cfg: dict) -> None:
+        """Persist the operator-editable bracket thresholds (betting_config keys)."""
+        for key, value in cfg.items():
+            if key.startswith("bet_class_"):
+                self.set_config(key, str(value))
 
     # ── audit (credential-free by construction) ────────────────────────
     def audit(self, event: str, idempotency_key: Optional[str] = None,
