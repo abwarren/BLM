@@ -439,7 +439,16 @@ class FastLaneWorker:
             pass
 
     def _shadow_z(self, row):
-        """The LIVE deviation for this observation (shadow: recorded, never gated)."""
+        """The LIVE deviation for this observation.
+
+        TRAJECTORY model (``fair=False``), on purpose.  The measured edge is the
+        trajectory z: archive rows in the 60-92 band settle 26/26 games at
+        z >= 1.5 vs 20 games at 60% for z <= 1, and the slate's ``_live_z_for``
+        and ``class_perf.measure_z_archive`` already speak this model.  Using the
+        fair z here (``fair=True``, the pre-2026-12-01 behaviour) graded every
+        bet on a statistic the evidence does not support, so the ladder and the
+        board were measuring different things.
+        """
         try:
             from . import live_z as _lz
             # the PROJECTION row is the batch's input: the observation's own
@@ -451,7 +460,7 @@ class FastLaneWorker:
                                  else row["live_total_line"]),
                 projected_final_total=row["proj_final"],
                 classification=row["classification"],
-                fair=True,
+                fair=False,
                 progress_pct=row["progress_pct"],
                 period_label=row["proj_period"],
                 captured_at=row["captured_at"])
@@ -469,7 +478,7 @@ class FastLaneWorker:
                                 reason="DEGENERATE_Z")
                 return degraded
             tagged = dict(out)
-            tagged["z_source"] = out.get("z_source") or "live_fair"
+            tagged["z_source"] = out.get("z_source") or "live_trajectory"
             return tagged
         except Exception:
             return None
