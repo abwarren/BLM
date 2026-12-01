@@ -3405,7 +3405,7 @@ class PokerBetCollector:
                 old_key = f"{existing.home_team}|{existing.away_team}"
                 if (existing.home_team, existing.away_team) != (home, away):
                     existing.home_team, existing.away_team = home, away
-                    self.store.upsert_game(existing)
+                    self._safe_upsert_game(existing)
                     logger.info(
                         "updated teams for %s -> %s vs %s",
                         tax["game_id"], home, away,
@@ -3428,7 +3428,22 @@ class PokerBetCollector:
                         "restart-safe virtual replay split: %s -> %s",
                         tax["game_id"], new_id,
                     )
-                gid = self.store.upsert_game(game)
+                try:
+                    gid = self._safe_upsert_game(game)
+                except sqlite3.DatabaseError:
+                    # Torn/stale blm_pokerbet.db (malformed) blocks the new-game
+                    # insert but NOT the DOM-driven resolution path: the game is
+                    # still tracked from the event page, queued for the first market
+                    # capture, and counted as a successful resolve.  The DB write is
+                    # deferred until the vacuum rebuild heals the file; nothing here
+                    # touches production data.
+                    gid = 0
+                    logger.warning(
+                        "tracked from DOM, DB write deferred (torn DB): "
+                        "%s game %s (%s vs %s) game_id=%s",
+                        cls.value, game.source_game_id, home, away,
+                        tax["game_id"],
+                    )
                 with self._track_lock:
                     self._tracked[cls.value][f"{home}|{away}"] = game
                     self._unseen_ticks[cls.value][f"{home}|{away}"] = 0
@@ -3436,7 +3451,9 @@ class PokerBetCollector:
                 self.stats["games_resolved"] += 1
                 logger.info(
                     "resolved new %s game %s (%s vs %s) game_id=%s",
-                    cls.value, gid, home, away, tax["game_id"],
+                    cls.value,
+                    gid if gid else game.source_game_id,
+                    home, away, tax["game_id"],
                 )
             # full market snapshot from the event page we're on (the
             # worker's first verified view of the game)
@@ -4554,7 +4571,7 @@ class PokerBetCollector:
         # end the old game
         if game.status != "ended":
             game.status = "ended"
-            self.store.upsert_game(game)
+            self._safe_upsert_game(game)
         cls_val = cls.value
         key = f"{game.home_team}|{game.away_team}"
         with self._track_lock:
@@ -4570,7 +4587,7 @@ class PokerBetCollector:
             "first_seen_at": utcnow_iso(),
             "last_seen_at": utcnow_iso(),
         })
-        self.store.upsert_game(new_game)
+        self._safe_upsert_game(new_game)
         with self._track_lock:
             self._tracked[cls_val][key] = new_game
             self._unseen_ticks[cls_val][key] = 0
@@ -5163,10 +5180,22 @@ class PokerBetCollector:
             except Exception:
                 logger.error("betual score record failed:\n%s",
                              traceback.format_exc())
-            row_id = self.store.insert_snapshot(self._game_db_id(game), obs)
+            db_id = self._game_db_id(game)
+            row_id = None
+            if db_id:
+                try:
+                    row_id = self.store.insert_snapshot(db_id, obs)
+                except sqlite3.DatabaseError:
+                    logger.warning(
+                        "snapshot DB write deferred (torn DB): %s",
+                        game.source_game_id)
+                    row_id = None
             if row_id:
                 self.stats["snapshots"] += 1
-                self._record_clean(game, obs)
+            # The clean-metrics / live-slate row must still be recorded even
+            # when the pokerbet DB write is deferred (torn DB), so the slate
+            # stays populated from the DOM-driven capture.
+            self._record_clean(game, obs)
             if page is not None:
                 self._reconcile(game, page.url, event_text, parsed)
             if end:
@@ -5196,7 +5225,7 @@ class PokerBetCollector:
         instance on its first positive-evidence drop/regression."""
         if game.status != "ended":
             game.status = "ended"
-            self.store.upsert_game(game)
+            self._safe_upsert_game(game)
         # PHASE 3: lifecycle LIVE -> FINALIZING -> DONE — a verified final
         # is the DONE transition; the WS bridge stops accepting frames.
         self._end_state_terminal[game.source_game_id] = "ended"
@@ -5685,7 +5714,7 @@ class PokerBetCollector:
                     if url_cls != Classification.UNKNOWN:
                         game.classification = url_cls.value
                         game.game_family = url_cls.game_family.value
-                    self.store.upsert_game(game)
+                    self._safe_upsert_game(game)
                 self._capture_event_state(page, cls, game, text)
                 captured += 1
                 self._last_market_at[gid] = now
@@ -6135,9 +6164,24 @@ class PokerBetCollector:
                         logger.error("betual disappeared-end enqueue failed: %s",
                                      traceback.format_exc())
             for game in to_end:
-                self.store.upsert_game(game)
+                self._safe_upsert_game(game)
                 logger.info("game ended (disappeared): %s", game.source_game_id)
                 self._enqueue_finalize(game)
+
+    def _safe_upsert_game(self, game: PokerBetGame) -> None:
+        """Fail-soft wrapper for ``store.upsert_game`` on a torn DB.
+
+        A malformed ``blm_pokerbet.db`` must not take down the DOM-driven
+        tracking/capture path: the game is still tracked in memory and its
+        market capture proceeds; only the durable insert is deferred until
+        the vacuum rebuild heals the file.  Other (non-DatabaseError)
+        failures are re-raised so genuine bugs are not hidden.
+        """
+        try:
+            self.store.upsert_game(game)
+        except sqlite3.DatabaseError:
+            logger.warning(
+                "DB write deferred (torn DB): %s", game.source_game_id)
 
     def _find_tracked(self, source_game_id: str) -> Optional[PokerBetGame]:
         """Lock-guarded scan (dict-only) — safe from any thread.  Callers
@@ -6157,10 +6201,14 @@ class PokerBetCollector:
         cached = self._game_id_cache.get(sgid)
         if cached is not None:
             return cached
-        with PERFORMANCE.measure("sql.main.get_game") as timing:
-            rec = self.store.get_game(sgid)
-            timing.add("sql_calls")
-            db_id = int(rec["id"]) if rec else 0
+        try:
+            with PERFORMANCE.measure("sql.main.get_game") as timing:
+                rec = self.store.get_game(sgid)
+                timing.add("sql_calls")
+                db_id = int(rec["id"]) if rec else 0
+        except sqlite3.DatabaseError:
+            # torn DB: game row unavailable; defer, do not cache (retry later)
+            return 0
         self._game_id_cache[sgid] = db_id
         return db_id
 
