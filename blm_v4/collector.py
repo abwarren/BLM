@@ -140,6 +140,18 @@ DEFAULT_REGIONS: dict[str, str] = {
     Classification.CYBER_2K26.value: "World",
     Classification.BETUAL_NBA.value: "Virtual%20Matches",
 }
+# 2026-12-01: the site no longer renders a "Betual NBA" panel node, so the
+# single "betual nba" needle matched nothing and EVERY BETUAL game failed
+# identity resolution (live journal: resolve_ok=0, resolve_failures=20 while
+# the board scrape saw 22 Betual games in its Euroleague/CBA/KBL sections).
+# BETUAL_NBA is a FAMILY classification (five competitions, see AGENTS §5.4),
+# so resolution must accept any of the family's sections.  Deliberately not
+# the bare prefix "betual": "Betual England Premier League" (football) also
+# renders under Virtual Matches and must not satisfy the check.
+BETUAL_SECTION_NEEDLES: tuple[str, ...] = (
+    "betual nba", "betual euroleague", "betual cba", "betual kbl",
+    "betual tbsl", "betual aba",
+)
 
 NAV_TIMEOUT = 45000
 PANEL_WAIT_S = 8.0
@@ -3479,7 +3491,9 @@ class PokerBetCollector:
             page.evaluate(
                 """() => {
                     const targets = ['Basketball', 'E-Basketball', 'World',
-                                     'Cyber Basketball', 'Virtual Matches', 'Betual NBA'];
+                                     'Cyber Basketball', 'Virtual Matches', 'Betual NBA',
+                                     'Betual Euroleague', 'Betual CBA', 'Betual KBL',
+                                     'Betual TBSL', 'Betual ABA'];
                     const heads = document.querySelectorAll('.sp-s-l-head-bc');
                     for (const h of heads) {
                         const t = (h.textContent || '').replace(/\\s+/g, ' ').trim();
@@ -5803,8 +5817,8 @@ class PokerBetCollector:
             # AO2" — both render under expanded Virtual/Cyber trees).
             needles = (["cyber basketball", "2k26"]
                        if cls is Classification.CYBER_2K26
-                       else ["betual nba"])
-            for _ in range(3):
+                       else list(BETUAL_SECTION_NEEDLES))
+            for attempt in range(3):
                 has_rows = page.evaluate(
                     """(needles) => {
                         const sections = document.querySelectorAll('.sp-sub-list-bc');
@@ -5829,7 +5843,12 @@ class PokerBetCollector:
                     }""", needles)
                 if has_rows:
                     return True
-                url = competition_url(cls, self.comp_ids)
+                # 2026-12-01: a family sub-competition with no live event
+                # renders NO section on its own competition page, so the last
+                # attempt navigates the full live lobby, where every Betual
+                # section renders together and the row click still resolves.
+                url = (competition_url(cls, self.comp_ids) if attempt < 2
+                       else LIVE_BASE)
                 if not self._goto(page, url):
                     continue
                 self._wait_panel(page)
