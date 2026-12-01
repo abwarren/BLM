@@ -1588,104 +1588,123 @@ class PokerBetStore:
         Phase 5a: betual_line_distinct_count is served from the incremental
         counter instead of a full-table COUNT DISTINCT.
         """
-        with self._lock:
-            conn = self._connect()
-            try:
-                query_number = 0
-                query_labels = (
-                    "betual_games_count", "betual_time_count_distinct",
-                    "betual_transitions_count",
-                    "betual_game_ends_count", "betual_parse_failures_count",
-                    "betual_clock_diagnostics_count",
-                )
-                def one(sql):
-                    nonlocal query_number
-                    query_number += 1
-                    with PERFORMANCE.measure(
-                            f"sql.storage.{query_labels[query_number - 1]}") as timing:
-                        r = conn.execute(sql).fetchone()
-                        timing.add("sql_calls")
-                    return dict(r) if r else {}
-
-                # Phase 5a: incremental counter — O(1) instead of a full-table
-                # COUNT DISTINCT.  Read it INLINE on the connection this
-                # method already holds.  Do NOT call
-                # self.betual_line_distinct_count() here: threading.Lock is
-                # not reentrant, so the nested acquire self-deadlocks the
-                # fast path (observed 2026-09-27: main thread parked in
-                # futex_wait inside betual_line_distinct_count → no
-                # completed fast cycle → watchdog SIGABRT restart loop).
+        _ZERO = {
+            "betual_games": 0, "games_with_score_data": 0,
+            "games_with_q1": 0, "games_with_q2": 0, "games_with_q3": 0,
+            "games_with_q4": 0, "score_observations": 0,
+            "games_anchored_to_start": 0, "games_with_line_data": 0,
+            "line_observations": 0, "line_observations_with_line": 0,
+            "line_movements": 0, "games_with_full_game_lines": 0,
+            "games_with_quarter_lines": 0, "transitions": 0,
+            "q3_q4_transitions": 0, "game_ends": 0,
+            "finalization_success": 0, "no_final_disappeared": 0,
+            "parse_failures": 0, "clock_diagnostics": 0,
+            "clock_diagnostics_large_diff": 0,
+        }
+        try:
+            with self._lock:
+                conn = self._connect()
                 try:
-                    blo_r = conn.execute(
-                        "SELECT distinct_count FROM betual_line_distinct_games "
-                        "WHERE id = 1"
-                    ).fetchone()
-                    blo = blo_r[0] if blo_r else 0
-                except sqlite3.OperationalError:
-                    # Counter table not initialized (tests, pre-migration
-                    # stores): fall back to the committed-HEAD full-table
-                    # COUNT DISTINCT so metrics never fail.
-                    blo_r = conn.execute(
-                        "SELECT COUNT(DISTINCT source_game_id) AS n "
-                        "FROM betual_line_observations"
-                    ).fetchone()
-                    blo = blo_r["n"] if blo_r else 0
-                games = one("""
-                    SELECT COUNT(*) AS n FROM games
-                    WHERE classification='BETUAL_NBA'""")
-                bto = one("""
-                    SELECT COUNT(DISTINCT source_game_id) AS n,
-                           COUNT(*) AS obs,
-                           SUM(q1_home_score IS NOT NULL) AS q1,
-                           SUM(q2_home_score IS NOT NULL) AS q2,
-                           SUM(q3_home_score IS NOT NULL) AS q3,
-                           SUM(q4_home_score IS NOT NULL) AS q4,
-                           SUM(clock_difference IS NOT NULL) AS diffs,
-                           SUM(ABS(COALESCE(clock_difference,0)) >= 90)
-                               AS large_diffs,
-                           SUM(source_start_time IS NOT NULL) AS anchored
-                    FROM betual_time_observations""")
-                tr = one("""
-                    SELECT COUNT(*) AS n,
-                           SUM(transition='Q3->Q4') AS q34
-                    FROM betual_transitions""")
-                ge = one("""
-                    SELECT COUNT(*) AS n,
-                           SUM(end_evidence='observed_final') AS ok_final,
-                           SUM(end_evidence='disappeared') AS disappeared
-                    FROM betual_game_ends""")
-                pf = one(
-                    "SELECT COUNT(*) AS n FROM betual_parse_failures")
-                cd = one(
-                    "SELECT COUNT(*) AS n FROM betual_clock_diagnostics")
-                g = games.get("n") or 0
-                return {
-                    "betual_games": g,
-                    "games_with_score_data": bto.get("n") or 0,
-                    "games_with_q1": bto.get("q1") or 0,
-                    "games_with_q2": bto.get("q2") or 0,
-                    "games_with_q3": bto.get("q3") or 0,
-                    "games_with_q4": bto.get("q4") or 0,
-                    "score_observations": bto.get("obs") or 0,
-                    "games_anchored_to_start": bto.get("anchored") or 0,
-                    "games_with_line_data": blo or 0,
-                    "line_observations": blo or 0,
-                    "line_observations_with_line": 0,
-                    "line_movements": 0,
-                    "games_with_full_game_lines": 0,
-                    "games_with_quarter_lines": 0,
-                    "transitions": tr.get("n") or 0,
-                    "q3_q4_transitions": tr.get("q34") or 0,
-                    "game_ends": ge.get("n") or 0,
-                    "finalization_success": ge.get("ok_final") or 0,
-                    "no_final_disappeared": ge.get("disappeared") or 0,
-                    "parse_failures": pf.get("n") or 0,
-                    "clock_diagnostics": cd.get("n") or 0,
-                    "clock_diagnostics_large_diff": bto.get(
-                        "large_diffs") or 0,
-                }
-            finally:
-                conn.close()
+                    query_number = 0
+                    query_labels = (
+                        "betual_games_count", "betual_time_count_distinct",
+                        "betual_transitions_count",
+                        "betual_game_ends_count", "betual_parse_failures_count",
+                        "betual_clock_diagnostics_count",
+                    )
+                    def one(sql):
+                        nonlocal query_number
+                        query_number += 1
+                        with PERFORMANCE.measure(
+                                f"sql.storage.{query_labels[query_number - 1]}") as timing:
+                            r = conn.execute(sql).fetchone()
+                            timing.add("sql_calls")
+                        return dict(r) if r else {}
+
+                    # Phase 5a: incremental counter — O(1) instead of a full-table
+                    # COUNT DISTINCT.  Read it INLINE on the connection this
+                    # method already holds.  Do NOT call
+                    # self.betual_line_distinct_count() here: threading.Lock is
+                    # not reentrant, so the nested acquire self-deadlocks the
+                    # fast path (observed 2026-09-27: main thread parked in
+                    # futex_wait inside betual_line_distinct_count → no
+                    # completed fast cycle → watchdog SIGABRT restart loop).
+                    try:
+                        blo_r = conn.execute(
+                            "SELECT distinct_count FROM betual_line_distinct_games "
+                            "WHERE id = 1"
+                        ).fetchone()
+                        blo = blo_r[0] if blo_r else 0
+                    except sqlite3.OperationalError:
+                        # Counter table not initialized (tests, pre-migration
+                        # stores): fall back to the committed-HEAD full-table
+                        # COUNT DISTINCT so metrics never fail.
+                        blo_r = conn.execute(
+                            "SELECT COUNT(DISTINCT source_game_id) AS n "
+                            "FROM betual_line_observations"
+                        ).fetchone()
+                        blo = blo_r["n"] if blo_r else 0
+                    games = one("""
+                        SELECT COUNT(*) AS n FROM games
+                        WHERE classification='BETUAL_NBA'""")
+                    bto = one("""
+                        SELECT COUNT(DISTINCT source_game_id) AS n,
+                               COUNT(*) AS obs,
+                               SUM(q1_home_score IS NOT NULL) AS q1,
+                               SUM(q2_home_score IS NOT NULL) AS q2,
+                               SUM(q3_home_score IS NOT NULL) AS q3,
+                               SUM(q4_home_score IS NOT NULL) AS q4,
+                               SUM(clock_difference IS NOT NULL) AS diffs,
+                               SUM(ABS(COALESCE(clock_difference,0)) >= 90)
+                                   AS large_diffs,
+                               SUM(source_start_time IS NOT NULL) AS anchored
+                        FROM betual_time_observations""")
+                    tr = one("""
+                        SELECT COUNT(*) AS n,
+                               SUM(transition='Q3->Q4') AS q34
+                        FROM betual_transitions""")
+                    ge = one("""
+                        SELECT COUNT(*) AS n,
+                               SUM(end_evidence='observed_final') AS ok_final,
+                               SUM(end_evidence='disappeared') AS disappeared
+                        FROM betual_game_ends""")
+                    pf = one(
+                        "SELECT COUNT(*) AS n FROM betual_parse_failures")
+                    cd = one(
+                        "SELECT COUNT(*) AS n FROM betual_clock_diagnostics")
+                    g = games.get("n") or 0
+                    return {
+                        "betual_games": g,
+                        "games_with_score_data": bto.get("n") or 0,
+                        "games_with_q1": bto.get("q1") or 0,
+                        "games_with_q2": bto.get("q2") or 0,
+                        "games_with_q3": bto.get("q3") or 0,
+                        "games_with_q4": bto.get("q4") or 0,
+                        "score_observations": bto.get("obs") or 0,
+                        "games_anchored_to_start": bto.get("anchored") or 0,
+                        "games_with_line_data": blo or 0,
+                        "line_observations": blo or 0,
+                        "line_observations_with_line": 0,
+                        "line_movements": 0,
+                        "games_with_full_game_lines": 0,
+                        "games_with_quarter_lines": 0,
+                        "transitions": tr.get("n") or 0,
+                        "q3_q4_transitions": tr.get("q34") or 0,
+                        "game_ends": ge.get("n") or 0,
+                        "finalization_success": ge.get("ok_final") or 0,
+                        "no_final_disappeared": ge.get("disappeared") or 0,
+                        "parse_failures": pf.get("n") or 0,
+                        "clock_diagnostics": cd.get("n") or 0,
+                        "clock_diagnostics_large_diff": bto.get(
+                            "large_diffs") or 0,
+                    }
+                finally:
+                    conn.close()
+        except sqlite3.Error:
+            # Production DB may be torn ("database disk image is malformed").
+            # Metrics are informational only - never propagate to the tick.
+            return dict(_ZERO)
+
 
     def latest_market_observation(
         self, source_game_id: str, market_type: str = "MatchTotal",

@@ -6708,3 +6708,25 @@ to keep failing every cycle until the armed 01:00 SAST rebuild timer fires.
 Verify after the rebuild per the Next Move list.
 
 ### Git State
+
+## 2026-12-01 (this session) — COLLECTOR TICK RECOVERY: BETUAL METRICS FAIL-SOFT ON TORN DB
+
+Root cause: every fast tick ended in `_write_state` -> `store.betual_collection_metrics()`,
+which ran SQL against the torn `blm_pokerbet.db` and raised
+`sqlite3.DatabaseError: database disk image is malformed`. The exception aborted
+`_write_state`, so the heartbeat/state file never updated (collector reported
+OFFLINE for 6544s) and the browser was relaunched every tick.
+
+Fix:
+- `blm_v4/storage.py` `betual_collection_metrics()` now wraps its DB reads in
+  `try/except sqlite3.Error` and returns a zero-filled dict on a torn page.
+  (Metrics are informational only — they feed `collector_state.json`.)
+- `blm_v4/collector.py` `_write_state_impl` defensively treats any residual
+  failure the same way.
+
+Verified: `tests/test_storage_betual_metrics.py` (2 passed) plus a simulated
+malformed-DB check (returns 22 zero-filled keys). Collector restarted
+(`blm-collector.service` active, tick 1-2s ago); server restarted as requested.
+
+Remaining: torn `game_results`/`stats` pages still need the 01:00 vacuum rebuild;
+settle_worker/result_reconciler remain fail-soft until then.

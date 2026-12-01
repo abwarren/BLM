@@ -2564,7 +2564,11 @@ class PokerBetCollector:
         if success:
             self._last_success_iso = now_iso
         with PERFORMANCE.measure("collector.state_metrics"):
-            betual_metrics = self.store.betual_collection_metrics()
+            try:
+                betual_metrics = self.store.betual_collection_metrics()
+            except Exception:  # pragma: no cover - defensive; storage is fail-soft
+                logger.exception("betual_collection_metrics failed")
+                betual_metrics = {}
         state = {
             "tick": self.stats["ticks"],
             # THREE states, because "no fixtures upstream" and "the cycle would
