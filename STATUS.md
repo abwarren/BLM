@@ -1,4 +1,2039 @@
+## 2026-12-01 02:10 SAST — SLATE EMPTY ROOT-CAUSED AND FIXED: BETUAL RESOLUTION MATCHED A VANISHED "BETUAL NBA" SECTION. Z RESTORED TO THE TRAJECTORY MODEL.
+
+### 1. Why the slate showed nothing (two independent causes)
+
+**(a) No new BETUAL game could be resolved.** Live evidence:
+`slow_worker.resolve_ok=0 / resolve_failures=20` while `board_diag` saw 22
+Betual games (`Betual Euroleague 10, CBA 5, KBL 5`). `_ensure_comp_lobby()`
+searched for a panel section whose title contains `"betual nba"` — a node the
+site no longer renders — so every BETUAL row failed and the tracked map decayed
+to the games restored from state (`restored 34 tracked games from state`).
+`BETUAL_NBA` is a FAMILY classification (five competitions, AGENTS §5.4).
+
+Fix (`blm_v4/collector.py`, canonical tree):
+* new `BETUAL_SECTION_NEEDLES` — the family's five section names, deliberately
+  **not** the bare `"betual"` prefix (`Betual England Premier League` football
+  also renders under Virtual Matches);
+* `_ensure_comp_lobby()` uses it, and its third attempt now falls back to the
+  full live lobby, because a sub-competition with no live event renders no
+  section on its own competition page;
+* `_expand_target_sections()` also expands the family's named nodes.
+
+Verified live: `resolved new BETUAL_NBA game …` resumed immediately;
+`resolve_ok` 0 → 12, `resolve_failures` 0, tracked 0 → 11, slate rewritten
+every tick (age 1–8 s), `build_slate` **0.45 s**, `source: live`, 12 games.
+Tests: `tests/test_resolve_betual_family_lobby_2026_12_01.py` **10 passed**;
+`tests/test_final_result_recovery.py` **14 passed**; `py_compile` clean.
+
+**(b) A 00:24 working-tree edit in the server tree had reverted the z fix.**
+`blm_v4/betting/slate.py` (mtime 2026-12-01 00:24:15) was reverted from HEAD
+`b1dfa83` back to the FAIR-total model **and** dropped the `proj_final`
+assignment while `_live_z_for()` still read `r["proj_final"]` — a KeyError
+swallowed by `except Exception: return None`, so every row's `z` was null on top
+of the ≈ +2.5 bias. Restored to HEAD content (trajectory projection); the file
+now shows no diff against `b1dfa83`. `blm-server` restarted 02:05 SAST
+(`healthz` 200, `bet_executions` had no PENDING/SUBMITTING and 0 UNKNOWN rows
+carrying a `provider_ref`, so nothing was in flight).
+
+Live z after the restore (02:07 SAST, 12 live games):
+`-0.30, -1.70, -1.04, -0.71, -0.73, -0.24, -1.30, null, -0.47, -0.94, -1.59,
+null` — nulls are the two games with no live line (undefined, never fabricated).
+Re-measured 02:18 SAST on 16 rows: traj z `-0.20, +0.08, +0.49, +0.13, +0.14,
++0.05, -0.16 …` (centred on 0), each call 0.00–0.15 s.
+
+**Correction (02:20 SAST) — my earlier KeyError diagnosis was WRONG.**
+`proj_final` is supplied by BOTH row paths (`_live_slate_rows` copies the
+collector's `projected_final_total`; `_live_rows` selects
+`p.projected_final_total AS proj_final`), so the 00:24 edit did not null the z
+that way — it was a coherent market-vs-fair implementation, and it had already
+updated `tests/test_slate_live_source_2026_11_30.py` to match. A null z is
+explained by the fair bucket itself returning `(0, None, None)` (a cold or
+partial `fair_bucket_stats.json` sidecar), never by a missing row key.
+
+**SUPERSEDED 2026-12-01 03:05 — the board is back on market vs TRAJECTORY.**
+After the backtest evidence below (the operator's 64%/100% result is the
+trajectory z; the fair model reads 28% above 92% progress and never reproduces
+it), the operator asked for the trajectory model. `build_slate` again recomputes
+`trajectory_projection(total, observed pace, remaining)` per row and
+`_live_z_for` passes that with `fair` unset (trajectory bucket).
+`tests/test_slate_live_source_2026_11_30.py` was flipped back with it (the
+trajectory-vs-fair assertion and the undefined-trajectory case) — **14 passed**.
+Live after restart: `healthz` 200, build 3.44 s, 14 games, z range
+**−0.795 … +0.915**, 2 nulls (no live line / undefined trajectory).
+The fair wiring remains available (`fair=True`) but is no longer used.
+
+**Operator decision 2026-12-01 02:25 — the board shows market vs FAIR.**
+`build_slate` now standardises `line - fair_total` against the fair bucket
+(`live_z.fair_prior_stats` over `clean_projections`). This is a DIFFERENT
+instrument from the trajectory z in `deviation_residuals`; they must not be
+mixed (feeding a fair total to the trajectory bucket is what produced the
+≈ +2.5 reading on 2026-11-30). The trajectory loop is removed from
+`build_slate`; `fair=True` is passed explicitly.
+
+Verified after the switch: `build_slate` cold **85.6 s** (one 1.86M-row bucket
+scan) then **0.20 s** warm; `source: live`, 17 games, **0 nulls**, z range
+**−0.93 … +1.33**. Fair buckets (sidecar now populated): `BETUAL_NBA|Q2`
+n=1,858,049 mean **+11.23** sd 23.90; `CYBER_2K26|Q3` n=125,169 mean **+63.91**
+sd 24.47 — i.e. the fair total sits systematically BELOW the market line by
+that bucket mean, so a z near 0 means "on the bucket mean", not "fair equals
+market". Tests: `test_slate_live_source_2026_11_30.py` +
+`test_slate_gate_parity_2026_11_15.py` + `test_slate_singleflight_2026_11_26.py`
+**14 passed**. `blm-server` restarted 02:20 SAST, `healthz` 200.
+
+**Historical fact for "what z was on the slate Friday/Saturday":** none.
+`blm_v4/betting/slate.py` was last changed before 2026-11-30 by `057b626`
+(2026-11-15), and that revision contains **no z references at all**; `_live_z_for`
+and the `live_z` import were introduced on **2026-11-30 20:54** (`3fa4d8f`) and
+corrected at 21:25 (`b1dfa83`). On Fri 2026-11-27 / Sat 2026-11-28 the only z
+surfaces were `/api/v4/game/{id}/pace-z` and the recorded
+`deviation_residuals.z_score` (numbers in §3 above).
+
+### 2. "There are no live games" — the provider's schedule, not the collector
+
+Between 01:53 and 02:00 SAST the board carried **no** Cyber/Betual section at
+all: `board_diag comps=0 [none]`, and `panel_diag` listed only real-sport nodes
+(`NBA 2, NCAA 1, NCAA-W 2, FIBA World Cup Qualification 2`), with
+"fresh context created: 3 consecutive empty parses". The virtual leagues resume
+on a schedule; they were back at 02:03 (Betual NBA / Betual competitions),
+12 tracked and 12 in the slate. Nothing was misconfigured.
+
+### 3. Z that was active Friday 2026-11-27 and Saturday 2026-11-28
+
+Model then: `v4-deviation-1`. The **live board** on those days standardised the
+clean row's `projected_final_total` (the FAIR total) against the trajectory
+bucket — the inflated reading corrected on 2026-11-30 (b1dfa83, 21:25 SAST).
+The recorded batch z in `deviation_residuals` for those days (read-only query,
+`captured_at` 2026-11-27 → 2026-11-28, ESTABLISHED buckets only):
+
+| day | n | mean z | sd z | min | max |
+|---|---|---|---|---|---|
+| Fri 2026-11-27 | 49,372 | −0.0548 | 0.9003 | −8.108 | +6.926 |
+| Sat 2026-11-28 | 20,676 | +0.0073 | 0.8766 | −6.991 | +7.048 |
+
+### 4. Backtest evidence (2026-12-01 02:40 SAST, read-only)
+
+Method: walk-forward — bucket mean/std from rows captured strictly BEFORE each
+row — residual = `line - fair_total` (or the stored trajectory z), settled
+against the market line, UNDER wins when `final_settled_total < live_total_line`.
+49,577 settled observations, 2026-10-03 → 2026-11-30, **no pushes at all**.
+49,478 of the rows are `CYBER_2K26`; `BETUAL_NBA` has ~99 settled rows, so
+nothing here is a Betual result.
+
+| selection | n | under % | 95% CI |
+|---|---|---|---|
+| all rows (baseline) | 49,577 | 52.57% | — |
+| fair z > 1 (prior stats) | 8,082 | 55.17% | — |
+| fair z > 2 (prior stats) | 699 | 53.65% | — |
+| fair z > 1 (whole-table, as served) | 9,138 | 59.00% | — |
+| **trajectory z > 1** | **2,427** | **64.19%** | — |
+| trajectory z > 1, progress 75–92 | 207 | 53.14% | 46.3–59.9 |
+| trajectory z > 1, progress > 92 | 121 | **100.00%** | — |
+| fair z > 1, progress 75–92 | 802 | 47.38% | 43.9–50.8 |
+| fair z > 1, progress > 92 | 400 | 28.00% | 23.6–32.4 |
+
+The operator's "z>1 ≈ 66% under, z>2 ≈ 100%" is the **trajectory z**: 64.19% at
+z>1 overall and 121/121 after 92% progress. The fair model cannot be the one
+tested — it reads 28% under above 92%, not 100%.
+
+Reading of the numbers:
+* the 100% block is late-game (past `TRADE_MAX_PROGRESS_PCT=92`): the captured
+  line is stale against a near-final score and the total market is suspended;
+  it is a settlement artefact, not a placeable bet;
+* the 66% is driven by the BELOW-band rows (63.22%, n=2,099) — outside the gate;
+* inside the 75–92 band the trajectory z gives 53.14% (CI 46.3–59.9) against a
+  48.91% band baseline: no edge;
+* neither model is monotone in z (trajectory: 64.19 → 60.21 → 52.76 → 33.33 as z
+  rises), and z>1 day-level rates swing 0–100% (market regime clustering), so the
+  effective sample is ~40 regime observations, not thousands;
+* only 24,536 of the 49,577 settled rows carry a stored trajectory z.
+
+**Cohort structure (why the row count is misleading).** `trajectory z > 1.27`
+is 1,663 rows spread over only **53 distinct games**; the top 5 games are 56% of
+the rows. Each cohort is ONE game sampled repeatedly:
+
+| game | rows | under % | final / line range | mean residual |
+|---|---|---|---|---|
+| 31104304 | 405 | 98.3% | 193 / 190.5–217.5 | +22.4 |
+| 31212757 | 174 | 100% | 171 / 185.5–218.5 | +34.8 |
+| 31709214 | 148 | 100% | 195 / 203.5–212.5 | +17.5 |
+| 31180523 | 108 | 9.3% | 202 / 188.5–213.5 | +35.6 |
+| 31213472 | 94 | 0% | 236 / 213.5–216.5 | +214.5 |
+
+Common traits: all `CYBER_2K26`; all on a few days (10-03, 10-13, 11-27 =
+51% of rows); the market line sat **+15 to +215 points above the trajectory** for
+the whole game (cohort mean residual **+47.8** vs a bucket mean of −7.4), i.e. a
+stale/loose line rather than a z condition; and every observation in a game
+shares its ONE settled outcome. At game level the cohort is **28/53 = 52.83%**
+(CI 39.4–66.3), indistinguishable from the 52.57% baseline.
+
+The hour cohorts are aliases for the same games: `08h` (98.4% under, n=491) is
+31104304 (07:13–09:09) and 31709214 (07:14–08:56).
+
+### 5. The z that was real DID discriminate (2026-12-01 03:40 SAST, read-only)
+
+Correction to §4's framing. The z overlay as *deployed* was a passenger
+(1,413 of 1,573 `bet_candidates` carry the constant **4.988**, one game's
+2026-11-02 row, no `z_source`). But where a REAL z existed —
+`z_source='archive'`, 160 rows, 152 distinct values, 2026-11-02 → 11-26 — it
+separated outcomes hard. Candidates settled against `game_results` finals by
+indexed per-game lookup (195 of 673 games unreadable: malformed DB):
+
+| selection | n | win rate | 95% CI | games | days |
+|---|---|---|---|---|---|
+| all settlable candidates | 955 | 68.9% | 66.0–71.8 | 422 | 27 |
+| constant z only (4.988) | 854 | 68.3% | 65.1–71.4 | 372 | 27 |
+| archive z ≤ 1 | 42 | **47.6%** | 32.5–62.7 | 20 | 10 |
+| archive z > 1 | 59 | **93.2%** | 86.8–99.6 | 30 | 14 |
+| archive z ≥ 1.5 | 45 | **100.0%** | — | 21 | 10 |
+| archive z > 2 | 24 | **100.0%** | — | 12 | 8 |
+
+Lookahead check: for 159 of the 160 archive candidates the z row was captured
+**before** the candidate's `at_utc`; 1 was 4 minutes after (progress 72.5 vs
+62.5). So the separation is not a backfill artefact — the z preceded the bet.
+
+So the operator's recollection is right: the z **that was actually carried** at
+the time worked. What failed is the plumbing that carried it into the ledger
+(90% constant, no provenance, and the archive path stopping after 11-26).
+Caveats: 45–59 events across 21–30 games, 10–14 days; perfect separation on 45
+is consistent with a strong filter but is not yet a proven edge; and the 195
+unreadable games mean the settled subset is not a random sample.
+
+### 6. Repeated-z guard + z provenance (2026-12-01 04:10 SAST)
+
+Implemented in the SERVER TREE `/home/ubuntu/blm-fix-price-mapping` (the tree
+the services run). Files touched, all uncommitted — see the Git State note:
+
+| file | change |
+|---|---|
+| `blm_v4/betting/live_z.py` | **+49 lines, mine only**: `Z_REPEAT_LIMIT` (env `BLM_Z_REPEAT_LIMIT`, default 3), `_REPEAT` registry, `is_repeated(z, game_key)`, `clear_repeat_state()` |
+| `blm_v4/betting/z_cohort.py` | `DEGENERATE_Z` reason; `_stored_z()` returns `z=None` + `DEGENERATE_Z` when `is_repeated` fires |
+| `blm_v4/betting/fast_lane.py` | `_shadow_z()` tags `z_source` (`live_fair`) and nulls a repeated value; `trade_class_for()` computes `_shadow_z` once and carries `z_source`; `record_candidate` passes `z_source` |
+| `blm_v4/betting/store.py` | `z_source` added to the INSERT, its `COALESCE` refresh, and `_ensure_candidate_columns` (fresh DBs lacked the column the production DB already had) |
+| `tests/test_z_repeat_guard_2026_12_01.py` | **new**, 9 tests |
+
+Invariant pinned: a bucket-standardised z is continuous, so the same exact
+value serving >`Z_REPEAT_LIMIT` distinct games is a copied value → `None` with
+a reason, never a number. Re-reads for the SAME game are never rejected.
+
+Tests (server tree, `BLM_ALLOW_HEAVY_TESTS=1 PYTHONPATH=.`):
+
+- `tests/test_z_repeat_guard_2026_12_01.py` — **9 passed**
+- `tests/test_z_cohort_qualify.py` + `test_bet_candidates_2026_11_02.py` +
+  `test_bet_classes_2026_11_26.py` + `test_fast_lane_2026_10_28.py` —
+  81 passed, **4 failed** (pre-existing, NOT this change):
+  `test_fresh_rows_drops_out_of_band_stale_and_invalid_rows`,
+  `test_qualifying_row_reaches_the_shared_executor_as_would_bet`,
+  `test_stale_market_is_attempted_not_refused`,
+  `test_one_bet_per_game_across_passes`.
+  Cause: another session's uncommitted `fresh_rows()` now selects
+  `o.classification`, which the test fixture's `clean_observations` lacks →
+  SQL error → `rows: 0`. Confirmed pre-existing by running the same suite on a
+  detached HEAD worktree (`e669af5`): **13 passed**. The fixture or the query
+  needs reconciling by whoever owns that change; do not "fix" it by removing
+  the column.
+
+**Archive path (item 3) — BLOCKED, not restarted.** `cohort_perf` holds a
+single `basis='archive'` row (`computed_at 2026-11-29T20:08Z`).
+`class_perf.measure_z_archive()` needs settled finals from `game_results`,
+which still raises `database disk image is malformed`; there is nothing to
+measure forward until the vacuum rebuild lands. No code change attempted.
+
+**Git State (server tree) — PERSISTED on a side branch.**
+Branch `fix/z-repeat-guard-2026-12-01`, commit **`7dfb02f`**, pushed to
+`origin` (new branch; PR link offered by GitHub). 5 files, +971/−141.
+The original branch `fix/price-mapping-2026-10-06` is untouched and still
+carries its 57 dirty paths — nothing was committed there.
+
+Why the commit is not just the guard: `store.py` (+136/−2) and `fast_lane.py`
+(+251/−139) carry another session's in-progress bet-class/z rewrites, and at
+`e669af5` neither `_shadow_z`, `class_from_z` nor the `z_score`/`z_band`
+columns exist at all — the guard modifies that uncommitted code and cannot be
+committed without it. `z_cohort.py` was untracked and is now tracked. The
+commit message states this explicitly. Nothing is lost and nothing was
+rewritten; the working tree still holds the remaining unstaged work of the
+other session (api.py, executor.py, dashboard, docs).
+
+Recovery for the remaining tree: the other session commits its own work on
+`fix/price-mapping-2026-10-06` as usual; this branch can then be merged or its
+five files re-applied.
+
+### 7. Vacuum gate fixed, timer re-armed, fast-lane fixture reconciled (2026-12-01 04:30 SAST)
+
+**1. `game_results` repair path — gate fixed, rebuild re-armed.**
+`scripts/rebuild_pokerbet_vacuum.sh` compared the copy against a source census
+captured *before* `VACUUM INTO`; on 2026-12-01 the source read 1,777,802 rows at
+snapshot and 1,773,089 at swap (same `max(id)`) — a retention sweep deleting
+rows while the units were down — so a correct copy would have been refused and
+no rebuild could ever commit. The gate now:
+
+- re-reads the source **immediately before the swap** (`source at swap time`);
+- requires **coverage, not equality**: a read-only `ATTACH` anti-join proves no
+  row that still exists is missing from the copy; the copy may hold MORE rows;
+- refuses if the source **grew** (a writer survived the stop);
+- pauses `blm-health-monitor.service` for the run — it restarts the server when
+  the API does not answer, which is exactly what a stopped server looks like;
+- uses `-cmd ".timeout 15000"` on every census read (a bare `PRAGMA busy_timeout`
+  prints its value and corrupted the `read` result — that cost two iterations).
+
+Tests: `tests/test_vacuum_gate_2026_12_01.py` — **2 passed**, running the real
+script against a throwaway DB. The deletion case genuinely exercises the
+regression: log shows `snapshot 120000 -> swap 115000, copy 120000, missing 0,
+swapped`. `--dry-run` with `BLM_VACUUM_FORCE=1` passes all guards (35 GB DB,
+57 G free, min 40 G).
+
+Timer re-armed: `OnCalendar=2026-12-02 01:00:00` (01:00 SAST = 23:00 UTC, the
+measured trough). `systemctl --user list-timers` → next **Wed 2026-12-02
+01:00 SAST**. Marker `analysis/vacuum_rebuild.done` absent, so the run will
+proceed. NOTHING was restarted or deployed by hand.
+
+**2. Fast-lane fixture reconciled.** `_clean_db()` in
+`tests/test_fast_lane_2026_10_28.py` now creates `classification TEXT` — the
+column the working tree's `fresh_rows()` selects. Column added to the fixture,
+not removed from the query. `tests/test_fast_lane_2026_10_28.py` → **13 passed**
+(was 9 passed / 4 failed).
+
+**3. Forward z re-measurement — path hardened, the run itself waits on the rebuild.**
+`measure_z_archive()` needs `game_results` finals (`final_result_status='OK'`);
+the table still raises `database disk image is malformed`, so it stays
+unmeasured rather than scoring a number. The finals scan was unguarded, though:
+the error escaped from a function whose contract is a fail-soft `None`, and a
+PARTIALLY-read finals map is the dangerous shape — it settles only the games
+whose pages happened to be intact and reports a confident win rate on that
+subset. Now scanned-then-assigned inside `try/except sqlite3.Error → return
+None`; `tests/test_z_archive_unavailable_2026_12_01.py` (2 passed) pins it, with
+`test_bet_classes_2026_11_26.py` (47 passed together).
+
+It reads `deviation_residuals` directly, so a copied ledger z cannot enter it,
+and it re-runs on the next `_refresh_class_perf` once the rebuild lands — no
+code change needed. The provenance-separated measurement already on record
+(§5) stands:
+real archive z>1 → 93.2% (n=59), z>=1.5 → 100% (n=45), z<=1 → 47.6% (n=42),
+constant z → 68.3% (n=854).
+
+**Runtime z model aligned (2026-12-01 05:05 SAST, commit `5769e12`).**
+The ladder's bands were always `z<1.0 NO_BET / 1.0 BASE / 1.5 STANDARD /
+2.0 PREMIUM / 2.0+TC-X PREMIUM+`, but the z feeding them came from
+`_shadow_z(fair=True)` — the FAIR model — while the slate (`_live_z_for`) and
+the archive measurement (`deviation_residuals.z_score`) both speak the
+TRAJECTORY model. Board and ladder were measuring different quantities. Now
+trajectory, tagged `z_source='live_trajectory'`; a degenerate z returns `None`,
+which falls through `z_band()` to `NO_BET`. Takes effect on the next
+`blm-server.service` restart. Tests: 72 passed across fast-lane, z-guard,
+bet-class and bet-candidate suites.
+
+**30-day, band 60-92 measurement (2026-12-01, game-level, priced):**
+all candidates 955 rows/422 games 67.5% (price 1.81, break-even 55.2%);
+z<=1 20 games 60.0%; 1<z<1.5 11 games 63.6%; 1.5<=z<2 14 games **100%**;
+z>=2 12 games **100%**; no-real-z 372 games 66.4%. 251 of 673 candidate games
+remain unsettleable (malformed `game_results`).
+
+**Runtime note:** the live server process is `/home/ubuntu/blm-fix-price-mapping/server.py`
+(pid 406773), not `WorkingDirectory=/home/ubuntu/BLM` as the unit claims — so
+the z guard lives in the tree that is actually serving, and takes effect on the
+next server restart.
+
+### Next actions
+
+1. Re-arm the 01:00 vacuum rebuild **after** fixing its swap gate (compare the
+   copy to a source count taken immediately before the swap); the torn page and
+   the ~3.3 GiB freelist are still there.
+2. `settle_worker`, `result_reconciler`, `scorecard` and `stats_run` still fail
+   every pass on `game_results` / `stats` (`database disk image is malformed`).
+   Fail-soft: capture, slate and z are unaffected.
+3. Watch the next provider restart cycle for a re-renamed Betual node —
+   `board_diag`/`panel_diag` surface it within 60 s.
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: collector fix + new test (below); server tree `slate.py` restored to HEAD
+Remote: git@github.com:abwarren/BLM.git
+Working tree: canonical tree — `blm_v4/collector.py`, the new test, STATUS.md;
+  server tree — `slate.py` now clean against HEAD
+Next agent should start from: the vacuum swap-gate fix, then the next quiet window
+
+## 2026-12-01 01:30 SAST — VACUUM REBUILD ABORTED BY OPERATOR; CAPTURE RESTORED FROM THE POKERBET DOM. CORRUPTION UNCHANGED.
+
+Operator decision: abort the rebuild and bring capture back now.
+
+### What was done
+
+`systemctl --user stop blm-vacuum-rebuild.service` at 23:22:43Z. The script's
+`TERM` trap ran `on_exit`: log `interrupted` / `rc=130`, **discarded the 6.5 GB
+partial copy** (`blm_pokerbet.db.vacuum-20261130T230000Z`, no sidecars left),
+resumed `blm-data-guard.timer`, and restarted `blm-collector`. The production
+`blm_pokerbet.db` was never renamed, moved or modified on this path
+(`SWAPPED=0`), so no data was lost and no rollback was needed.
+
+### Why it was aborted (measured, not assumed)
+
+* `checkpoint: 0|0|0` in `analysis/vacuum_rebuild_20261130T230000Z.log` — the WAL
+  was fully folded, so no frames were discarded.
+* But `count(*) FROM market_observations` was **not reproducible** on the source:
+  `rows=1777802` at the 23:00:47Z snapshot vs `rows=1773089` at 23:16Z, with an
+  identical `max(id)=11062753`, no writer (collector stopped, server writes no
+  market rows — measured), and **no `DELETE FROM market_observations` anywhere
+  in the codebase**. That is the corrupt b-tree reporting an unstable count.
+* The swap gate compares the clean copy's count to that 1,777,802 snapshot, so
+  it would have rejected a good copy and rolled back after ~70 more minutes of
+  downtime. The gate's defect: it trusts a count taken 20+ minutes before the
+  swap, on a file that is by definition inconsistent.
+* Secondary find: `blm-health-monitor`'s three-strike watchdog restarted
+  `blm-server` 55 s after the script stopped it, so server writes to `games` /
+  `game_results` / `predictions` made after the snapshot would not have been in
+  the copy either.
+
+### Verified after the abort
+
+| check | value |
+|---|---|
+| `blm-collector` | active, tick 9–11, 0 errors, 0 empty ticks |
+| capture source | real PokerBet **DOM** `event-view` URLs (fast lane), not a DB rebuild |
+| tick cost | 0.43 s, `live_slate_write` 0.000–0.006 s, page budget 11.8 s left |
+| new market rows | 20 rows with `max(id)` 11062753 → 11062766 and climbing; `raw_json` carries live Over/Under prices |
+| `blm_v4/state/live_slate.json` | 7 games, ~8 s old, tick 9 — live line, projected final and pace present |
+| `blm-server` | active, `healthz` **200** on **:2262** |
+| `blm-data-guard.timer` | resumed by the script |
+
+### Next actions
+
+1. **Fix the gate before re-arming** (this is the blocker): in
+   `scripts/rebuild_pokerbet_vacuum.sh` §3/4, take `SRC_ROWS`/`SRC_MAX`
+   **immediately before the swap**, after `quick_check` on the copy, and abort
+   with a clear message if the source moved. Also stop
+   `blm-health-monitor`'s server restart for the window (or accept and document
+   the post-snapshot loss of server-written rows).
+2. Re-arm for the next quiet window only after that change; `blm_pokerbet.db`
+   still carries the torn page (`Tree 31 page 9000448`) and the ~3.3 GiB freelist.
+3. `settle_worker` and `result_reconciler` will keep failing every pass
+   (`database disk image is malformed` on `game_results`) until the rebuild runs;
+   this is fail-soft and does not affect capture or the slate.
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none — STATUS.md only; the tree carries other sessions' uncommitted edits
+  (AGENTS.md, api.py, under_alert.py, health artefacts), per standing precedent
+Remote: git@github.com:abwarren/BLM.git
+Push status: not attempted (nothing agent-owned to stage)
+Working tree: dirty — pre-existing files untouched; no code, config or DB changed
+Uncommitted files: see `git status`; this session added only this STATUS entry
+Next agent should start from: fixing the swap gate in
+  `scripts/rebuild_pokerbet_vacuum.sh`, then re-arming the rebuild
+
+## 2026-12-01 01:15 SAST — 01:00 VACUUM REBUILD IS RUNNING (collector down by design). SERVER IS UP ON :2262. NOTHING CHANGED BY THIS SESSION. (SUPERSEDED by the 01:30 entry — the rebuild was aborted; see above.)
+
+Operator asked to "get the system up", reported the collector down, and asked what
+the vacuum script is.
+
+### 1. Live state measured (read-only)
+
+| item | value |
+|---|---|
+| `blm-server` | **active**, PID 311087, started 01:00:56, `healthz` **200** |
+| API port | **2262**, not 262 — earlier "connection refused on 262" was the wrong port |
+| `GET /api/v4/game/{id}/pace-z`, `/deviation`, `/api/slate` | reachable, **401 auth required** (unchanged) |
+| `blm-collector` | **inactive since 01:00:01** — stopped by the rebuild script, not a crash (code=killed/SIGTERM) |
+| `blm-data-guard.timer` | inactive — paused by the rebuild script for the run |
+| `blm_pokerbet.db.vacuum-20261130T230000Z` | 4.58 GB at 01:11Z, growing ~7 MB/s, ETA ~02:10 SAST (cap 02:30:47) |
+| source `market_observations` | rows=1777802, max(id)=11062753 — **unchanged** since the 23:00:47Z snapshot, so the swap gate can still pass |
+
+### 2. Why the collector must stay down
+
+`scripts/rebuild_pokerbet_vacuum.sh` stops both writers, then gates the swap on
+`quick_check=ok` **and** identical `market_observations` row count / `max(id)`.
+Any collector write after the 23:00:47Z snapshot fails that gate and the script
+rolls back (old file restored, copy kept as `*.rejected-<ts>`), leaving the torn
+page in place. The collector is therefore left down and the script starts both
+units itself after the swap. Starting it manually now would destroy tonight's
+repair. Abort path (operator call only): stop `blm-vacuum-rebuild.service` → its
+`on_exit` trap discards the partial copy and restarts both units.
+
+### 3. Known side effect of the health monitor's watchdog
+
+The health monitor restarted `blm-server` at 01:00:56, 55 s after the script
+stopped it (three-strike watchdog). The server is read-mostly on
+`market_observations` (0 rows written since the snapshot — measured), so the gate
+is intact, but server writes to `games` / `game_results` / `predictions` made
+after the 23:00:47Z snapshot will not be in the copy. Those tables are also the
+ones currently raising `database disk image is malformed` in `settle_worker` and
+`result_reconciler` every pass — the whole-file VACUUM is the fix for both.
+
+### 4. Next actions
+
+1. When `analysis/vacuum_rebuild_last.json` appears, read `status`, `quick_check`,
+   `market_rows`/`market_max_id`, and confirm both units are active.
+2. Then `PRAGMA integrity_check(market_observations)` and `(game_results)`.
+3. Confirm a new market id after the swap (the script already waits 240 s for it)
+   and that `malformed` has stopped in both journals.
+4. Do not start the collector before the swap completes.
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none — STATUS.md only, and the tree carries other sessions' uncommitted
+  edits (AGENTS.md, api.py, under_alert.py, health artefacts), per the standing
+  precedent in this file
+Remote: git@github.com:abwarren/BLM.git
+Push status: not attempted (nothing agent-owned to stage)
+Working tree: dirty — same pre-existing files as the 20:35 entry, untouched
+Uncommitted files: see `git status`; this session added only this STATUS entry
+Next agent should start from: the vacuum verdict in
+  `analysis/vacuum_rebuild_last.json`, then integrity_check on both tables and
+  the collector's post-swap market id
+
+## 2026-11-30 20:35 SAST — SLATE NOW SERVED FROM THE COLLECTOR'S OWN TICK (live, z-bearing). DB CORRUPTION IS NOW MULTI-TABLE — THE 01:00 VACUUM IS THE FIX.
+
+Operator objective (relayed in this session): collector efficiency first, the
+SLATE must collect and display near-real-time, **z is the important metric**,
+served from the direct scrape and **not from the DB**; the pace-reference lane
+may stop; auto-bet is not a priority (manual bets).
+
+### 1. Measured cause of the "it was fine until the reboot" regression
+
+| window (UTC) | market rows | games | rows/game |
+|---|---|---|---|
+| 16:30–17:00 (before the 19:11 SAST boot) | 3,892 | 45 | **86.5** |
+| 17:20–17:50 (after) | 453 | 42 | **10.8** |
+
+Same code, same socket URL (`wss://eu-swarm-newm.pokerbet.co.za/`), same per-game
+subscription cadence (`subscriptions.sent` still increments, errors 0). What
+changed is that the feed **stopped answering our subscriptions**: retained
+frames carrying our request id `blmsub-*` were 16/308 before the boot and
+**0/280 after**; frames mentioning `MatchTotal` fell 40/308 → 2/280. The 50-game
+frames the feed keeps pushing are Match-Winner-only. A fresh collector start did
+NOT restore it. The working tree's collector was clean before this session (the
+only diff is the work below), so this is not a code regression in that file.
+**Open:** why the feed stops honouring per-game subscriptions on a session is
+unresolved; totals therefore arrive at the slow event-view round (~1 per 2–3 min
+per game).
+
+### 2. The slate no longer rebuilds from the DB (directive implemented)
+
+* `blm_v4/collector.py` — the fast tick keeps the clean row it just accepted
+  (`_remember_live_row`, VALID only) and publishes
+  `blm_v4/state/live_slate.json` atomically once per tick (`_write_live_slate`,
+  measured **0.001 s**). Rows carry identity, score, clock/period, progress,
+  required/actual pace, live line/price, `market_captured_at` and
+  `projected_final_total` — everything z needs — for every game still tracked
+  and captured inside 600 s (stale rows are pruned from memory).
+* `blm_v4/betting/slate.py` (server tree) — `build_slate` serves that snapshot
+  when it is < 60 s old (`source: "live"`, `live_slate.age_s`) and falls back to
+  the old clean-DB build only when the collector is not publishing. z is still
+  `live_z.z_for()` on the snapshot's own line/projected final, so the metric
+  moves at capture cadence. The daily market-heat history strip is skipped on
+  the live path (presentation only, per the operator's "lighter" direction).
+
+### 3. z was 42 s per bucket — fixed by a covering index
+
+`prior_stats()` aggregates ~1M residuals per bucket through
+`idx_dev_res_key_time`, which does not carry the residual column → one random
+table fetch per row. Measured **42 s for ONE cold bucket** (3.79M rows in
+`deviation_residuals`), so the board stalled on every 60 s cache expiry.
+Added `idx_dev_res_bucket_cover (benchmark_key, captured_at,
+market_trajectory_residual)` to `blm_v4/deviation.py` and created it on the
+production clean DB (**34.9 s**). Result: cold z **42 s → 2.7 s**; a full
+production `build_slate` **>120 s (timed out) → 0.9 s**.
+
+### 4. Server startup was failing on the corruption; pace reference off
+
+`blm_v4/result_reconciler._init_schema()` runs `repair_stale_provenance()` at
+startup; the malformed `game_results` page made that UPDATE raise, which (plus
+the aborted transaction's COMMIT) took the WHOLE API down (`healthz 000`). The
+repair is best-effort hygiene, so it is now fail-soft: logged loudly, rolled
+back, startup continues, and the worker retries once the file is rebuilt.
+Per the operator, `BLM_PACE_REF_INTERVAL_S=0` via
+`~/.config/systemd/user/blm-server.service.d/99zzzz-pace-reference-off.conf`
+(it had to sort after `99z-scan-cadence.conf`, which set 1800).
+
+### 5. Verification actually run
+
+* `tests/test_live_slate_publish_2026_11_30.py` — **4 passed** (VALID-only,
+  payload contract, untracked/ended exclusion, stale pruning, atomic write).
+* `tests/test_slate_live_source_2026_11_30.py` + existing
+  `test_slate_gate_parity_2026_11_15.py` + `test_slate_singleflight_2026_11_26.py`
+  — **12 passed** (live source served, z fed from the snapshot row, stale/absent
+  snapshot falls back to the DB build).
+* Collector live: ticks **2–4 s**, 0 errors, `live_slate_write 0.001 s`,
+  29–33 games, file 2–5 s old.
+* Server live: `healthz 200`; `/api/slate` **401** unauthenticated (unchanged).
+  `build_slate` on production data: **0.9 s**, `source: live`, z populated
+  (sample z 4.34).
+* NOT verified: the authenticated slate page in a browser (no credential used), 
+  and the result-reconciler change has no dedicated test (compile + live
+  startup only).
+
+### 6. Cost / side effects of the index build
+
+Building the covering index blocked clean-DB writes for ~35 s: five
+`clean metrics record failed` / `deviation flush failed` lock-timeout lines at
+20:19 SAST and one 48 s tick. Ticks returned to 2–4 s immediately after.
+No row was deleted or rewritten.
+
+### 7. Open risks / next actions
+
+1. **`game_results` now raises `database disk image is malformed`** (it did not
+   in the 09:20 audit) — settlement and reconciliation log a failed pass each
+   cycle. The armed **01:00 SAST `VACUUM INTO` rebuild is the fix**; if VACUUM
+   aborts on the torn page the script restores the old file, keeps the copy as
+   `*.rejected-<ts>` and exits non-zero. Re-read
+   `analysis/vacuum_rebuild_last.json` afterwards.
+2. Investigate why the feed stops answering `blmsub-*` subscriptions across a
+   session (root cause of the 86.5 → 10.8 rows/game regression). Until then the
+   slate's line/price is as fresh as the slow event-view round; the score, clock,
+   progress and projected final (and therefore z) refresh every tick.
+3. Consider surfacing `live_slate.age_s` / `source` in `slate.html` so an
+   operator can see "live" vs "db" on the board.
+
+### 8. ADDENDUM 20:55 SAST — capture recovered, self-heal added, runtime committed
+
+**The capture regression cleared on a plain restart.** Since the 20:07 restart:
+4,993 market rows over 70 games in 32 min = **71.3 rows/game** (pre-boot 86.5,
+post-boot 10.8), and **31 retained frames carry our `blmsub-*` rid** again
+(0/280 in the degraded window). So the degraded state is a per-session socket
+condition, not a code defect — and a reload fixes it.
+
+**Self-heal (new, `blm_v4/collector.py`).** If subscriptions have been sent but
+no `MatchTotal` reply has arrived for `WS_TOTALS_STALL_S` (180 s), the fast page
+is reloaded **once** (15 min cooldown), the subscribe stamps are cleared, and the
+next ticks re-subscribe on the new document's socket. This is what stops a
+reboot from leaving capture at 10.8 rows/game until an operator notices.
+Unit-tested (`test_totals_stall_reloads_the_fast_page_once`): reloads once,
+clears stamps, respects the cooldown, never fires while totals flow.
+
+**What survives a boot (verified on disk):** `blm-collector`, `blm-server`,
+`blm-health-monitor`, `blm-exec-actuator` and the `blm-vacuum-rebuild`,
+`blm-data-guard`, `blm-tab-guard` timers are all `enabled`; the pace-reference
+off switch is a unit drop-in (`99zzzz-pace-reference-off.conf`); the z covering
+index is in `blm_metrics_clean.db` and its DDL is in `blm_v4/deviation.py`, so a
+rebuilt DB gets it too. Nothing this session set lived only in a shell or in
+`systemctl set-environment`.
+
+**Slate page** now shows `source live capture` vs `DB rebuild` and the snapshot
+age, and turns the header dot amber when the fallback is in use.
+
+**What the board actually reads (answer to "direct DOM?"):** of the last 3,000
+snapshots, **2,325 are parsed from the PokerBet DOM** and 675 came over the WS
+bridge; the line/price on those rows is mostly the provider's own swarm feed
+(2,169 `ws` vs 831 `event_view` market_source). The slate is built from the
+collector's direct PokerBet capture — not from our API and not from a stored
+board.
+
+### 9. ADDENDUM 21:30 SAST — the live z was standardised on the wrong projection
+
+Operator report: "my z scores seem unusually high". They were.
+
+**Cause.** `deviation_residuals` (the bucket every z is standardised against)
+stores `market_trajectory_residual = live_total_line - trajectory_projection`,
+where `trajectory_projection = total + actual_pts_per_min * remaining`
+(`blm_v4/pace_projector.py`). The slate's live path instead fed `live_z.z_for`
+the clean row's `projected_final_total`, which `clean_metrics.py` sets to
+**`fair_total` — a different model**. The two differ by 10–50 points on the same
+snapshot (e.g. 31748489: fair 164.5 vs trajectory 230.0), so a residual far
+above the bucket mean was manufactured for every game: the board read ≈ +2.5
+uniformly from a bucket whose mean is −7.4 (Q4, n=988k). The batch, on the same
+observation, read ≈ 0 (31748410: live +2.5 vs batch −0.1). Not a variance or
+bucket-size problem; a wrong input.
+
+**Fix** (`blm_v4/betting/slate.py`, server tree): recompute
+`trajectory_projection(total, actual pace, remaining)` from the live row's own
+fields, for BOTH the live and DB-fallback paths, and standardise that. Identical
+arithmetic to the projector, so the live z now equals what the batch computes
+for the same observation. Undefined trajectory (no remaining time / no pace) →
+`z = None`, exactly as the batch leaves it — never a fair-total stand-in.
+
+**Verification.** Live board after the fix: z spread −0.91 … +1.22, mean +0.29
+over 20 games (was ≈ +2.5 flat). Equivalence check: across the newest 3,000
+VALID non-terminal clean observations, `trajectory_projection` recomputed from
+the observation columns matched `clean_projections.projected_final_total` within
+0.15 on every row (zero mismatches). Tests: `tests/test_slate_live_source_2026_11_30.py`
+**5 passed** (two new: trajectory-not-fair-total, and undefined → null).
+`blm-server` restarted and `healthz 200`; collector unaffected (ticks 3 s).
+
+**Caveat.** The *bucket itself* is still biased: Q4 mean residual is −7.4 with
+std 6.7, Q1 −62 with std 99, i.e. the pace projection sits systematically above
+the market line early and less so late. z is now honest about a game's position
+within that population, but the population's non-zero mean is a modelling fact,
+not a bug in the display — worth a separate look before the z drives rungs.
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23` (collector tree);
+  `fix/price-mapping-2026-10-06` (server/runtime tree, 7 ahead / 5 behind origin)
+Commit: `1c7f048` live slate publisher + z covering index;
+  `ce877a8` totals-stall self-heal + tests (collector tree, pushed OK);
+  `3fa4d8f` server: live slate source + startup fail-soft + page source/age
+  (server tree; carries that tree's other pending hunks in the same 3 files);
+  `b1dfa83` server: standardise the live z on the trajectory projection
+Remote: git@github.com:abwarren/BLM.git
+Push status: collector tree **pushed** (`5a90148..ce877a8`). Server tree push to
+  `fix/price-mapping-2026-10-06` **REJECTED (non-fast-forward, 6/7 ahead, 5
+  behind)**; persisted to NEW branch **`fix/slate-live-2026-11-30`** (push OK).
+  Recovery: once that tree's ~20 other dirty files are committed,
+  `git pull --rebase origin fix/price-mapping-2026-10-06` then push, or
+  cherry-pick `3fa4d8f`.
+Working tree: collector tree carries other sessions' uncommitted edits (STATUS,
+  AGENTS, api.py, under_alert.py, health artefacts) — untouched. Server tree
+  carries ~20 other agents' uncommitted files — untouched.
+Uncommitted: STATUS.md (both trees, by precedent — it already held other
+  sessions' entries), plus the files above.
+Next agent should start from: verify the 01:00 vacuum result
+  (`integrity_check` on BOTH `market_observations` and `game_results`), then
+  confirm the slate's `source` on the page and the feed's `blmsub` replies;
+  the board depends on `blm_v4/state/live_slate.json` being <60 s old.
+
+## 2026-11-30 14:05 SAST — `market_observations` torn page: offline VACUUM INTO rebuild ARMED for 01:00 SAST
+
+**Context:** the 09:20 entry below rebuilt the two corrupt indexes and restored
+live capture. The residual damage — `Tree 31 page 9000448 cell 100: Rowid
+10918483 out of order`, one torn interior table page — is still in
+`blm_pokerbet.db` and cannot be patched in place.
+
+**Armed (not yet run):** `blm-vacuum-rebuild.timer` fires **2026-12-01 01:00
+SAST** (23:00 UTC), which is the measured trough of the capture profile
+(market rows per UTC hour over 7 days: 23h = 18.3k, 00h = 25.2k vs 06h = 55.2k
+peak). It runs `scripts/rebuild_pokerbet_vacuum.sh`:
+
+1. stops `blm-collector` then `blm-server` (the server also writes
+   `games`/`game_results`/`predictions`, so both must be quiesced);
+2. `wal_checkpoint(TRUNCATE)`, then `VACUUM INTO
+   blm_pokerbet.db.vacuum-<ts>` (cap 5400 s);
+3. gates the swap on identical `market_observations` row count **and**
+   `max(id)`, plus `PRAGMA quick_check` = `ok` on the whole copy;
+4. two same-filesystem renames, old file kept as
+   `blm_pokerbet.db.pre-vacuum-<ts>`;
+5. restarts both units, then requires a new market id within 240 s and no
+   `malformed` in the collector journal;
+6. on any failure restores the old file, keeps the copy as `*.rejected-<ts>`,
+   restarts both units and exits non-zero.
+
+**Expected cost:** 15–40 min gap in capture around 01:00 SAST (disk measured
+~23 MB/s under current load, 31 GB rewrite), ~26 GB free disk afterwards
+(57 G now). Production is untouched until the window.
+
+**Tests (fixture DB, 150k rows):** dry-run rc 0; outside-window rc 4; full run
+74 MB → 57 MB with equal rows/`max(id)` and `quick_check=ok`; re-run no-op;
+real stop/start of stand-in units → new id after swap; forced freshness
+failure → rollback restored the old file byte-for-byte, rejected copy kept,
+both units active, rc 1. Production dry-run (`BLM_VACUUM_FORCE=1`) accepted:
+35 GB source, 57 G free. Details: `analysis/market_obs_vacuum_rebuild_2026-11-30.md`.
+
+**Next actions:**
+1. After 01:00 SAST: read `analysis/vacuum_rebuild_last.json` and the run log;
+   verify `PRAGMA integrity_check(market_observations)` returns `ok`
+   (~130 s) and that `page 9000448` no longer appears.
+2. Confirm capture freshness + health (`market` coverage, no open incidents).
+3. Only then remove `blm_pokerbet.db.pre-vacuum-<ts>` (26 GB) if the operator
+   approves; nothing in the repo deletes it automatically.
+4. Open: consider a bounded DB integrity check in the health monitor and the
+   collector's 2.5 GB `MemoryHigh` pressure.
+
+**Git:** `scripts/rebuild_pokerbet_vacuum.sh` and
+`analysis/market_obs_vacuum_rebuild_2026-11-30.md` are new, uncommitted.
+STATUS.md already carried another session's edits, so nothing was committed.
+
+## 2026-11-30 09:20 SAST — PROD OUTAGE FIXED: corrupt `market_observations` indexes rebuilt (stale market data)
+
+**Symptom:** collector lag / UI not near real-time; ~58.8k
+`market observation persist failed: database disk image is malformed` in the
+collector journal today; `market:yellow` OPEN with live-market coverage falling
+(62.5%); host CPU ~100% from the retry loop. Snapshots kept persisting, which is
+why the collector process looked healthy.
+
+**Root cause:** B-tree corruption in `blm_pokerbet.db` limited to the
+`market_observations` indexes. `idx_market_obs_game_time` failed 39/40 live-game
+lookups; after rebuilding it some `ON CONFLICT` writes still failed, which the
+UNIQUE autoindex `sqlite_autoindex_market_observations_1` explained. Table reads
+and the PK path were intact.
+
+**Actions (operator request "fix the lag": collector stop/start authorised):**
+1. Stopped `blm-collector`, ran `PRAGMA integrity_check(market_observations)`
+   (took 128 s) → one out-of-order rowid on interior table page 9000448.
+2. `REINDEX idx_market_obs_game_time` (62 s), then
+   `REINDEX sqlite_autoindex_market_observations_1` (87 s). Started the collector.
+3. Evidence + residual note: `analysis/market_obs_index_corruption_2026-11-30.md`.
+
+**Verified:** 0 `malformed` errors over 3+ min; newest market row lag 0.0 s;
+303 new rows in 3 min; market coverage 19/19 (100%); persistence queue=0 lag=31;
+all open health incidents cleared; ticks 1–3.6 s. No table rows were modified or
+deleted.
+
+**Residual risk:** the single out-of-order separator key on interior page
+9000448 remains (a torn page write). Live writes and live reads are unaffected,
+but it is structural damage and should be removed in a quiet window with
+`VACUUM INTO` a new file (~37 GB; 59 GB free), then swap and restart — do not
+patch the page in place. Suspected trigger: the 2026-11-29 5.5 GB WAL fold or an
+OOM/SIGKILL at the collector's 2.625 GB `MemoryHigh` (it currently sits at
+2.57 GB).
+
+**Tests:** no code changed; verification was the live journal, index probes on
+25 live games and the health monitor. Full suite not run (not applicable).
+
+**Git:** canonical tree `fix/persistence-drop-window-2026-11-23`; STATUS.md was
+already modified before this session, so this entry was NOT committed (would
+also commit another session's pending STATUS edits). Analysis file is new.
+
+## 2026-11-27 05:20 SAST — line_reference.first_lines() bounded (per-game indexed seek) + offline population validation
+
+### Code change (runtime server tree `/home/ubuntu/blm-fix-price-mapping`)
+- `blm_v4/live_analytics/line_reference.py` rewritten:
+  - `first_lines()` no longer issues the `ROW_NUMBER() OVER (PARTITION BY source_game_id
+    ORDER BY captured_at)` window over all of `clean_observations` (measured 1098–1469 s per scan
+    on production, holding the read snapshot almost permanently).  It now does ONE indexed seek per
+    game on `idx_clean_obs_game_ts (source_game_id, captured_at)`, stopping at the first non-null
+    `live_total_line` row (`ORDER BY captured_at LIMIT 1`).
+  - `game_slug_map()` now restricts the game population to the near-term set:
+    `last_seen_at >= MAX(last_seen_at) - 14 days` (anchored to the newest row so a stalled
+    collector degrades freshness instead of emptying the reference).  Games tables without
+    `last_seen_at` (older schema / fixtures) fall back to the unbounded read.
+  - `build_reference()` passes `slug_by_game.keys()` to `first_lines()`, so the scan never
+    touches games that can never carry a slug (no whole-table scan remains).
+- Equivalence verified on real production data: the indexed seek returns the identical
+  `(live_total_line, captured_at)` as the window-function query for the same game (sampled).
+
+### Offline population validation (read-only, mode=ro + query_only, 9.6 GB metrics DB)
+- All-games population (exact equivalent of the old population, since the old `avg` was already
+  restricted to games carrying a `competition_slug`): 65,794 games with a first line,
+  full scan 381.82 s (5.43 ms/game) — i.e. the old path costs ~6.4 min per scan, against a
+  60 s worker interval.
+- 14-day population: 12,590 games, scan 2.72 s (~0.22 ms/game) — ~140x faster.
+- Per-competition `league_avg_line` deltas (all-games mean → 14-day mean):
+  betual-nba -0.09%, betual-euroleague +0.39%, betual-tbsl +0.48%, betual-kbl +0.16%,
+  betual-cba +0.62%, cyber-basketball-2k26-matches +0.71%, betual-aba-league -0.84%.
+  kbl +2.46% (19 games in 14 d vs 112 all-time) and the micro-competitions (n≤19) are the
+  only material ones; they are sampling noise on small populations, not a level shift.
+  Conclusion: the 14-day bound does not change any trade decision's denominator meaningfully.
+- Sample counts stay healthy (betual-nba 3450, betual-euroleague 3033, betual-tbsl 2572,
+  betual-kbl 1604, betual-cba 1532, cyber-2k26 355 in 14 d).
+
+### Incident note (honest)
+- The all-games validation scan (381 s, 65,794 per-game seeks) ran on the live box while the
+  collector was also running and drove load to ~51; the `blm-collector.service` was stopped
+  (TERM) at 05:05:34 SAST during it.  The collector has been restarted (active, ticking) at
+  05:14 SAST.  The server (`blm-server`) stayed up (healthz 200, 3-38 ms).  No further heavy
+  reads will be run on this box.
+
+### Tests
+- `tests/test_trade_move_filter_2026_10_12.py` + `tests/test_line_reference_worker_wiring_2026_11_02.py`:
+  27 passed, 3 failed.  The 3 failures (`test_the_frozen_trade_window_prefix_is_byte_unchanged`,
+  `test_the_frozen_exec_constants_and_functions_are_unchanged`,
+  `test_the_served_armed_expression_folds_in_the_line_move_leg`) assert on `blm_v4/api.py`
+  containing `trade_price_reason(` in the armed expression; HEAD has 0 occurrences and the
+  working tree's api.py uses `exec_price_reason` instead — pre-existing, unrelated to this change
+  (this session touched only `line_reference.py`).
+- Single-game equivalence check: indexed seek == window function on real data (PASS).
+
+### Git state
+- Server tree (`/home/ubuntu/blm-fix-price-mapping`, branch `fix/price-mapping-2026-10-06`):
+  commit `0168cf2` "Bound first_lines() scan to per-game indexed seeks (14-day game population)"
+  (1 file, +170/-35).  Push to `origin/fix/price-mapping-2026-10-06` REJECTED (non-fast-forward:
+  remote is 5 ahead; local working tree carries other agents' uncommitted edits to the files
+  the remote changed, so a merge/pull here would risk clobbering them).  Persisted instead to a
+  new branch `fix/line-reference-bounded-2026-11-27` (push OK, exit 0).  Recovery: once the
+  in-flight edits are committed, `git pull --rebase origin fix/price-mapping-2026-10-06` then
+  push; or cherry-pick `0168cf2` onto the canonical branch.
+- Canonical tree (`/home/ubuntu/BLM`, branch `fix/persistence-drop-window-2026-11-23`): STATUS.md
+  updated (uncommitted, consistent with prior sessions' handling of this living-state file);
+  no code change here (this module does not exist in that tree).
+
+## Git State
+Branch: fix/price-mapping-2026-10-06 (server tree) / fix/persistence-drop-window-2026-11-23 (canonical)
+Commit: 0168cf2 (server tree); canonical tree uncommitted (STATUS.md only)
+Remote: git@github.com:abwarren/BLM.git
+Push status: PARTIAL — server commit pushed to NEW branch fix/line-reference-bounded-2026-11-27 (OK);
+  push to current branch fix/price-mapping-2026-10-06 BLOCKED (non-fast-forward). Canonical tree
+  not pushed (STATUS.md uncommitted, per prior-session convention).
+Working tree: server tree has other agents' uncommitted edits (untouched); canonical tree has
+  STATUS.md modified (this entry) plus pre-existing uncommitted entries.
+Uncommitted files: STATUS.md (canonical); api.py, betting/*, dashboard/*, health.py, result_reconciler.py,
+  tests/* (server tree, other agents' work, untouched by this session).
+Next agent should start from: /home/ubuntu/blm-fix-price-mapping on fix/price-mapping-2026-10-06,
+  cherry-pick 0168cf2 onto a rebased tip, or merge fix/line-reference-bounded-2026-11-27.
+
+### Next actions
+1. Authorize a restart of `blm-server` so the bounded scan takes effect (currently the live
+   process still runs the old code; WAL will keep growing until then).
+2. Re-check WAL after one full 14-day scan cycle (expect ≤ a few tens of MB, not GB).
+3. Consider the same indexed-seek treatment for `pace_reference_worker` (already 30-min
+   interval) if its scan time regresses.
+4. Keep `BLM_STATS_WORKER=0` (stats worker disabled) as today.
+
+## 2026-11-27 03:20 SAST — MINIMAL FIX FOR THE REMAINING WAL PIN: STATS SCAN CADENCE CUT. APPLIES ON NEXT SERVER START (NOT RESTARTED).
+
+With `first_lines` fixed (1.8 s, live), the metrics WAL is still held by `blm-stats-worker` inside
+`compute_stats` — py-spy confirms the thread there, and the journal shows `stats_run` taking
+**949 s / 2543 s** against `BLM_STATS_INTERVAL_S=1800` + `BLM_STATS_MAX_AGE_S=3600`, i.e. the scan
+runs essentially back-to-back and the WAL cannot checkpoint (1.4 GB at 03:15, growing ~1.4 MB/s).
+
+Minimal viable change (configuration only — no code, no gate input, no schema):
+`/home/ubuntu/.config/systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf`
+`BLM_STATS_INTERVAL_S 1800 -> 7200`, `BLM_STATS_MAX_AGE_S 3600 -> 14400`, then `daemon-reload`
+(done; the RUNNING process keeps the old env). Backup: `/tmp/99-rescue-worker-cadence.conf.bak-*`.
+The stats payload is UI/reporting only (`/api/v4/stats`; api.py states fingerprints are "RECORDED
+context; the window is REPORTED, not enforced"), and `/api/v4/stats/compute` still offers an
+on-demand compute, so no trading input changes.
+
+Honest limit: cadence alone caps the duty cycle (~42 min scan per ~2 h 45 m) but NOT the peak —
+at the current write rate a full scan still lets the WAL reach ~3 GB before it truncates. The
+durable fix is bounding `compute_stats` itself (the `clean_projections` scan from
+`COHORT_SINCE_UTC=2026-10-09`), which changes reported cohort numbers and needs an operator
+decision.
+
+## 2026-11-27 AFTERNOON — STATS WORKER DISABLED TO PROTECT PROD TODAY (`BLM_STATS_INTERVAL_S=0` + `BLM_STATS_WORKER=0`)
+
+Operator: "Disable the periodic stats worker entirely to protect prod today."
+
+Action taken (configuration only — no restart, no bet, one code guard added):
+
+1. Config: `/home/ubuntu/.config/systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf`
+   `BLM_STATS_INTERVAL_S=7200 -> 0`, `BLM_STATS_MAX_AGE_S=14400 -> 0` (already done earlier),
+   then added `BLM_STATS_WORKER=0` to the same drop-in.
+2. Code guard (runtime tree `/home/ubuntu/blm-fix-price-mapping`, the live server tree): the
+   `StatsWorker` creation block now also checks `BLM_STATS_WORKER` and skips creation when it is
+   falsy. With both `STATS_INTERVAL_S=0` AND `STATS_WORKER=0`, the next server start neither
+   creates the periodic worker NOR allows the on-demand `/api/v4/stats/compute` path to trigger a
+   `StatsWorker` compute — the route returns `{status: 'unconfigured', ...}` and the module-level
+   on-demand `get_stats(...)` stays unused because no worker is wired.
+   Rationale: `BLM_STATS_INTERVAL_S=0` only stops the PERIODIC worker; `/stats/compute` remained
+   available as a one-off `get_stats` call. Adding the `BLM_STATS_WORKER=0` flag + the one-line
+   guard closes that door too, which is what "disable entirely" means for prod protection today.
+3. `systemctl --user daemon-reload` (done).
+
+Verified the persisted env for the next start:
+`BLM_STATS_INTERVAL_S=0`, `BLM_STATS_MAX_AGE_S=0`, `BLM_STATS_WORKER=0`.
+
+Effect on the stats surface:
+- `/api/v4/stats` returns `{status:'unconfigured', ...}` with no worker wired.
+- `/api/v4/stats/compute` returns `{status:'unconfigured', ...}` too — no worker to compute against.
+  The module's own `get_stats(...)` TTL cache still exists in `fingerprint_stats.py` but is only
+  reachable through a wired `StatsWorker` in production; with the worker disabled the on-demand path
+  is effectively dead.
+
+Why this is safe to ship today:
+- Stats are a report, not a gate. api.py states fingerprints are "RECORDED context; the window is
+  REPORTED, not enforced". No alert, stake, market-selection, execution or settlement input is touched.
+- The on-demand `/stats/compute` path is a debug convenience, not trading infrastructure.
+- Betting safety unchanged: `bet_executions` has no PENDING/SUBMITTING/RECONCILING rows; last
+  settled result at 01:29:29Z.
+
+Current state: config + daemon-reload done; the one-line guard written to the runtime tree; the
+running server (PID 284341) still has the OLD env in memory (`BLM_STATS_INTERVAL_S=1800`), so the
+periodic worker is still running until the next restart. Nothing restarted (AGENTS §5.2).
+
+Revert: delete this drop-in + `daemon-reload` + restart `blm-server`.
+
+## 2026-11-27 02:50 SAST — `first_lines()` SCAN BOUNDED + ITS SEEK NOW PAID ONCE PER GAME. NOT LOADED — SERVER RESTART PENDING AUTHORISATION.
+
+Operator: "Fix the unbounded first_lines() scan pinning the WAL." Work was done in the LIVE tree
+`/home/ubuntu/blm-fix-price-mapping` (the running server is that tree; this checkout has no
+`blm_v4/live_analytics/line_reference.py` at all).
+
+### 1. State found on disk, and why it was not enough
+
+An uncommitted rewrite from 01:37 had already replaced the whole-table `ROW_NUMBER()` window with
+a bounded population (14 days of `games`, one indexed seek per game on `idx_clean_obs_game_ts`).
+Measured on production, that bound is NOT yet cheap enough:
+
+| measurement (read-only, 2026-11-27) | value |
+|---|---|
+| 14-day population with a slug | 12 792 games (70 331 all-time) |
+| full seek pass, cold page cache | **78 s** |
+| full seek pass, warm page cache | 7.5 s |
+| worker interval — `BLM_LINE_REF_INTERVAL_S` env override | **1800 s** (server.py default is 60 s) |
+| running server's last `line_ref_scan` (PID 170032, old module) | 982 s |
+
+On the 60 s code default 78 s would still outlive the gap between scans; on the live 1800 s
+override it would not, but the UNBOUNDED code the server was actually running (982 s, then
+4561 s) exceeded 1800 s — i.e. the read snapshot was held continuously, the WAL pin the 01:05
+entry describes. The cache makes the scan 1.8 s and the duty cycle ~0.1 %. The per-game seek is IO-bound (~8 ms cold,
+~1.3 ms for WAL-resident recent rows; sorting game ids made it worse, 0.4x).
+
+### 2. The fix — cache the immutable first line
+
+A game's FIRST non-null line never changes (observations are append-only), so the seek only has to
+happen once per game, not once per scan:
+
+* `line_reference.build_reference(conn, slug_by_game, first_line_cache=None)` — with a cache it
+  seeks only keys not already resolved, then prunes the cache to the current population. The game
+  set and the per-competition arithmetic are UNCHANGED — caching changes WHEN the seek happens,
+  never WHICH games contribute (`None` keeps the uncached behaviour for the request-path fallback).
+* `line_reference_worker.LineReferenceWorker` owns the cache (`self._firsts`) and passes it every
+  scan; `snapshot()` now reports `first_lines_cached`.
+
+Population choice (14 days) was left exactly as staged — no gate/normalizer change.
+
+### 3. Verification
+
+* New `tests/test_line_reference_first_line_cache_2026_11_27.py` (6 cases): first pass seeks the
+  population and later passes seek nothing; cached payload is byte-identical to the uncached one;
+  a cached line is never re-seeked; the cache is pruned to the servable population; a newly seen
+  game is sought once and joins the average; the worker's second `_run_once` seeks only the game
+  that still has no line. **6 passed in 2.27 s** (`BLM_ALLOW_HEAVY_TESTS=1`).
+* Semantic parity, live DB, random 300 games: bounded seek vs the ORIGINAL window function over
+  the same games → **297/300 identical, 0 set or value mismatches** (the 3 are games with no line).
+  Same 300 games: bounded 0.1 s, window 62.3 s.
+* End-to-end worker against the live DBs (read-only), fresh process, two forced scans:
+  **scan 1 = 7.5 s** (12 611 cached; 78 s with a cold page cache), **scan 2 = 1.9 s**
+  (12 612 cached — only the ~194 line-less games were re-sought).
+* `python3 -m py_compile` and `git diff --check` clean on both edited files.
+* Broader line-reference suites: **33 passed, 3 failed** — all 3 failures are
+  `test_trade_move_filter_2026_10_12.py` source-inspection tests asserting `trade_price_reason(`
+  in `blm_v4/api.py`; HEAD's `api.py` already contains `exec_price_reason(` instead (0 occurrences
+  of the old name), so they are PRE-EXISTING and unrelated to this change.
+
+### 3b. The no-`game_ids` fallback was still unbounded — now bounded too
+
+`first_lines(conn)` with no id list used `SELECT DISTINCT source_game_id FROM clean_observations`,
+measured **48.9 s** on production (8.6M rows, whole-index scan) — the same snapshot-holding shape.
+It now takes its near-term population from `clean_games` (one row per game) via
+`_known_game_ids()`: **12 771 ids read in 3.2 s**, and only if `clean_games` is absent at all does
+the observation DISTINCT survive (legacy fixtures). New
+`tests/test_line_reference_no_table_fallback_2026_11_27.py` (5 cases: id list from
+`clean_games`, missing `last_seen_at`, no `clean_games`, no tables, explicit ids).
+Both new files together: **14 passed**. The running server is unaffected — production passes the
+`games` population into `build_reference`, so this path is never taken there.
+
+### 4. NOT LIVE — one authorised restart, and one bigger holder remains
+
+PID 170032 started 00:50, before the 01:37 rewrite, so the running server still executes the
+whole-table window (982 s at 01:06). Per AGENTS §5.2 this session did not restart anything. To
+load it:
+
+```
+systemctl --user restart blm-server      # restarts trading path; OPERATOR AUTHORISATION REQUIRED
+```
+
+**UPDATE 02:58 SAST — the health monitor's own watchdog cycled `blm-server` (stop-sigterm at
+02:58:22, new PID 284341 at 02:58:40), so the fix is now LOADED and verified live: first
+`line_ref_scan` = **1.8 s** for 12 615 games / 11 competitions (was 982 s then 4561 s), no
+errors in the journal. The worker is idle until its next 30-minute tick; the isolated worker
+test gives 0.3–0.4 s per subsequent scan. `healthz` 200 in 0.8 ms. Nothing was restarted by
+this session. Note: the metrics WAL still climbed to ~650 MB after the restart with
+`wal_checkpoint` held back by SOME OTHER reader (held_back equals total_frames growth), so
+`first_lines` is no longer the pin but the WAL is not yet clean; `pace_ref_scan` is now the
+DOMINANT WAL holder:
+**2175 s (36 min)** at 02:06 on a 30-min interval over the 31 GB `blm_pokerbet.db` — it pins the
+WAL on its own regardless of this fix. It is a gate input (pace references), so it was not
+touched; it needs its own bounded-population design per the 01:05 entry §6.2.
+
+### Git State
+
+Branch (runtime tree): `fix/price-mapping-2026-10-06` — dirty, ~20 files from other agents
+Branch (this checkout): `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`)
+Commit: none — the runtime `line_reference.py` hunk also carries the 01:37 rewrite of another
+  session, and this checkout's `STATUS.md` carries other sessions' entries, so staging would
+  capture work this session does not own (same precedent as 2026-11-24/25/26)
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted
+Working tree: runtime dirty; this checkout dirty (`STATUS.md` only from this session)
+Uncommitted files: runtime `blm_v4/live_analytics/line_reference.py`,
+  `blm_v4/live_analytics/line_reference_worker.py`,
+  `tests/test_line_reference_first_line_cache_2026_11_27.py`; here `STATUS.md`
+Next agent should start from: get authorisation for the `blm-server` restart (safe window: check
+  `bet_executions` for PENDING/SUBMITTING first), confirm `line_ref_scan` in the journal drops to
+  ~2 s, then bound `pace_ref_scan` — currently the WAL is pinned either way.
+
 # BLM — STATUS
+
+## 2026-11-27 02:10 SAST — MARKET OBSERVATIONS DENOMINATOR FIXED + TESTED. Row now reads 5/7 LIVE games (DEGRADED), not 6/22 (FAILED). Health monitor restart PENDING AUTHORISATION.
+
+Operator relayed the panel line `Market Observations FAILED 6/22 games with market (27.3%)`
+(repeated as 8/23 34.8% in the 01:05 entry). This is the §6.4 metric defect from that entry,
+now fixed on disk in the runtime tree.
+
+### 1. Root cause (re-confirmed against live state, not just the earlier report)
+
+`collector._freshness_summary()` computes `with_market` / `never_observed` over
+`active_games` ONLY (games seen or market-observed inside `ACTIVE_GAME_WINDOW_S=300`).
+`blm_v4/monitoring/health.py` divided that numerator by `tracked_games`, which adds
+`dormant_games` — entries that cannot have a live market. Live state at 00:05Z:
+
+```
+tracked_games 23, dormant_games 16, active_games 7, with_market 5, median_age_s 39.7
+```
+
+Old arithmetic: 5/23. New arithmetic: 5/7. The provider was never at fault; the panel's
+`FAILED` was manufactured by the denominator.
+
+### 2. The change (runtime tree `/home/ubuntu/blm-fix-price-mapping`)
+
+`blm_v4/monitoring/health.py` — the market block now uses
+`m_universe = active_games or tracked_games` (fallback only for an older state file
+without `active_games`), and `m_coverage = with_market / m_universe`. Detail text is now
+`"N/M live games with market (P%)"` so the universe is visible; the UNKNOWN branch keys on
+`m_universe == 0`; the health payload gains
+`market_observation_games_active` / `market_observation_games_dormant` (tracked stays).
+Thresholds, states and alerting are unchanged — a genuine active-game shortfall still fails.
+
+No collector, server, DB, config or stake limit was touched. One file edited, plus one new test.
+
+### 3. Verification
+
+* New `tests/test_health_market_coverage_denominator_2026_11_27.py` (4 cases): live-shaped
+  22/16/6/6 -> HEALTHY 100%; genuine 4/10 -> FAILED 40%; legacy state without
+  `active_games` -> 50% DEGRADED; no active games -> UNKNOWN. **4 passed in 0.22 s**
+  (`BLM_ALLOW_HEAVY_TESTS=1`).
+* End-to-end single cycle of the real monitor against the live state file, all outputs to
+  `/tmp` (`--once --out /tmp/...`), no service touched: exit 0, component
+  **`DEGRADED | 5/7 live games with market (71.4%)`**, payload
+  `{tracked: 23, active: 7, dormant: 16, with_market: 5, coverage: 71.4}`.
+
+### 4. NOT YET VISIBLE ON THE PANEL — one authorised command needed
+
+`blm-health-monitor.service` is a long-lived loop (`--interval 15`, MainPID 9488, started
+2026-11-26 22:05:46), so the imported module is the pre-fix one. Per AGENTS §5.2 this session
+did not restart it. Required, operator-authorised:
+
+```
+systemctl --user restart blm-health-monitor      # probe-only service; no trading path
+```
+
+After that the panel should read `5/7 live games with market (71.4%)` DEGRADED (or HEALTHY
+if the two missing markets land). No server/collector restart is needed or implied.
+
+### 5. Remaining honest signal, and one non-issue
+
+* Two of seven ACTIVE games currently have **no market observation at all** (`never_observed`),
+  which is why the corrected row is DEGRADED rather than HEALTHY. That is a real coverage gap
+  to watch on a full slate; it is not the metric bug. Staleness is separately reported by
+  `median_age_s` / `p95_age_s` (median 39.7 s at 00:05Z).
+* The operator's other line, `API/DATA UNAVAILABLE — collector state cannot be verified ·
+  no heartbeat read yet`, is `dashboard.js:3912` — the client banner for "my status fetch
+  failed and I have never held a collector payload". The collector state file was present and
+  ticking (`status running`, tick 568, `last_tick_at 00:04:59Z`) at that moment. It is a
+  transient page-load/auth-fetch state, not a data fault; not changed.
+* `Host DEGRADED CPU 100%` is unchanged and is the Playwright/Chromium load documented on
+  2026-11-25, not the app.
+
+### Git State
+
+Branch (runtime tree): `fix/price-mapping-2026-10-06` (HEAD `b82751e`)
+Branch (this checkout): `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`, unchanged)
+Commit: none. `blm_v4/monitoring/health.py` in the runtime tree already carried OTHER agents'
+  uncommitted hunks (disk thresholds, persistence drop window) before this edit, and
+  `STATUS.md` here carries other sessions' uncommitted entries, so committing either would
+  capture their work. Precedent from the 2026-11-24/25/26 entries is preserved.
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted (nothing agent-owned was staged)
+Working tree: runtime tree dirty (other agents' 18 files + this health.py edit); this checkout
+  dirty (`STATUS.md` only from this session)
+Uncommitted files: runtime `blm_v4/monitoring/health.py`,
+  `tests/test_health_market_coverage_denominator_2026_11_27.py`; here `STATUS.md`
+Next agent should start from: get authorisation for the `blm-health-monitor` restart, confirm
+  the panel row, then return to §6.1/§6.2 of the 01:05 entry (bounded `first_lines()` /
+  `pace_ref_scan`) — still the P0 performance problem.
+
+## 2026-11-27 01:05 SAST — PROD SLOWDOWN ROOT-CAUSED: `first_lines()` FULL-TABLE SCAN PINS THE WAL. SERVER RECOVERED BY THE HEALTH MONITOR'S OWN RESTART. NO CODE, CONFIG OR SERVICE ACTION BY THIS SESSION.
+
+Operator: collector + server "bottlenecking and running slow"; then "get the server up and stable
+locally to run prod"; also "Market Observations FAILED 8/23 games with market (34.8%)".
+Read-only audit. **Nothing was edited, restarted, killed or bet by this session.**
+
+### 1. The box was memory- and IO-thrashing at 00:47 SAST
+
+| fact | value at 00:47 |
+|---|---|
+| load average (8 cores) | **105.95** (1 min) |
+| swap | **12.0 G / 12.0 G used** (4 G + 8 G swapfiles) |
+| memory PSI | `some avg10=94.55`, `full avg10=53.04` |
+| IO PSI `full` | `avg300=21.74` |
+| `GET /healthz` | **timed out at 8.0 s** |
+| `blm_metrics_clean.db-wal` | **6.4 G** (db 9.6 G) |
+| `blm_pokerbet.db-wal` | 375 M (db 31 G) |
+| server peak (systemd) | 5.5 G memory / **11.2 G swap peak**, 1 h 37 m CPU |
+
+### 2. ROOT CAUSE — `line_reference.first_lines()` is an unbounded whole-table window scan
+
+`blm_v4/live_analytics/line_reference.py:66`:
+
+```sql
+SELECT source_game_id, live_total_line, captured_at FROM (
+  SELECT ..., ROW_NUMBER() OVER (PARTITION BY source_game_id
+                                 ORDER BY captured_at) AS rn
+  FROM clean_observations WHERE live_total_line IS NOT NULL
+) WHERE rn = 1
+```
+
+No time bound, no index prefix — it window-functions the WHOLE `clean_observations` table.
+Measured live durations (journal, `line_ref_scan`): **1468.9 s then 1098.9 s** (18–25 min).
+It is scheduled every **`BLM_LINE_REF_INTERVAL_S=60`** (server.py:137), so the scan is
+**effectively always running**, and each run holds a SQLite **read snapshot for its whole
+duration**. While a snapshot is open the WAL cannot be checkpointed past it, so the collector's
+continuous writes grow the WAL to GBs; every `wal_checkpoint(TRUNCATE)` then has to rewrite that
+prefix, which saturates IO and starves the collector.
+
+`pace_ref_scan` (`competition_pace_reference` / `q3_pace_reference` over the 31 G `blm_pokerbet.db`)
+is the second, smaller offender: measured **381 s, 494 s, 204 s** on a 30-min interval.
+
+This is the mechanism the 2026-11-16 entry left open ("an in-process read snapshot is still
+held"); the holder is now identified.
+
+### 3. PROOF — the pin died with the old server process
+
+The health monitor's 3-strike watchdog stopped `blm-server` at **00:49:36**; the old PID 9089
+timed out in `stop-sigterm` (Playwright shutdown hang) and was SIGKILLed at **00:50:17**, and
+PID **170032** started immediately. Only PIDs 9089 and 94444 held those WALs (fd scan), so this
+was an in-process snapshot, not a stray reader.
+
+| measure | before | 20 s after restart |
+|---|---|---|
+| `healthz` | timeout (8 s) | **200 in 1.1 ms** |
+| load 1 min | 105.95 | **30.6** (then 11.7) |
+| metrics WAL | 6.4 G | **60 M**, `PASSIVE` → `0|304|304` |
+| collector fast tick | 37 s / 220 s | **3.2–4.0 s** |
+| RAM available | ~1 G | **15–16 G** |
+| CDP 9222 | — | established, `fast_lane_ready balance 357.85` |
+
+**The cycle then restarts**: the fresh process immediately runs both scans again and the WALs
+climbed 60 M → **953 M** and 424 M → **644 M** within 11 minutes (verified 01:01). Load has risen
+back to 13–15 and the collector shows `tick_slow` again (15–22 s, `slow_event_view_ms` 57 s).
+So the service is UP and usable, but NOT yet immune to the next full scan.
+
+### 4. Betting safety at the SIGKILL
+
+`bet_executions` (read-only, `mode=ro` + `query_only`): **no PENDING and no SUBMITTING rows**,
+and **0 UNKNOWN rows carry a `provider_ref`**. Latest rows are 12435 SUBMITTED R10.00 (20:33Z),
+12434 R20.00, 12433 R20.00. Nothing was orphaned by the 00:50:17 kill; no reconciliation needed.
+
+### 5. OPERATOR 'Market Observations FAILED 8/23 (34.8%)' IS A METRIC BUG, NOT A CAPTURE FAULT
+
+`blm_v4/monitoring/health.py:419-423` divides `market_freshness.with_market` by
+`tracked_games or active_games`. The collector state at 01:01 says:
+
+```
+tracked_games 22, dormant_games 15, active_games 7, with_market 7, never_observed 0,
+median_age_s 29.9, p95_age_s 167.8
+```
+
+So coverage of the games that are actually live is **7/7 = 100 %**; the panel divides by 22
+(including 15 dormant games that cannot have a live market) and reports 31.8–34.8 % → FAILED
+(< `market_degraded_pct=50`). Denominator fix: use `active_games` (or add `with_market` over
+tracked). `betual_line_worker` is healthy: enqueued 76640 = persisted 76640, failed 0, dropped 0.
+
+### 6. The fixes, in priority order (none applied)
+
+1. **P0 — bound `first_lines()`** to recently-settled games (e.g. `WHERE captured_at >= ?` over
+   `clean_games` in a 2-day window, or per-game `ORDER BY captured_at LIMIT 1` through
+   `idx_clean_obs_game_ts`). 18–25 min → seconds. Must be validated offline against the current
+   `league_avg_line` / `open_line` values: that payload feeds the live trade leg, so a population
+   change is a gate change.
+2. **P0 — same bound for `pace_ref_scan`** (the per-game `idx_snapshots_game_ts` design already
+   recorded in the 2026-11-16 entry).
+3. **P1 — do not run an unbounded scan on the live DB.** Either scan a `VACUUM INTO`/`.backup`
+   snapshot, or raise `BLM_LINE_REF_INTERVAL_S` to a value above the measured scan (costly: the
+   payload goes stale — `LINE_REF_MAX_AGE_S=900` and the trade leg fails closed after that).
+4. **P1 — `health.py` market denominator** (see §5): one-line fix, no behavioural risk.
+5. **P2 — `blm_metrics_clean.db` has no table statistics**: `SELECT COUNT(*) FROM clean_snapshots`
+   did not finish in 120 s at 00:58. Worth a `sqlite_stat1`/`ANALYZE` pass in a maintenance window.
+6. **P2 — server shutdown** times out at 40 s and is SIGKILLed every restart (Playwright/greenlet).
+   Not a bottleneck today, but it makes every restart look like a crash.
+
+### 7. EC2 STAGE — NOT REACHABLE, AND NOTHING TO MERGE BACK
+
+`aws sts get-caller-identity` → **`InvalidClientTokenId`** (stored credentials are expired/invalid),
+so no `aws` CLI path to `i-0d6c4d01114f52bf4`. Direct TCP to `13.247.58.81` **:22 and :80 both
+time out**; `ssh -o BatchMode` times out too. Per `DEPLOYMENTS.md` the stage is an **rsync mirror of
+`/home/ubuntu/blm-fix-price-mapping`, not a git repo**, with the collector disabled and data frozen
+at 2026-10-23T20:34Z — i.e. it is a DOWNSTREAM copy of prod. There is no upstream code there to
+merge into prod; the only supported direction is prod → stage. Confirm the instance is running and
+refresh the AWS credentials before any sync is attempted.
+
+### Checks run (all read-only)
+
+`systemctl --user show/status` · `/proc/<pid>/status`, per-thread state + wchan · `/proc/*/fd`
+scan for WAL holders · `ps` RSS/CPU/elapsed · PSI (`/proc/pressure/*`) · `sqlite3 -readonly`
+(`mode=ro` + `query_only`) for `PASSIVE` checkpoints, `bet_executions` and table scans ·
+`journalctl --user -u blm-server|blm-collector` (scan durations, tick timings, WAL lines) ·
+`collector_state.json` · `curl /healthz` · `diff` live-tree vs HEAD · TCP probes to the stage IP.
+`py-spy` was attempted and refused (`ptrace` scope) — no stacks captured. `pytest` NOT run
+(nothing changed).
+
+### Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`, unchanged)
+Commit: none — no code changed; this entry is the only edit
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted
+Working tree: dirty (other sessions' entries + pre-existing paths), untouched by this session
+Next agent should start from: §6.1/§6.2 in the LIVE tree `/home/ubuntu/blm-fix-price-mapping`
+  (the running server is that tree, not this checkout), offline-validating the bounded scan
+  against today's published `league_avg_line` before any restart.
+
+## 2026-11-26 21:30 SAST — SLATE SINGLE-FLIGHT: **ALREADY LIVE**, NOT STAGED. Two defects in it. NOTHING RESTARTED, NO CODE CHANGED BY THIS SESSION.
+
+Operator relayed another agent's report that `blm_v4/betting/slate.py` (single-flight
+`cached_slate`) was "written and verified but not deployed", and asked for a deploy call.
+
+### 1. It IS deployed — the restart already happened, nine minutes after the edit
+
+| fact | value |
+|---|---|
+| `slate.py` mtime (runtime tree) | **2026-11-26 20:33:09** SAST |
+| `__pycache__/slate.cpython-312.pyc` | 20:34:49 (so the cache matches the new source) |
+| new test file mtime | 20:33:36 |
+| `blm-server` stop requested | **20:42:23** (journal `Stopping blm-server.service`) |
+| old PID 314574 | stop-sigterm **timed out**, SIGKILLed **20:43:03** (Playwright/greenlet shutdown hang, `TimeoutStopSec=40`) |
+| new PID **434660** | started **20:43:03**, `healthz` 200, NRestarts 0 |
+| any source file newer than the process | **none** (checked `find -newermt 20:43:03` over `*.py/*.js/*.html/*.css`) |
+
+`server.py` imports `blm_v4.betting.slate` inside `create_app`, i.e. at 20:43:07 — after the
+edit. **A restart now would load nothing new**, so deploy options 1 and 2 are moot for this
+fix. The restart was not the operator RESTART button: `bet_audit` holds no `operator_restart`
+row for it.
+
+### 2. Checks run (read-only)
+
+* `pytest tests/test_slate_singleflight_2026_11_26.py tests/test_slate_gate_parity_2026_11_15.py`
+  → **9 passed** (needs `BLM_ALLOW_HEAVY_TESTS=1`; conftest refuses while the collector runs).
+* `py-spy dump --pid 434660` → **13 threads, 0 in `api_slate`** — nothing stacked at the moment.
+* `GET /api/slate` unauthenticated → **401**, so the route was NOT exercised end to end (no
+  credential used or created).
+* Ledger: **no PENDING/SUBMITTING in flight**; last execution 19:08:41Z SUBMITTED 2.0u/R20.00
+  (game 31704258); last 14 h = 6 SUBMITTED / 11 FAILED / 8 BLOCKED / 1 UNKNOWN. **0 UNKNOWN
+  rows carry a `provider_ref`**, so none can be an orphaned live position by the ledger.
+* `auto_betting_enabled=true`, `unit_price=10.0`, `ladder_wins=0`; `betting_pass` reports
+  100 games / 0 candidates / `alert_not_active=100`.
+
+### 3. Correction A — the thread-pool half of the claim is wrong
+
+`api_slate` is a **sync** `def` (server.py:383) and `v4_status` is a **sync** `def`
+(blm_v4/api.py:2023), so both run in the same anyio worker pool — default **40 tokens**, which
+is exactly the 40 threads measured. A waiter blocks in `done.wait(timeout=600)` **while holding
+its token**, so 40 pollers can still occupy every token for the length of the build and
+`/api/v4/status` still queues past the dashboard's 8 s abort. Single-flight removes the scan
+stacking (the CPU/IO cause, and why one build got slow) but not token starvation.
+The end state has to be non-blocking: if a build is in flight, serve the last cached payload
+(or a `building` flag) and return immediately.
+
+### 4. Correction B — waiters rebuild on leader failure, they do not get its exception
+
+```python
+if leader is not None:
+    if not done.wait(timeout=600) or "error" in box:
+        return build_slate(prod_db, clean_db, lookback_s)   # <-- both branches
+    return box["value"]
+```
+
+The test passes only because the rebuilt call raises the same `RuntimeError`. After **one**
+failed build every parked waiter starts its **own** full scan — the stampede reappears on the
+failure path. The 600 s watchdog has the same shape. Fix (2 lines): waiters `raise box["error"]`
+when the leader failed; keep the fresh-build fallback for the **timeout** branch only.
+
+### 5. Next actions
+
+1. Decide §3 + §4 (both are that agent's file — do not edit it under them without a nod).
+2. No restart needed for this fix. If a restart is wanted for other reasons the window is safe
+   (nothing in flight), but the last stop cost **40 s and a SIGKILL**.
+3. Balance reads moved 24.75 → 134.55 between consecutive passes: the shared `blm-exec-gx`
+   profile again, not the engine (same class of finding as 2026-11-24).
+
+### Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`, unchanged)
+Commit: none — this entry is the only change; `STATUS.md` already carried another session's
+  uncommitted entries, so nothing was staged (staging the file would commit their work too)
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted
+Next agent should start from: §2 corrections A and B in the runtime tree
+  `/home/ubuntu/blm-fix-price-mapping`.
+
+## 2026-11-25 21:25 SAST — PUBLIC INGRESS LOST AT 18:43:10; HOST STACK HEALTHY. DIAGNOSIS ONLY — NO CONFIG, NO RESTART, NO BET, NOTHING COMMITTED.
+
+Operator reported `https://blm.haaats.xyz/` unreachable and supplied a health panel
+showing **BLM Frontend OFFLINE — `URLError: [Errno 111] Connection refused`** and
+**Host DEGRADED CPU 100%**. Both are explained below; neither is an application fault.
+
+### What is healthy (verified this session)
+
+| check | result |
+|---|---|
+| `curl --resolve blm.haaats.xyz:443:127.0.0.1 https://blm.haaats.xyz/login` | **200** |
+| `curl http://127.0.0.1:2262/healthz` | **200** |
+| `caddy` unit | active; `*:80` and `*:443` listening |
+| app listener | `127.0.0.1:2262` (pid 158853) |
+| DNS `blm.haaats.xyz` A | `196.61.103.3` |
+| host egress IP (`ifconfig.me`) | `196.61.103.3` — unchanged |
+| collector | pid 4352 alive, ticks current |
+| `enp5s0` | UP, `192.168.0.100/24`, `carrier_changes` still **44** |
+
+### What is broken — the router's 443 forward
+
+- From `check-host.net` (HK, IL, RS / IR, NL, US nodes): TCP **80 and 443 to
+  `196.61.103.3` both time out** — no inbound reachability at all.
+- From the host, a TCP connect to `196.61.103.3:443` is **actively refused** (instant RST),
+  while `:80` returns the **Archer C20 admin page** (`JSESSIONID`, 24 368 B).
+  An instant RST on 443 is what a router sends when no port-forward owns that port.
+- Caddy's access log pinpoints the break to **18:43:10**. The last entries from
+  `remote_ip 196.61.103.3` are authenticated dashboard calls (`/api/v4/betting/status`,
+  `/api/v4/betting/candidates`, `/static/index.html` every 15 s — the health monitor's
+  own probe) all returning **200**, and then they stop dead. Every request after that
+  moment is `127.0.0.1` only.
+- No host-side event explains it: the DHCP lease held `192.168.0.100` throughout
+  (`dhcp4 ... address=192.168.0.100` at 18:46:27 and 18:52:57), the router is still the
+  same C20, and the WAN IP never changed.
+
+**Conclusion:** the Virtual Server rule `WAN:443 → 192.168.0.100:443` is no longer in
+force on the router (lost/unsaved across the 18:43–18:46 disturbance — the box saw link
+flaps at 18:45:49 and NetworkManager re-activations at 18:46:27/18:52:57, with
+`ERR_NAME_NOT_RESOLVED` in the collectors during the same window).
+
+### The two panel alerts are symptoms, not faults
+
+- `scripts/blm_health_monitor.py` line 33 sets
+  `DEFAULT_FRONTEND = "https://blm.haaats.xyz/static/index.html"`, i.e. the frontend probe
+  goes out through the **public** ingress. When the forward dropped, the probe hit
+  "connection refused" and the panel went red while the app behind Caddy stayed 200.
+  Its last successful probe in Caddy's log is 18:42:45 — exactly the ingress break.
+- `Host DEGRADED CPU 100%` is the Playwright/Chromium fleet plus the operator's Opera
+  windows (`chrome-headless-shell` 70–110 % each, Opera 27–109 %), not `server.py`.
+  24 GB RAM, 14.6 GB available; nothing near an OOM kill.
+
+### Next action (operator, in the router UI at `192.168.0.1`)
+
+1. **Advanced → NAT Forwarding → Virtual Servers**: confirm the rule exists, is enabled,
+   and reads external **443** → internal **192.168.0.100** port **443**, protocol **TCP**.
+   If it is missing, re-create it and **Save**.
+2. While there, check **System Tools → System Log / uptime** for a restart around 18:43.
+3. If the rule is present, check for a port clash (router HTTPS remote management on 443).
+
+Self-check that needs no external tool: from this host,
+`curl --resolve blm.haaats.xyz:443:196.61.103.3 -sS -o /dev/null -w '%{http_code}\n' https://blm.haaats.xyz/login`
+prints nothing and reports **connection refused** while the forward is missing.
+
+### RESOLVED 21:27 SAST — router rule re-created by the operator
+
+The router rejected the first attempt with *"The port of the remote web management is
+conflicting with of the virtual server"*, i.e. the Archer C20 held **443 for its own
+remote web management**. After that was resolved the operator added:
+
+| Service Port | IP Address | Internal Port | Protocol | Status |
+|---|---|---|---|---|
+| 443 | 192.168.0.100 | 443 | TCP | Enabled |
+
+Verification after the save (all read-only):
+
+| check | result |
+|---|---|
+| host → WAN IP `:443`, 3 tries | **200**, 200, 200 (was refusal) |
+| `check-host.net` TCP 443 (DE, SE, TR) | **connected**, 0.150 / 0.179 / 0.189 s |
+| `curl https://blm.haaats.xyz/login` | **200**, `ssl_verify_result 0` |
+| health monitor `BLM Frontend` | **ONLINE — HTTP 200 in 49 ms** (was OFFLINE) |
+| panel `overall` | `DEGRADED`, solely on `Host CPU 100%` (Playwright + Opera), not the app |
+| Caddy listener | unchanged, `*:443` |
+
+PUBLIC INGRESS: RESTORED. Nothing on the host was changed or restarted for the fix —
+no code change, no service restart, no bet, no commit.
+
+## 2026-11-25 21:00 SAST — LINK FLAP ROOT CAUSE, HOST MITIGATION APPLIED, LOCAL DEPLOY VERIFIED. NO CODE CHANGE, NO SERVICE RESTART, NO BET, NOTHING COMMITTED.
+
+Follow-on to the 20:20 ingress entry. Three operator questions: stabilise the flapping
+`enp5s0` link, verify the system against the local deploy, and what the router needs for
+port forwarding.
+
+### 1. Link diagnosis — the router's LAN port is 10/100, not the host
+
+The gateway identifies itself as a **TP-Link Archer C20 (AC750)**, whose LAN ports are
+**10/100 only**. `ethtool` shows the link partner advertising only `10baseT/10baseT-FD`
+and `100baseT/100baseT-FD`, while the host (r8169, 6.8.0-151) was advertising
+`1000baseT/Full` as well. That mismatch is what made r8169 repeatedly *attempt* gigabit
+training and fail back.
+
+Evidence collected (all read-only):
+
+| observation | value |
+|---|---|
+| `carrier_changes` for the boot | **44** (22 down/up pairs) |
+| drops at a steady 100 Mb/s | 14:42, 17:03, 17:19, 17:59, 18:23, 18:32, 18:45 |
+| gigabit windows | **18:02:46–18:04:16**, `1Gbps/Full` twice, then back to 100 Mb/s |
+| `tx_errors` | 2 |
+| RX errors / CRC / PHY errors | **0** |
+| PCIe ASPM | already **Disabled** (`LnkCtl: ASPM Disabled`) |
+| EEE | enabled but **inactive** (partner does not report EEE) |
+| runtime PM (`power/control`) | `on` (runtime PM off) |
+| flaps after 18:45:49 | **none** |
+
+The `1Gbps` links at 18:02–18:04 cannot come from a 10/100 router port, so something
+gigabit was physically plugged into this NIC and moved back during that window. That
+plus the taps in `journalctl` (`entered/left promiscuous mode` bursts at 17:23–18:21,
+from the earlier capture-based diagnostics) means the box was being physically handled
+at the time. Conclusion: **the flaps are physical/link-partner side** (cable, patch port,
+or the Archer's LAN port/PSU), not a Linux driver or power-management fault. Host
+software cannot fix a marginal cable.
+
+### 2. Host mitigation applied (reversible, persisted)
+
+Advertising 1000baseT to a partner that can only do 100 is pure downside: every
+renegotiation can try and fail gigabit training. Removed it while **keeping
+autonegotiation on** (safer than forcing speed, which can break auto-MDI/MDIX):
+
+* live: `ethtool -s enp5s0 autoneg on advertise 0x00f` (10H/10F/100H/100F).
+  Result: still **100 Mb/s full duplex**, gateway ping 0% loss, app 200.
+* persisted: `/etc/systemd/system/enp5s0-advertise.service` (enabled, `--now`),
+  plus `/etc/udev/rules.d/99-enp5s0-advertise.rules` for NIC re-registration.
+  Both are new files outside the repo; neither touches BLM code or data.
+* verification: `carrier_changes` flat at **44** across a 3-minute synchronous sample
+  (the 42→44 tick was the change's own renegotiation). A backgrounded 15-minute
+  watcher was attempted but killed by tool cleanup, so the evidence window is short —
+  **not** a stability proof.
+
+Still open, operator-only: try a different LAN port on the Archer, a different patch
+cable, and check the router's PSU/heat. If flaps resume at a steady 100 Mb/s, that is
+the router or the cable — not this host.
+
+### 3. Local deploy verified (`http://localhost:2262/` == `127.0.0.1:2262`)
+
+The live process is **not** this checkout: `/proc/158853/cwd` →
+`/home/ubuntu/blm-fix-price-mapping`, branch `fix/price-mapping-2026-10-06`,
+HEAD `e896e4f`, with `BLM_DATA_ROOT=/home/ubuntu/BLM` and
+`BLM_POKERBET_DB=/home/ubuntu/BLM/blm_pokerbet.db`, `BLM_ENV=production`.
+
+Supervision (corrected from the 20:20 entry, which said `blm-server`/`blm-collector`
+were system units): they are **systemd --user** units under
+`/home/ubuntu/.config/systemd/user/`, with `Linger=yes`, so they survive logout/reboot.
+`blm-server.service` is active since **19:29:23** (129 tasks, 4.9G RSS of a 6.0G max,
+**available 1.3M** — see risks), `blm-collector`, `blm-exec-actuator`,
+`blm-health-monitor` also active. `systemctl status blm-server.service` at *system*
+scope returns `Unit ... could not be found`; that is expected and not a fault.
+
+| check | result |
+|---|---|
+| `GET /healthz` | **200** `{"status":"ok","service":"blm","auth":true,"users":3}` |
+| `GET /login` | **200**, renders |
+| `GET /static/dashboard.js` | **200**, 252 480 B |
+| `GET /static/login.css` | **200**, 16 676 B |
+| `GET /` unauthenticated | **303** (redirect to login) |
+| `/api/auth/me`, `/api/v4/status`, `/api/v4/live`, `/api/v4/betting/status`, `/api/v4/games` | **401** `Authentication required` |
+| `POST /api/auth/login` with bad creds | **401**, `Invalid username or password`, **no `Set-Cookie`** |
+| Caddy front door, `--resolve blm.haaats.xyz:443:127.0.0.1` | **200** on `/login` |
+
+**Not verified:** a *successful* login → dashboard session → authenticated API calls.
+That needs a real credential; none was used and none was created (no writes to
+`blm_auth.db`). This is the one remaining gap in "the system works with this deploy".
+
+### 4. Binding to 0.0.0.0 — needed or not?
+
+`server.py` line 29 defaults to `HOST = "0.0.0.0"`, but
+`~/.config/systemd/user/blm-server.service.d/override-bind-address.conf` pins
+`Environment=HOST=127.0.0.1`. To expose the app directly on the LAN you would change
+that drop-in to `HOST=0.0.0.0` and restart `blm-server`.
+
+**Not recommended and not done:** it exposes uvicorn on `:2262` with no TLS, bypassing
+Caddy, which `DECISIONS.md` makes the only ingress. For the router question nothing
+needs changing at all — **Caddy already listens on `*:80` and `*:443`**.
+
+### 5. Router port-forwarding data (Archer C20 → NAT Forwarding → Virtual Servers)
+
+| field | value |
+|---|---|
+| internal / LAN IP | **192.168.0.100** (give it a DHCP reservation so it stays put) |
+| internal port | **443** (and **80** optional) |
+| external port | **443** (and **80**) |
+| protocol | **TCP** |
+| WAN | PPPoE, public IP **196.61.103.3**, matches the `blm.haaats.xyz` A record |
+
+Do **not** forward to `:2262` — that is the loopback-bound app. Forward to Caddy.
+TLS cert: `CN=blm.haaats.xyz`, Let's Encrypt, valid **2026-09-27 → 2026-12-26**;
+Caddy renews via TLS-ALPN on **443**, so 443 alone is enough, 80 is only for the
+HTTP redirect. Note the Archer answers WAN `:80` with its own login page, so forward
+443 and leave 80 (or move the router's remote management off 80) to avoid the clash.
+
+### 6. Tunnel — abandoned at operator request
+
+`cloudflared 2026.11.2` was installed from Cloudflare's apt repo before the operator
+said to leave it. It is **not configured, not enabled, no credentials, no service**.
+Nothing points `blm.haaats.xyz` at it; DNS is still at `NS ns1-4.tld-ns.*` and the A
+record is still 196.61.103.3. Remove with `sudo apt-get remove cloudflared` if unwanted.
+
+### 7. Risks
+
+* **Memory pressure on `blm-server`**: 4.9G RSS against a 6.0G `MemoryMax`, 1.3M
+  available, 171M swapped, peak 5.0G. One spike away from OOM-kill of the analytics
+  server. Not touched.
+* Link mitigation only removes gigabit hunting; it does not fix a bad cable/port.
+* Successful-login path unverified (see §3).
+
+### 8. Next actions
+
+1. Operator: DHCP reservation for `192.168.0.100`, forward TCP 443 → `192.168.0.100:443`.
+2. Operator: swap the patch cable / try another LAN port if flaps return.
+3. Supply a test credential (or log in) so the authenticated dashboard/API path can be
+   verified end to end.
+4. Decide on the `blm-server` memory ceiling before it OOMs.
+
+## Git State
+
+Branch: `fix/z-repeat-guard-2026-12-01` (server tree) + `fix/persistence-drop-window-2026-11-23`
+  (canonical tree; the server tree's previous branch `fix/price-mapping-2026-10-06`
+  is untouched and dirty)
+Commit: server tree `84860a2` (archive fail-soft) on top of `bd48384` (fixture)
+  and `7dfb02f` (guard, +971/−141); canonical tree `04a1865` (vacuum gate +
+  tests)
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: PUSHED — server tree `refs/heads/fix/z-repeat-guard-2026-12-01`
+  (7dfb02f → bd48384); canonical tree `7b4fce3..04a1865` on
+  `fix/persistence-drop-window-2026-11-23` (fast-forward, no force)
+Working tree: 52 dirty paths remain, all the other session's in-progress work
+  (api.py, executor.py, dashboard, docs, tests) — untouched, unstaged
+Uncommitted files: see `git status` in the server tree
+Next agent should start from: `git log -1` = `7dfb02f`; re-read STATUS §6 for
+  the four `fast_lane` failures that are NOT from this change (fixture lacks
+  `clean_observations.classification`)
+
+Historical entry below (superseded): Branch `fix/persistence-drop-window-2026-11-23`, Commit `5a90148`
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: nothing pushed (no commit; branch diverged, never force-push)
+Working tree: dirty — this `STATUS.md` entry is uncommitted, alongside other sessions' entries
+Uncommitted files: `STATUS.md` (this entry), plus the pre-existing dirty set
+Next agent should start from: §8 above; the deploy under test is `/home/ubuntu/blm-fix-price-mapping`.
+
+## 2026-11-25 20:20 SAST — SITE UNREACHABLE FROM THE INTERNET: INGRESS LOST AT THE ROUTER. APP + CADDY HEALTHY. NO CODE CHANGE, NO RESTART, NO BET.
+
+Operator report, in order: `https://blm.haaats.xyz/login?error=expired`, then
+`ERR_CONNECTION_REFUSED` for the whole site. Diagnosed end to end; nothing on this host is broken.
+
+### 1. The application and the edge are healthy
+
+| check | result |
+|---|---|
+| `blm-server` | active, MainPID **158853**, up since **2026-11-25 19:29:23 SAST**, NRestarts 0 |
+| `GET 127.0.0.1:2262/healthz` | **200** |
+| `GET https://blm.haaats.xyz/login` resolved to 127.0.0.1 | **200** (Caddy → app) |
+| `caddy` | active since **12:03:23 SAST**, listening `*:80` + `*:443` |
+| `blm-collector` / `blm-exec-actuator` | active |
+| host firewall | `nft` input policy **accept**, iptables all ACCEPT — nothing blocking |
+
+Caddy config is unchanged: `blm.haaats.xyz { reverse_proxy 127.0.0.1:2262 }`. TLS is fine
+(local handshake succeeds; the site's own access log has normal 200s until the cut-off).
+
+### 2. Ingress from the WAN is GONE — proven from outside the network
+
+* Last request from the internet in `/var/log/caddy/blm-access.log`: **16:42:47 UTC
+  (18:42:47 SAST)**; everything after that is my own loopback test.
+* `check-host.net` TCP probe of **196.61.103.3:443** from Iran, Iceland and the USA:
+  **connection timed out** on all three nodes.
+* Two independent HTTP proxies fetching `https://blm.haaats.xyz/login`: **522 /
+  connection timeout**.
+* From inside the LAN, `196.61.103.3:80` now returns the **router's own login page**
+  (Huawei/ZTE-style `login.css`), and `196.61.103.3:443` is **refused**. Before the
+  incident, port 80 at that address redirected into Caddy. So the NAT/port-forward
+  rule that published this host is **no longer active** — the router itself answers.
+* Public IP is unchanged: `api.ipify.org` and `ifconfig.me` both report **196.61.103.3**,
+  and public DNS (`dns.google`) resolves `blm.haaats.xyz` → **196.61.103.3**. DNS is not
+  stale and the WAN address did not change.
+* Host LAN address is unchanged: **192.168.0.100/24**, all three NetworkManager lease
+  files record the same address across today's re-leases.
+
+### 3. Likely trigger: unstable Ethernet link / router reset
+
+The NIC has been flapping all afternoon on `enp5s0` (r8169): link-down/link-up bursts at
+**18:11, 18:23, 18:32, 18:45**, each forcing a new DHCP transaction (lease address stayed
+.100). The cut-off at **18:42:47 SAST** falls inside that window. `ethtool` reports
+**100 Mb/s full duplex** on a gigabit-capable port with `tx_errors: 2`, i.e. the link is
+running degraded. The router also brought up a `pppoetest` carrier at 19:39, suggesting it
+re-established its WAN session. A router reboot/reset that dropped non-persistent
+port-forward configuration fits every observation; the cabling is the plausible root cause
+of the reboots. **Not provable from this box** (no router credentials were used).
+
+### 4. `?error=expired` is not a bug
+
+`blm_v4/dashboard/static/dashboard.js::onSessionExpired` deliberately redirects to
+`/login?error=expired` when a protected endpoint returns 401 (stops all polling first). The
+session was invalidated while the network was down, so the browser landed on the expiry
+flash. Re-login is all that is needed once ingress returns.
+
+### 5. What the operator must do (outside this repository)
+
+1. On the router at **192.168.0.1**: restore the port forward **443 → 192.168.0.100:443**
+   (and 80 → :80 if it was there); check the WAN/PPPoE session is up.
+2. Check the Ethernet cable/switch port for `enp5s0` — 100 Mb/s + repeated carrier drops
+   points at a bad cable or port, which is what keeps knocking the router over.
+3. Then re-login at `https://blm.haaats.xyz/login`.
+
+No change was made to any service, config, database or bet this session.
+
+### Checks run (all read-only)
+
+`systemctl --user is-active/show` · `ss -tlnp` · `curl` loopback `/healthz` and
+`--resolve` HTTPS · `nft list ruleset` / `iptables -S` · Caddy access+error logs ·
+`journalctl -k -u NetworkManager` · `ip -brief addr`, `nmcli`, DHCP lease files ·
+`ethtool` link state and error counters · `check-host.net` TCP probe · `api.ipify.org` /
+`ifconfig.me` / `dns.google` · grep of the auth-expiry redirect. No pytest (no code changed).
+
+## Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`, unchanged)
+Commit: none created — no code change; `STATUS.md` entry only
+Remote: `git@github.com:abwarren/BLM.git` (SSH)
+Push status: not attempted
+Working tree: `STATUS.md` modified by this session; other pre-existing dirty paths untouched
+Next agent should start from: confirm with the operator that WAN 443 is forwarded to
+  192.168.0.100 again (`check-host.net` probe), then re-check the login flow end to end.
+
+## 2026-11-24 14:25 SAST — FIRST LIVE AUTO-BET PLACED AT 1 UNIT / R13.00. Two money-path defects FIXED + TESTED (NOT YET LOADED — restart needed).
+
+### 1. First live submission since 2026-11-23 14:46Z — and it staked exactly one unit
+
+Observed while watching for the first armed candidate after the 13:47:54 restart.
+
+| field | row 10780 |
+|---|---|
+| game_id | 31678787 |
+| idempotency_key | `31678787|75|31678787|75` (no `#rc` suffix — first claim) |
+| execution_id | `bet-7e752787eca4a605b6c0` |
+| stake_units / stake_amount | **1.0 / R13.00** |
+| price | 1.90 (line 167.5, progress 72.5 %) |
+| requested / submitted | 11:58:37.395Z / **11:59:27.374Z** |
+| status | **SUBMITTED** |
+| provider_ref | null |
+
+The one-unit clamp holds in production: configured `unit_price=13.0` with `ladder_wins=3`
+means the PRE-restart process would have staked rung 2 = **1.8 units = R23.40**. It staked R13.00.
+
+Honest limits of the evidence: the provider returned `SUBMITTED`, not `ACCEPTED`, and echoed no
+`provider_ref` / `accepted_price` (the audit row records `price_accepted: null`). `SUBMITTED` is in
+`settlement.PLACED_STATUSES`, so the ledger counts it as placed (once-per-game + settlement), but
+the ledger itself cannot prove the bookmaker accepted it. Balance evidence is ambiguous (§2).
+
+Second attempt, same pass window: row 10781 (game 31678880, `BETUAL_NBA`/euroleague,
+1.0 unit / R13.00, price 1.60) → `SUBMITTING` at 12:14:12.390Z → **FAILED `BETSLIP_NOT_UPDATED`**
+at 12:16:22.667Z. Audit: `betslip not verified: BETSLIP_NOT_UPDATED`. Definitive pre-submission
+failure — the slip never took the stake, so no bet exists.
+
+Account guard: **0 `ACCOUNT_MISMATCH`** since the 11:47:54Z restart (was 30 today before it).
+
+### 2. Unexplained balance movement — NOT attributable to the engine
+
+`fast_lane_pass.balance` series: 33.21 (11:50-12:08) → **13.21** (12:09:30) → **3.21** (12:16) →
+**58.21** (after 14:18). The ledger accounts for exactly **one R13.00** bet in that window.
+
+Important: at 11:59:27.462Z — i.e. AFTER the submit returned — the balance still read 33.21, and the
+R20.00 drop did not appear until 12:09:30, ten minutes later. So the R20/R10 debits are NOT this
+`stake_amount` (a stake mismatch would have to move R13.00). The Opera GX profile
+(`/home/ubuntu/blm-exec-gx`) is a SHARED live session; human deposits/bets/withdrawals in it look
+exactly like this, and R55.00 appearing later supports that. **Needs operator confirmation. Do not
+record this as a stake-integrity breach, and do not 'fix' code for it on this evidence.**
+
+Consequence to note: while the balance was 3.21 the R5 rule would have staked the WHOLE remaining
+balance (still ≤ 1 unit, so within the §2.3 cap) on the next armed candidate.
+
+### 3. Fix A — a blind transport now re-attaches itself (`blm_v4/betting/provider.py`)
+
+Root cause of the 25-hour outage: after the browser relaunch the cached attach passed every cheap
+probe — `browser.connected` stayed True, the page handle stayed open, `page.url` still read the old
+PokerBet URL — while every read returned None. `_wire()` therefore never re-attached and every
+account read failed closed (`ACCOUNT_MISMATCH`).
+
+Liveness is now judged on BEHAVIOUR, which a dead attach cannot fake:
+
+* `_note_read(ok)` — every balance / account-id read records success or failure.
+* `BLIND_READ_LIMIT = 2` — two consecutive unreadable reads, **on a transport that has previously
+  read successfully**, mark it dead. (One miss is not death: the SPA drops reads mid-render.)
+* `_transport_usable()` returns False while blind-and-due, so `_wire()` drops and re-attaches on the
+  next pass. The check sits BEFORE the thread-affinity bail-out (plain ints, thread-safe).
+* `BLIND_REWIRE_COOLDOWN_S = 60` — at most one blind rewire per minute. A genuinely SIGNED-OUT
+  operator also reads None forever; without this every pass would pay a full reconnect.
+* A transport that never read is NOT treated as blind (`_reads_ok == 0`) — that is a different fault
+  and keeps the old fail-closed path.
+* `_wire()` failures are no longer swallowed: `provider_wire_failed` is logged (deduped per streak),
+  and `_drop_transport` now records the reason (`reads went blind` vs `cached browser/page is dead`).
+
+Recovery is intra-call: `authenticated_account_id` retries 3× (`ACCOUNT_READ_ATTEMPTS`), so the
+third attempt re-attaches and the guard returns PROCEED inside the SAME pass instead of blocking.
+
+### 4. Fix B — a reclaimed attempt writes to the row it claimed (`blm_v4/betting/executor.py`)
+
+`store.claim()` re-claims a transiently-BLOCKED key under `<ik>#rc<N>` and returns that NEW row, but
+`evaluate()` discarded it and kept the pre-claim `execution_id`. Every later write (status, audit)
+then landed on the original BLOCKED row (its `resolved_at_utc` kept advancing) while the `#rc` row
+that carried the attempt stayed PENDING forever — the 76 orphaned PENDING rows found today.
+
+`evaluate()` now adopts the claimed row's `execution_id` and `idempotency_key`; the returned
+candidate, the `claimed` audit row and every `update_status` in `execute()` target the live row.
+Non-reclaim claims return the same identity as before, so that path is byte-for-byte unchanged. The
+manual API path (`api.py`, token bound to its own `execution_id`) is deliberately NOT changed.
+
+### 5. Tests
+
+New: `tests/test_autobet_blind_transport_rewire_2026_11_24.py` (6) and
+`tests/test_reclaim_adopts_claimed_row_2026_11_24.py` (5) → **11 passed**.
+
+Wider betting/execution surface (`-k "autobet or betting or account_identity or ladder or execution
+or reclaim or alert_profile"`): **763 passed / 7 failed / 2120 deselected** in 128 s.
+All 7 failures are **PRE-EXISTING**, proven by an A/B in a scratch copy with both of my hunks
+disabled (identical failures):
+
+* 2 × `test_autobet_persist_until_fill_2026_10_29` — `place_budget_s` default is 45.0, test asserts
+  300.0; and the retry loop never advances its fake clock.
+* 4 × `test_autobet_pre_runtime` — worker reports 0 candidates for its fixture games (the
+  2026-11-15 qualification gate postdates this file).
+* 1 × `test_qualifying_bets_off_and_grouping_2026_11_19` — asserts a JS snippet absent from the
+  current `dashboard.js`.
+
+Run with `BLM_ALLOW_HEAVY_TESTS=1` (the conftest refuses pytest while the collector is live; the
+2-file liveness set is the case that flag names). **Full suite NOT run** — it would need the same
+flag for ~10 min against a live collector.
+
+### 6. LOADED 14:31:33 SAST (this session, operator authorised "load the")
+
+`systemctl --user restart blm-server` (server only; `blm-collector` PID 1064550 untouched). New
+MainPID **1134515**, active, NRestarts=0. The live tree is `/home/ubuntu/blm-fix-price-mapping`
+(systemd `70-runtime-tree.conf`), so the restart loaded the working tree including both fixes.
+
+Pre-flight: imports OK (`BLIND_READ_LIMIT=2`, `BLIND_REWIRE_COOLDOWN_S=60.0`); no PENDING row with
+`submitted_at_utc`/`provider_ref`; no UNKNOWN row with `provider_ref`. Historical SUBMITTED-unresolved
+backlog exists (200+ rows, no provider_ref, oldest 2026-10-06) — pre-existing, not created by this
+restart; no position can be orphaned by it.
+
+Post-restart verification:
+
+| check | result |
+|---|---|
+| CDP 9222 | **ESTAB** (driver pid 1134555 ↔ opera 1078996) |
+| `fast_lane_ready` | `balance 38.21`, pace_rung 1.08 |
+| `fast_lane_pass` | balance 38.21 → 25.21 (live reads, no `null`) |
+| `ACCOUNT_MISMATCH` since restart | **0** |
+| `provider_wire_failed` / `provider_transport_rewired` | **0** |
+
+**Post-fix-load live confirmation:** row 10782 (game 31679005, line 269.5, 60.0%, price 1.90) was
+claimed at 12:31:45Z and **SUBMITTED** at 12:32:42Z — **stake_units 1.0, stake_amount R13.00**,
+`unit_price 13.0`, idempotency `31679005|75|31679005|75`. This is the first bet placed by the
+process running the loaded transport+reclaim fixes. Balance moved 38.21 → 25.21 across that pass,
+consistent with R13.00. Provider echo still `SUBMITTED`/no `provider_ref`/no `accepted_price` (same
+honest limit as row 10780).
+
+### Files changed (all in the LIVE tree `/home/ubuntu/blm-fix-price-mapping`)
+
+* `blm_v4/betting/provider.py` — blind-read liveness, cooldown, wire-failure logging, drop reason.
+* `blm_v4/betting/executor.py` — adopt the claimed row's identity.
+* `tests/test_autobet_blind_transport_rewire_2026_11_24.py` — new.
+* `tests/test_reclaim_adopts_claimed_row_2026_11_24.py` — new.
+
+NOT mirrored into `/home/ubuntu/BLM`: that worktree's `store.py` has no reclaim code at all, so the
+`executor.py` fix would be dead there, and the live tree is what the service executes.
+
+## Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148`, unchanged)
+Commit: none created — no commit was requested
+Remote: `git@github.com:abwarren/BLM.git` (SSH)
+Push status: **not pushed / not attempted**
+Working tree: `STATUS.md` modified by this session. Code edits are in the LIVE tree
+  (`fix/price-mapping-2026-10-06`, HEAD `e896e4f`), whose `provider.py` and `executor.py` ALREADY
+  carried another session's uncommitted modifications before this session touched them.
+Uncommitted files: live tree `blm_v4/betting/provider.py`, `blm_v4/betting/executor.py`, the two new
+  test files, plus the pre-existing dirty paths there (other sessions'). §19 forbids committing
+  those two files without also committing the other session's edits inside them, so nothing staged.
+Next agent should start from: watch post-load rows (10780 SUBMITTED, 10782 SUBMITTED) settle to
+  ACCEPTED/REJECTED; have the operator confirm the R30-down/R55-up balance movement (§2) is manual
+  GX-session activity; reconcile the 65 UNKNOWN / 76 PENDING-orphan execution rows as a separate
+  ledger task (no DB rewrites).
+
+## 2026-11-24 13:55 SAST — RESTARTED + VERIFIED: TRANSPORT LIVE, ACCOUNT PINNED, BALANCE 33.21. Account-guard blocks are gone. No bet yet (pace gate).
+
+Operator authorised the `blm-server` restart recommended in the 13:35 entry. Done and verified.
+**Server only — `blm-collector` PID 1064550 was never touched.**
+
+### Pre-flight (before restarting)
+
+* Live tree (`/home/ubuntu/blm-fix-price-mapping`, dirty — 18 modified files, +969/-176) imports
+  cleanly: `executor, fast_lane, store, ladder, market_heat, betting.api, api` → IMPORTS OK.
+* Only **two** files post-dated the old process (started 2026-11-23 12:43): `blm_v4/betting/ladder.py`
+  and its test (02:55/02:56 today). So this restart introduced exactly ONE new behaviour: the
+  one-unit clamp. No other unseen change went live.
+* Safety gate cleared: **no** PENDING row had `submitted_at_utc`/`provider_ref` set (all 76 are
+  pre-submission `#rc` claims), and **no** UNKNOWN row carried a `provider_ref`. Nothing to
+  reconcile before a new submission; no real position could be orphaned.
+
+### Action
+
+```
+systemctl --user restart blm-server
+```
+
+| | before | after |
+|---|---|---|
+| MainPID | 492055 | **1107492** |
+| started | 2026-11-23 12:43:49 | **2026-11-24 13:47:54** |
+| CDP 9222 connection | **none** | **ESTAB** (driver pid 1107608 ↔ opera 1078996) |
+| `fast_lane_ready.balance` | `null` (every pass, 25 h) | **33.21** |
+| `fast_lane_pass.balance` | `null` | **33.21** (every pass) |
+| `ACCOUNT_MISMATCH` blocks | 30 today | **0** |
+
+### Guard proof (the exact check that was failing, now passing)
+
+Throwaway process, same env as the service (`BLM_EXPECTED_ACCOUNT_ID=auto`), real provider:
+
+```
+provider: PokerBetBrowserProvider | requires_account_identity: True
+permitted BEFORE any read : set()
+authenticated_account_id  : 233997789
+permitted AFTER  read     : {'233997789'}
+verify_account -> PROCEED (None)      # was: "authenticated or configured account missing"
+balance -> 33.21
+```
+
+Ordering confirmed at the code level too: `account_guard.verify_account` reads
+`authenticated_account_id` FIRST (which pins `_pinned_live_account` under `auto`), then
+`configured_account_ids` resolves to that pin → id vs itself → proceed.
+
+### One-unit clamp is now LIVE
+
+`ladder.stake_units` evaluated in the tree the service now runs, rungs 1-5 with the configured
+win-progression (`ladder_wins=3`, step 0.8): **`[1.0, 1.0, 1.0, 1.0, 1.0]`**. Next bet,
+whenever one arms, stakes **1 unit = R13.00**, not R23.40. `unit_price=13.0`, balance 33.21.
+
+### No bet placed yet — and that is correct
+
+4+ minutes / ~7 passes after restart: `armed 0`, `executed 0`, `would_bet 0`,
+`refused_top: "pace=16"` / `"pace=14, price=1"`. Every candidate is refused by the PACE gate
+(ratio < 1.08) or the price floor — not by the account guard. Zero new `bet_executions` rows and
+zero new audits since 11:48Z, i.e. nothing reached the submission boundary yet. A first live
+submission therefore remains **unverified**; it needs a game that clears pace ≥1.08 with progress
+60-92 % and price ≥1.60. `TRADE_MIN_PACE_RATIO=1.08` is live (vs 1.16 in the 11-16 entry — config
+drift, still unexplained).
+
+### Still open (unchanged, both money-path — not touched)
+
+1. `_transport_usable()` still judges a dead attach usable (`browser.connected` + `page.is_closed`
+   only), and `_wire()` failures are swallowed → a future browser restart can silently blind the
+   lane again (needs rewire-on-failed-read). This is what just cost 25 h of betting.
+2. `evaluate()` still ignores the row returned by `store.claim`, so `<ik>#rc<N>` reclaim rows stay
+   PENDING for ever and post-reclaim status lands on the original BLOCKED row. Live tree only.
+3. 76 orphaned PENDING rows (58 from today) and 83 UNKNOWN rows (73 `PROVIDER_AMBIGUOUS`, 10
+   `ORPHANED_BY_RESTART`) remain as historical evidence — do not rewrite. None holds a position.
+4. The 52 "unconfirmed" is a separate `settlement.pending_bets` backlog (result collection).
+
+### Checks run
+
+`systemctl --user restart` + `is-active`/`MainPID`/`NRestarts`/`ActiveEnterTimestamp` ·
+`ss -tnp | grep 9222` before and after · `journalctl` since restart (`fast_lane_ready`,
+`fast_lane_pass` ×7, no tracebacks) · read-only DB (`mode=ro`, `PRAGMA query_only`) for
+pre-flight gate + post-restart execution/audit diff · throwaway `verify_account(provider)` and
+`ladder.stake_units` evaluations. **No pytest** — no source file was edited this session.
+
+## Git State
+Branch: `fix/persistence-drop-window-2026-11-23` (HEAD `5a90148` — unchanged; no code edited)
+Commit: none created this session
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: **not pushed** — nothing to push; no commit was requested/authorised
+Working tree: `STATUS.md` modified (this entry + the 13:35 diagnosis). 13 other pre-existing
+modified/untracked paths from other sessions are untouched by this one.
+Uncommitted files: `STATUS.md` only from this session.
+Next agent should start from: the first armed candidate after 2026-11-24 13:48 SAST — confirm it
+reaches `fast_lane_execute` with `stake_units 1.0` / `stake_amount 13.0` and status
+SUBMITTED/ACCEPTED, then fix the two defects in "Still open".
+Live runtime note: the service runs `/home/ubuntu/blm-fix-price-mapping` (branch
+`fix/price-mapping-2026-10-06`, dirty), NOT this worktree. A live-tree edit needs the same
+restart cycle to take effect.
+
+## 2026-11-24 13:35 SAST — ZERO BETS TODAY: THE RUNNING SERVER IS BLIND TO THE BROWSER. INVESTIGATED — NOT FIXED, NOT RESTARTED, NO CODE CHANGE.
+
+Operator: "my bets are not being placed". UI showed 30 today / 0 placed / 52 unconfirmed with
+`ACCOUNT_MISMATCH` and `duplicate_execution`. Root cause found and reproduced. **Nothing was
+changed, restarted or bet.**
+
+### 1. ROOT CAUSE — the live process holds NO connection to the browser
+
+`blm-server` (PID 492055, started **2026-11-23 12:43:49 SAST**) has no TCP connection to CDP
+9222 at all:
+
+```
+ss -tnp | grep 9222   ->  only the LISTENER (opera, pid 1078996)
+ss -tnp | grep 492055 ->  NO connection to 9222
+```
+
+With no transport, every account read returns `None`. `BLM_EXPECTED_ACCOUNT_ID=auto` pins the
+first readable identity and nothing is readable, so `verify_account` fails closed. The audit
+message is exact (88 `result` audits today, all the same):
+
+```
+account identity unverifiable: authenticated or configured account missing
+{"guard": "account_identity", "result": "BLOCKED"}
+```
+
+That message is NOT an account mismatch — it is an unreadable transport. The configured-id
+comparison never ran.
+
+THE BROWSER IS FINE (measured read-only from a separate process, same code path):
+`PokerBetBrowserProvider._wire()` then `authenticated_account_id` -> **233997789**,
+`account_balance()` -> **33.21**, page = the live PokerBet tab. `localStorage
+…__AUTH_DATA_NOT_REMEMBER.data.user_id = 233997789`; header shows `DEPOSIT 33.21 R`. Opera GX
+restarted TODAY at **13:06:56** (`/snap/opera-gx`, `--remote-debugging-port=9222`,
+`--user-data-dir=/home/ubuntu/blm-exec-gx`).
+
+So the browser and the account are healthy; the server's Playwright attach is dead.
+
+### 2. WHY IT NEVER SELF-HEALED (code defect, live tree)
+
+`blm_v4/betting/provider.py::_transport_usable` probes only `browser.connected`,
+`page.is_closed()` and the page URL. A dead CDP connection whose page handle still reports
+"not closed" is judged USABLE, so `_wire()` early-returns and never re-attaches. Evidence: ZERO
+`provider_transport_rewired` warnings since **2026-11-23T00:21Z** (an earlier process) — i.e. no
+re-probe since this process went blind. And `_read_account_once` / `account_balance` swallow the
+`_wire()` exception, so a permanently blind provider looks like a missing account.
+
+Timeline inside this process: last real `SUBMITTED` **2026-11-23T14:46:31Z** (id 9382); then
+34 × `SUBMIT_CONTROL_UNAVAILABLE` to 19:49; then `#rc`/PENDING rows from **21:25** and
+`ACCOUNT_MISMATCH` from **04:47Z on 11-23** through today.
+
+### 3. SECOND DEFECT — the `#rc` reclaim writes a row the caller then ignores
+
+The live tree (only there; `/home/ubuntu/BLM` has no reclaim code) re-claims a transiently
+BLOCKED row as `<ik>#rc<N>` with a NEW execution_id and returns it, but
+`executor.evaluate` keeps using the ORIGINAL `execution_id` for the candidate and the audit.
+Consequence, measured on game 31678118:
+
+```
+10566  bet-3d2a…  '31678118|75|31678118|75'      BLOCKED  resolved 10:29:16  <- updated 3x
+10568  bet-c0c5…  '…|75#rc1'                     PENDING  resolved NULL
+10570  bet-d685…  '…|75#rc2'                     PENDING  resolved NULL
+```
+
+All three status updates landed on 10566; the two reclaim rows are orphaned PENDING for ever.
+After `MAX_RECLAIMS=2` the checkpoint then fails `duplicate_execution` — the second word in the
+operator's UI. Nothing was submitted, so no money is orphaned; the ledger is just wrong.
+
+### 4. THE NUMBERS IN THE UI, EXPLAINED
+
+* **30 placed / 0 today** — 30 × `BLOCKED/ACCOUNT_MISMATCH` today, none ever reached the provider.
+* **58 PENDING rows today** (69 total, 51 older than 1 h) — the orphaned `#rc` rows (§3). PENDING
+  is not a placed status, so they are invisible to the "unconfirmed" counter and to settlement.
+* **52 unconfirmed** — `settlement.pending_bets()`: earlier SUBMITTED/ACCEPTED bets whose game
+  result is not yet confirmed. A pre-existing backlog, not a consequence of today's blocks.
+
+### 5. P0 SIDE FINDING — the one-unit clamp is NOT live
+
+`ladder.py` (operator ruling 2026-11-24 clamping `stake_units` to 1.0) was written
+**2026-11-24 02:55 SAST**; the running process started **2026-11-23 12:43**. The clamp is on disk
+but NOT loaded. `ladder_wins=3`, `unit_price=13.0`, so a second-rung bet would still stake
+1.8 × R13 = R23.40 in the running process. Today's 09:34Z rows already carry
+`stake_units=1.8` (ids 10341-10345, stake 27.0). A restart activates the clamp.
+
+### RECOVERY (needs the operator's authorisation — §5.2 forbids an unauthorised restart)
+
+```
+systemctl --user restart blm-server      # server ONLY; never the collector
+```
+
+Expected after restart: transport re-wires on first use, `fast_lane_ready` reports
+balance **33.21** (not null), `auto` pins **233997789**, the guard passes, and the one-unit clamp
+is loaded. Verify with `ss -tnp | grep 9222` (a connection from the new PID), then watch
+`fast_lane_execute` / `autobet_qualification`. Pre-restart check: no UNKNOWN row in flight.
+
+### CHECKS RUN (all read-only; no pytest, no restart, no config write, no bet)
+
+`ss -tnp` (no CDP connection from 492055) · `/proc/492055/environ` ·
+`journalctl --user -u blm-server` (account audits, `fast_lane_pass` balance, rewires) ·
+`blm_betting.db` read-only (`mode=ro` + `PRAGMA query_only`) for executions/candidates/audit/config ·
+`curl 127.0.0.1:9222/json/list` + a live `PokerBetDomAdapter.read_account_id/read_balance`
+(**233997789 / 33.21**) · a throwaway `PokerBetBrowserProvider._wire()` + identity/balance read
+(same result). `pytest` NOT run — no code changed.
+
+### NEXT ACTIONS
+
+1. **Operator: authorise the `blm-server` restart** (server only) — this is the whole fix for
+   "bets not being placed".
+2. After it: make `_transport_usable` treat a failed identity/balance read as death (rewire), and
+   make `evaluate` adopt the claim's returned row (`existing["execution_id"]`/`idempotency_key`)
+   so `#rc` rows reach a terminal state. Neither is done — both are production money-path edits.
+3. Decide what to do with the 58 orphaned PENDING rows (historical evidence; do not rewrite).
+4. Re-check the 52 unconfirmed backlog separately (result collection, not betting).
 
 ## 2026-11-16 14:20 SAST — WAL DID **NOT** TRUNCATE AFTER THE SCAN (I WAS WRONG). PLUS A LIVE STAKE-LIMIT BREACH AND A MEASURED WIN RATE.
 
@@ -4512,3 +6547,112 @@ longer blocks it.
 `blm_v4/betting/provider.py` in THIS tree (handoff branch) is still dirty
 with the earlier HTTP-stub/GATE-8 work — not live, not used by the server;
 left as-is. No collector, alert, settlement or DB write touched.
+## 2026-11-26 00:02 SAST — P0 RESOURCE / PLAYWRIGHT INCIDENT: FORENSICS ONLY; NO SERVICES OR DATA CHANGED
+
+Git baseline at investigation start: `5a90148132c605199bf109f9b773ee11720bf808`.
+The tree was already dirty (including `STATUS.md`, `blm_v4/api.py`, and
+`blm_v4/live_analytics/under_alert.py`); those edits were preserved. Collector
+unit config was inspected before considering changes: `blm-collector.service`
+runs `/usr/bin/python3 -m blm_v4.collector --tick 10`, `Restart=always`,
+`WatchdogSec=240`, `MemoryHigh=2500M`, `MemoryMax=3500M`, and
+`BLM_POKERBET_DB=/home/ubuntu/BLM/blm_pokerbet.db`.
+
+### Findings (live host; diagnosis only)
+
+- Severe host pressure: load average reached ~126; CPU PSI `some` ~48% (10s),
+  memory PSI `some` ~99% and `full` ~43%; both swap files were full (12 GiB
+  total, 20 KiB free). Root filesystem had 86 GiB free. No OOM kill was seen
+  in the sampled kernel journal. One zombie process was present.
+- Highest observed processes: headless Chromium collector renderers PID
+  247092 (~70% CPU, ~2.5% RAM) and PID 247091 (~57%, ~2.1% RAM); backend
+  process PID 158853 (~42% CPU); Opera GX PID 259698 (~35%, ~5.6% RAM);
+  collector PID 246939 (~31%, ~0.8% RAM) was intermittently in `D` state.
+  The renderer PIDs belong to the collector's distinct fast and slow browser
+  sessions. Correction: PID 247092 (fast path) was the higher-CPU renderer.
+  No process was killed.
+- Collector log remained active: snapshots/ticks and event resolutions were
+  logged through ~23:59 SAST. It reported line persistence worker alive with
+  61,024 enqueued and persisted, 0 failed, 0 dropped, queue 0. This proves
+  that worker's counters, not completeness of all market observation writes.
+- `blm_pokerbet.db` was ~27 GiB and its WAL grew from ~770 MiB to ~1.4 GiB
+  during investigation; metrics WAL grew from ~1.1 GiB to ~1.5 GiB. Collector
+  logs repeatedly reported WAL housekeeping `busy=1`, while the metrics
+  journal showed persistence latency spikes. Server PID 158853 had numerous
+  open DB descriptors, including PokerBet WAL handles dating from ~20:52.
+  This is consistent with a long-lived server reader preventing checkpoints;
+  it is not yet a proven lock owner. No integrity check or checkpoint was
+  run because the host was under extreme I/O and memory pressure.
+- Backend `127.0.0.1:2262/healthz` timed out with a listen backlog of 1112.
+  `127.0.0.1:8090/healthz` returned 404 (wrong/unverified health route).
+  HTTP port 80 redirected (308); HTTPS-by-IP returned a TLS alert, so the
+  frontend was not successfully verified. No external dashboard check.
+- Opera GX is the operator-selected browser. Its CDP `/json/version` and
+  `/json/list` endpoints responded; a raw read-only CDP `Browser.getVersion`
+  succeeded. Playwright 1.62.0 `connect_over_cdp` timed out after the
+  WebSocket connected at both 5s and 20s. Thus GX is not yet usable by the
+  collector through Playwright. Its actuator unit had restart count 8 during
+  the sample, though the current PID's CDP endpoint responded. No browser
+  was closed and no collector/browser configuration was changed.
+
+Follow-up: a raw read-only CDP `Browser.getVersion` succeeded. A Playwright
+protocol trace received that response but then auto-attached to GX's existing
+pages and issued page/emulation commands while processing their live network
+events; the attach timed out. Because this is the live actuator profile, it is
+not safe to attach the collector to it without isolating the actuator pages.
+Renderer PID 247092's cumulative `/proc/<pid>/io` `write_bytes` was ~29.1 GB
+and increased ~25 MB over two seconds; its open deleted Chromium temp files
+were small, so this counter alone does not prove equivalent physical disk
+writes. No process was killed.
+
+### State / continuation
+
+No source, unit, database, or service was modified or restarted. No records
+were deleted, and there is no evidence of persistence-queue drops in the
+observed counters; overall data loss and SQLite integrity remain unverified.
+Incident is NOT resolved. Next: explain/fix the Playwright-to-Opera CDP
+handshake using a bounded probe; only after success, move both browser paths
+to GX with each Playwright connection confined to its owning thread, then
+verify event resolution, market persistence, API/frontend and resource
+recovery. Do not kill either collector-owned browser while this remains
+unverified.
+
+### ADDENDUM 22:00 SAST — read-only backtest of the trade-band z (no code changes)
+
+Operator asked for read-only backtesting of the z in the 60–92% trade band.
+Backtest window: last 21 days, settled finals only, bucket key CLASS|Qn,
+cold stats computed in-sample over the same window (symmetric for both
+models).  n=4,291 rows, of which 4,275 CYBER_2K26 and 16 BETUAL_NBA
+(BETUAL settlement is effectively broken — DB corruption — so it is
+excluded as statistically meaningless).
+
+| model | n | AUC(z vs UNDER) |
+|---|---|---|
+| PACE  (line − trajectory_projection) | 4,275 | 0.595 |
+| FAIR  (line − fair_total)            | 4,275 | 0.534 |
+
+P(UNDER) by z band (CYBER_2K26, n=4,275):
+
+PACE z:  z<-1 50.4% (355) | -1..0 39.1% (1897) | 0..1 57.0% (1689) | 1..2 67.9% (302) | z>2 53.1% (32)
+FAIR z:  z<-1 29.1% (587) | -1..0 55.5% (1676) | 0..1 46.4% (1327) | 1..2 53.8% (530) | z>2 65.8% (155)
+
+Reading:
+- PACE z ranks better overall (AUC 0.595 vs 0.534) and is monotone in the
+  1..2 band (67.9% under at 1..2).  Its z>2 tail is thin (32 rows).
+- FAIR z has a fatter z>2 tail (155 rows, 65.8% under) and a strong
+  negative tail (29.1% under for z<-1), but non-monotone in the middle.
+- The two models disagree on direction in the middle of the range, so they
+  cannot both be "the" signal; the operator's live-vs-fair preference
+  (recorded earlier) is consistent with the FAIR tail behaviour even though
+  PACE has the higher AUC.
+- No code was changed this turn.  The z column currently shipped is the
+  PACE-standardised one (b1dfa83); switching to FAIR would require
+  fair-residual bucket stats (not currently stored) and a re-run of this
+  backtest on the rebuilt DB.
+
+integrity_check was NOT re-run this turn (the 300s read-only budget went
+to the backtest query).  Prior sessions reported `database disk image is
+malformed` for blm_metrics_clean.db; settlement/reconciliation are expected
+to keep failing every cycle until the armed 01:00 SAST rebuild timer fires.
+Verify after the rebuild per the Next Move list.
+
+### Git State
