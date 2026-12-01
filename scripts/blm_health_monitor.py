@@ -32,6 +32,9 @@ from blm_v4.monitoring.health import (                     # noqa: E402
 
 DEFAULT_STATE = "/home/ubuntu/BLM/blm_v4/state/collector_state.json"
 DEFAULT_DB = "/home/ubuntu/BLM/blm_pokerbet.db"
+#: the betting ledger — read-only, and only for the Z-guard component (does the
+#: ledger still record a per-game z, or is something writing a copied value?)
+DEFAULT_BETTING_DB = os.environ.get("BLM_BETTING_DB", "/home/ubuntu/BLM/blm_betting.db")
 DEFAULT_FRONTEND = "https://blm.haaats.xyz/static/index.html"
 DEFAULT_BACKEND = "http://127.0.0.1:2262"
 DEFAULT_OUT_DIR = os.path.join(os.path.dirname(__file__), "..", ".monitor")
@@ -180,7 +183,8 @@ def one_cycle(args, th: Thresholds, tracker: AlertTracker,
         unit=args.unit, state_path=args.state, db_path=args.db,
         backend_url=args.backend, frontend_url=args.frontend,
         frontend_marker=args.frontend_marker,
-        snapshot_history=[(t, v) for t, v in history], th=th)
+        snapshot_history=[(t, v) for t, v in history], th=th,
+        betting_db=os.environ.get("BLM_BETTING_DB", DEFAULT_BETTING_DB))
     elapsed_ms = (time.monotonic() - started) * 1000.0
     report["cycle_ms"] = round(elapsed_ms, 2)
 

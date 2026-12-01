@@ -473,6 +473,7 @@ class FastLaneWorker:
                 # one value cannot serve every game: refuse it and say why, so
                 # the ledger shows a gap instead of a number that clears every
                 # floor (the 4.988 defect, 2026-11-02 -> 2026-11-30)
+                _lz.note_degenerate(z, game_key)
                 degraded = dict(out)
                 degraded.update(z=None, z_source="degenerate",
                                 reason="DEGENERATE_Z")

@@ -59,6 +59,69 @@ _REPEAT_LOCK = threading.Lock()
 _REPEAT: dict[float, set[str]] = {}
 _REPEAT_MAX_KEYS = 4096
 
+#: The registry is PERSISTED.  In memory alone it resets on every restart, so a
+#: copied value could serve three fresh games after each restart and the defect
+#: would return in slow motion.  The sidecar holds {z: (games, last_seen)} and
+#: entries expire after REPEAT_TTL_S, so a long-dead value cannot haunt the gate.
+REPEAT_STATE_PATH = os.environ.get("BLM_Z_REPEAT_STATE") or str(
+    Path(__file__).resolve().parents[2] / "blm_v4" / "state" / "z_repeat_state.json")
+REPEAT_TTL_S = float(os.environ.get("BLM_Z_REPEAT_TTL_S", "86400"))
+_REPEAT_LOADED = False
+
+#: Observation counters for the health payload: a gate that fires constantly is
+#: a finding, not a background detail.
+_STATS = {"degenerate": 0, "last_z": None, "last_game": None, "last_at": None}
+
+
+def _repeat_load() -> None:
+    """Load the sidecar once.  Fail-soft: an unreadable file means empty."""
+    global _REPEAT_LOADED
+    if _REPEAT_LOADED:
+        return
+    _REPEAT_LOADED = True
+    try:
+        raw = json.loads(Path(REPEAT_STATE_PATH).read_text())
+        cutoff = time.time() - REPEAT_TTL_S
+        for key, entry in (raw.get("values") or {}).items():
+            games, seen = entry[0], float(entry[1])
+            if seen < cutoff:
+                continue
+            _REPEAT[float(key)] = set(games)
+    except (OSError, ValueError, TypeError, IndexError):
+        pass
+
+
+def _repeat_save() -> None:
+    """Atomic write; a failure to persist must never break the gate."""
+    try:
+        # stamp with NOW: the TTL then means "forget a value the gate has not
+        # touched in REPEAT_TTL_S", not "expire everything at the next write"
+        stamped = time.time()
+        values = {str(k): [sorted(v), stamped]
+                  for k, v in _REPEAT.items() if v}
+        path = Path(REPEAT_STATE_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(json.dumps({"values": values}, sort_keys=True))
+        os.replace(tmp, path)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def note_degenerate(z: Optional[float], game_key: Any) -> None:
+    """Record that the guard refused a value (for the health payload)."""
+    with _REPEAT_LOCK:
+        _STATS["degenerate"] += 1
+        _STATS["last_z"] = _f(z)
+        _STATS["last_game"] = str(game_key or "").split("#", 1)[0]
+        _STATS["last_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def degenerate_stats() -> dict:
+    """In-process counters since this server started."""
+    with _REPEAT_LOCK:
+        return dict(_STATS)
+
 
 def is_repeated(z: Optional[float], game_key: Any) -> bool:
     """True when this exact z has already been served to enough OTHER games.
@@ -76,24 +139,31 @@ def is_repeated(z: Optional[float], game_key: Any) -> bool:
     key = round(value, 6)
     base = str(game_key or "").split("#", 1)[0]
     with _REPEAT_LOCK:
+        _repeat_load()
         served = _REPEAT.get(key)
         if served is None:
             if len(_REPEAT) >= _REPEAT_MAX_KEYS:
                 _REPEAT.clear()
             _REPEAT[key] = {base}
+            _repeat_save()
             return False
         if base in served:
             return False
         if len(served) >= Z_REPEAT_LIMIT:
             return True
         served.add(base)
+        _repeat_save()
         return False
 
 
 def clear_repeat_state() -> None:
     """Test/ops helper: forget which values have been served."""
+    global _REPEAT_LOADED
     with _REPEAT_LOCK:
         _REPEAT.clear()
+        _REPEAT_LOADED = True   # do not reload the sidecar behind a clear()
+        for k in ("degenerate", "last_z", "last_game", "last_at"):
+            _STATS[k] = 0 if k == "degenerate" else None
 
 
 #: Operationally the period is the only bucket component the lane's row lacks.

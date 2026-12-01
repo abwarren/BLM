@@ -64,8 +64,10 @@ class Thresholds:
     # host
     cpu_degraded_pct: float = 90.0
     ram_degraded_pct: float = 92.0
-    disk_degraded_free_pct: float = 10.0
-    disk_failed_free_pct: float = 5.0
+    # Operator rule (2026-11-20): the root SSD must never exceed 80% used.
+    # 80% used == 20% free -> YELLOW; 90% used == 10% free -> RED.
+    disk_degraded_free_pct: float = 20.0
+    disk_failed_free_pct: float = 10.0
     # alert flapping
     confirm_cycles: int = 2
 
@@ -159,6 +161,55 @@ def probe_sqlite(path: str, timeout_s: float = 0.25) -> dict:
     return out
 
 
+def probe_z_guard(db_path: str, window_hours: int = 24,
+                  timeout_s: float = 0.5) -> dict:
+    """How the z gate has been behaving on the betting ledger.
+
+    A copied value used to clear every floor silently (1,413 rows carried one
+    number for four weeks).  The guard now refuses those, so this probe exists
+    to make the refusal VISIBLE: how many rows in the window carry a real
+    trajectory z, how many were refused as degenerate, and whether the ledger
+    has stopped recording z altogether.
+    """
+    out = {"window_hours": int(window_hours), "live_trajectory": 0,
+           "degenerate": 0, "archive": 0, "other": 0, "total": 0,
+           "last_at": None, "error": None}
+    if not db_path or not os.path.exists(db_path):
+        out["error"] = "no_db"
+        return out
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True,
+                               timeout=timeout_s)
+        try:
+            conn.execute("PRAGMA query_only=1")
+            conn.execute(f"PRAGMA busy_timeout={int(timeout_s * 1000)}")
+            rows = conn.execute(
+                "SELECT ifnull(z_source,'(none)') AS src, count(*),"
+                "       max(updated_at_utc)"
+                "  FROM bet_candidates"
+                " WHERE replace(updated_at_utc,'T',' ')"
+                "       >= datetime('now', ?)"
+                " GROUP BY src", (f"-{int(window_hours)} hours",)).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        out["error"] = type(e).__name__
+        return out
+    for src, n, last in rows:
+        out["total"] += int(n)
+        if src == "live_trajectory":
+            out["live_trajectory"] += int(n)
+        elif src == "degenerate":
+            out["degenerate"] += int(n)
+        elif src == "archive":
+            out["archive"] += int(n)
+        else:
+            out["other"] += int(n)
+        if last and (out["last_at"] is None or last > out["last_at"]):
+            out["last_at"] = last
+    return out
+
+
 def probe_host() -> dict:
     """CPU load, RAM and disk from /proc and statvfs — no third-party deps."""
     out = {"cpu_pct": None, "ram_pct": None, "disk_free_pct": None,
@@ -194,6 +245,7 @@ class Inputs:
     frontend: dict = field(default_factory=dict)
     db: dict = field(default_factory=dict)
     host: dict = field(default_factory=dict)
+    z_guard: dict = field(default_factory=dict)
     snapshot_history: list = field(default_factory=list)   # [(ts, snapshots_total)]
 
 
@@ -416,35 +468,45 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
 
     # ── market observation capture ─────────────────────────────────────
     mf = st.get("market_freshness") or {}
-    m_tracked = int(mf.get("tracked_games") or mf.get("active_games") or 0)
+    # `with_market` and `never_observed` are counted over ACTIVE games only
+    # (collector._freshness_summary -> games still being collected inside
+    # ACTIVE_GAME_WINDOW_S).  Dividing them by tracked_games counted dormant
+    # entries that cannot have a live market: a healthy 6 of 6 live games read
+    # as "6/22 (27.3%)" and the row went FAILED.  The denominator is the same
+    # universe as the numerator, falling back to tracked_games only for an
+    # older state file that has no active_games field.
+    m_active = int(mf.get("active_games") or 0)
+    m_dormant = int(mf.get("dormant_games") or 0)
+    m_tracked = int(mf.get("tracked_games") or m_active or 0)
+    m_universe = m_active or m_tracked
     m_with = int(mf.get("with_market") or 0)
     m_never = int(mf.get("never_observed") or 0)
-    m_coverage = round(100.0 * m_with / m_tracked, 1) if m_tracked else None
+    m_coverage = round(100.0 * m_with / m_universe, 1) if m_universe else None
     mc2 = st.get("market_collection") or {}
     m_attempts = int(mc2.get("attempts") or 0)
     m_failed = int(mc2.get("failed") or 0)
     m_backoff = int(mc2.get("skipped_backoff") or 0)
     m_success = max(0, m_attempts - m_failed - m_backoff)
     m_rate = round(100.0 * m_success / m_attempts, 1) if m_attempts else None
-    if m_tracked == 0:
+    if m_universe == 0:
         comps.append(_component("market", "Market Observations", "UNKNOWN", GREY,
                                 "no active games tracked",
                                 coverage_pct=m_coverage, attempts=m_attempts,
                                 success=m_success, failures=m_failed))
     elif m_coverage is not None and m_coverage >= th.market_healthy_pct:
         comps.append(_component("market", "Market Observations", "HEALTHY", GREEN,
-                                f"{m_with}/{m_tracked} games with market ({m_coverage}%)",
+                                f"{m_with}/{m_universe} live games with market ({m_coverage}%)",
                                 coverage_pct=m_coverage, attempts=m_attempts,
                                 success=m_success, failures=m_failed))
     elif m_coverage is not None and m_coverage >= th.market_degraded_pct:
         comps.append(_component("market", "Market Observations", "DEGRADED", YELLOW,
-                                f"{m_with}/{m_tracked} games with market ({m_coverage}%)",
+                                f"{m_with}/{m_universe} live games with market ({m_coverage}%)",
                                 coverage_pct=m_coverage, attempts=m_attempts,
                                 success=m_success, failures=m_failed))
     else:
         comps.append(_component("market", "Market Observations", "FAILED", RED,
-                                f"{m_with}/{m_tracked} games with market ({m_coverage}%)"
-                                if m_coverage is not None else f"{m_with}/{m_tracked} with market",
+                                f"{m_with}/{m_universe} live games with market ({m_coverage}%)"
+                                if m_coverage is not None else f"{m_with}/{m_universe} live games with market",
                                 coverage_pct=m_coverage, attempts=m_attempts,
                                 success=m_success, failures=m_failed))
 
@@ -454,6 +516,15 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
     enq, per = int(w.get("enqueued") or 0), int(w.get("persisted") or 0)
     lag = max(0, enq - per)
     failed, dropped = int(w.get("failed") or 0), int(w.get("dropped") or 0)
+    # Drops were judged on the LIFETIME counter, so one minute-long stall read
+    # DEGRADED for ever and the only cure was a restart — which erased the
+    # evidence.  Judge the window the collector reports; an older collector
+    # that cannot report one keeps the old, conservative behaviour.
+    window_raw = w.get("dropped_recent_15m")
+    window_s = int(w.get("drop_window_s") or 900)
+    recent = int(window_raw) if window_raw is not None else dropped
+    drop_note = (f"dropped={dropped} lifetime, {recent} in {window_s // 60}m"
+                 if window_raw is not None else f"dropped={dropped}")
     if not w:
         comps.append(_component("persistence", "Persistence Worker", "FAILED", RED,
                                 "no worker telemetry in the collector state"))
@@ -465,14 +536,20 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
         comps.append(_component("persistence", "Persistence Worker", "FAILED", RED,
                                 f"queue={q} lag={lag} — persistence is not keeping up",
                                 queue_depth=q, lag=lag, failed=failed, dropped=dropped))
-    elif q > th.queue_degraded or lag > th.persist_lag_degraded or failed or dropped:
+    elif q > th.queue_degraded or lag > th.persist_lag_degraded or failed or recent:
         comps.append(_component("persistence", "Persistence Worker", "DEGRADED", YELLOW,
-                                f"queue={q} lag={lag} failed={failed} dropped={dropped}",
-                                queue_depth=q, lag=lag, failed=failed, dropped=dropped))
+                                f"queue={q} lag={lag} failed={failed} {drop_note}",
+                                queue_depth=q, lag=lag, failed=failed, dropped=dropped,
+                                dropped_recent=recent))
     else:
+        # Nothing lost inside the window: the worker is healthy even when an
+        # older stall left a lifetime total behind.  Say both numbers so the
+        # history is visible without raising an alarm that cannot clear.
         comps.append(_component("persistence", "Persistence Worker", "HEALTHY", GREEN,
-                                f"queue={q} lag={lag} persisted={per:,}",
-                                queue_depth=q, lag=lag, failed=failed, dropped=dropped))
+                                f"queue={q} lag={lag} persisted={per:,}"
+                                + (f" · {drop_note}" if dropped else ""),
+                                queue_depth=q, lag=lag, failed=failed, dropped=dropped,
+                                dropped_recent=recent))
 
     # ── database ───────────────────────────────────────────────────────
     d = inp.db or {}
@@ -506,6 +583,24 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
                             cpu_pct=None if h.get("cpu_pct") is None else round(h["cpu_pct"], 1),
                             ram_pct=None if h.get("ram_pct") is None else round(h["ram_pct"], 1),
                             disk_free_pct=None if h.get("disk_free_pct") is None else round(h["disk_free_pct"], 1)))
+
+    zg = inp.z_guard or {}
+    if zg:
+        deg = int(zg.get("degenerate") or 0)
+        tot = int(zg.get("total") or 0)
+        err = zg.get("error")
+        # a refusal is a FINDING, not a fault: yellow, never red.  The gate
+        # firing means a copied z reached the ledger and was stopped.
+        color = YELLOW if (deg or err) else GREEN
+        comps.append(_component(
+            "z_guard", "Z guard",
+            "DEGRADED" if (deg or err) else "HEALTHY", color,
+            (f"{deg} degenerate · " if deg else "") +
+            f"{int(zg.get('live_trajectory') or 0)} trajectory · {tot} rows / "
+            f"{zg.get('window_hours')}h" + (f" · {err}" if err else ""),
+            live_trajectory=int(zg.get("live_trajectory") or 0),
+            degenerate=deg, archive=int(zg.get("archive") or 0),
+            total=tot, last_at=zg.get("last_at"), error=err))
 
     overall = max((c["color"] for c in comps), key=SEVERITY.get)
     return {
@@ -575,6 +670,8 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
             "event_view_market_skipped_backoff": int((st.get("market_collection") or {}).get("skipped_backoff") or 0),
             "event_view_market_dropped_untracked": int((st.get("market_collection") or {}).get("dropped_untracked") or 0),
             "market_observation_games_tracked": m_tracked,
+            "market_observation_games_active": m_universe,
+            "market_observation_games_dormant": m_dormant,
             "market_observation_games_with_market": m_with,
             "market_observation_games_never_observed": m_never,
             "market_observation_coverage_pct": m_coverage,
@@ -621,7 +718,8 @@ def _gb(n) -> str:
 
 def collect(unit: str, state_path: str, db_path: str, backend_url: str,
             frontend_url: str, frontend_marker: str | None,
-            snapshot_history: list, th: Thresholds | None = None) -> dict:
+            snapshot_history: list, th: Thresholds | None = None,
+            betting_db: str = "") -> dict:
     """Run every probe once and evaluate. This is what the runner calls."""
     th = th or Thresholds()
     now = time.time()
@@ -634,6 +732,7 @@ def collect(unit: str, state_path: str, db_path: str, backend_url: str,
         db=probe_sqlite(db_path),
         host=probe_host(),
         snapshot_history=list(snapshot_history),
+        z_guard=probe_z_guard(betting_db) if betting_db else {},
     )
     return evaluate(inp, th)
 
