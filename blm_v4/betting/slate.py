@@ -23,6 +23,7 @@ from typing import Optional
 from blm_v4 import trade_window as TW
 from blm_v4.betting.fast_lane import legs, first_refusal
 from blm_v4.betting import market_heat
+from blm_v4.pace_projector import trajectory_projection
 
 #: rows older than this are not "the slate" any more
 DEFAULT_LOOKBACK_S = 120.0
@@ -244,15 +245,19 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
     else:
         rows = _live_rows(clean_db, lookback_s)
         source = "db"
-    # Market vs FAIR model (operator decision 2026-12-01): the slate's z is
-    # line - FAIR total, standardised against the FAIR bucket built from
-    # clean_projections (live_z.fair_prior_stats).  Both the collector's live
-    # snapshot and the DB fallback already carry that fair total as
-    # ``proj_final``, so no projection is recomputed here.  This is NOT the
-    # trajectory bucket in deviation_residuals: the two residuals answer
-    # different questions and must not be mixed (2026-11-30: feeding a fair
-    # total to the trajectory bucket read about +2.5 on every game).
+    # Market vs TRAJECTORY model (operator decision 2026-12-01, superseding the
+    # morning's market-vs-fair switch): the slate's z standardises
+    # line - trajectory_projection(total, observed pace, remaining) against the
+    # trajectory bucket in deviation_residuals -- the same residual the batch
+    # records.  The clean row's stored projected_final_total is the FAIR total,
+    # a DIFFERENT model; feeding it to this bucket read about +2.5 on every game
+    # (2026-11-30 audit).  Undefined trajectory (no remaining time / no pace) ->
+    # z is None, exactly as the batch leaves it -- never a fair-total stand-in.
     rows = [dict(r) for r in rows]
+    for r in rows:
+        r["proj_final"] = trajectory_projection(
+            r["total_points"], r["actual_pts_per_min"],
+            r["remaining_game_minutes"])
     ids = [r["source_game_id"] for r in rows]
     slugs = {r["source_game_id"]: _val(r, "_competition_slug") for r in rows
              if _val(r, "_competition_slug")}
@@ -402,7 +407,6 @@ def _live_z_for(clean_db: Path, r) -> float | None:
                                          else r["live_total_line"]),
                         projected_final_total=r["proj_final"],
                         classification=r["classification"],
-                        fair=True,
                         progress_pct=r["progress_pct"],
                         period_label=r["period_label"],
                         captured_at=r["captured_at"])
