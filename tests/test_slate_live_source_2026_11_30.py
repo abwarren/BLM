@@ -115,20 +115,20 @@ def test_fresh_snapshot_is_served_and_z_comes_from_that_row(
     assert g["line"] == 210.0
     assert g["competition"] == "betual-nba"
     assert g["url"] == "https://www.pokerbet.co.za/en/sports/live/event-view/x"
-    # z was fed the collector's own line, and the TRAJECTORY projection the
-    # bucket standardises (155 + 14.0 x 8.0), NOT the stored fair total 203.5
+    # z was fed the collector's own line and the FAIR total (the market-vs-fair
+    # model), NOT the trajectory projection 267.0
     assert seen["live_total_line"] == 210.0
-    assert seen["projected_final_total"] == 267.0
+    assert seen["projected_final_total"] == 203.5
     assert seen["classification"] == "BETUAL_NBA"
 
 
-def test_z_uses_the_trajectory_projection_not_the_fair_total(
+def test_z_uses_the_fair_total_not_the_trajectory_projection(
         data_root, monkeypatch):
-    """Regression 2026-11-30: the live z was standardised on the wrong model.
+    """Regression 2026-11-30 (reversed): the slate z is now market vs fair.
 
-    ``deviation_residuals`` is built from line - trajectory_projection, but the
-    slate fed it line - fair_total (tens of points apart), so which side of
-    the bucket a game sat on was decided by the projection, not the market.
+    The bucket is standardised on line - fair_total, so the slate must feed
+    the fair total (203.5), not the trajectory projection (267.0 =
+    155 + 14.0 * 8.0).
     """
     root, prod, clean, live_path = data_root
     _write_live(live_path)
@@ -144,8 +144,8 @@ def test_z_uses_the_trajectory_projection_not_the_fair_total(
 
     slate.build_slate(prod, clean, lookback_s=120)
 
-    assert seen["projected_final_total"] != 203.5    # the fair total
-    assert seen["projected_final_total"] == 267.0    # 155 + 14.0 * 8.0
+    assert seen["projected_final_total"] != 267.0    # the trajectory projection
+    assert seen["projected_final_total"] == 203.5    # the fair total
 
 
 def test_z_is_absent_when_the_trajectory_is_undefined(data_root, monkeypatch):
@@ -167,7 +167,7 @@ def test_z_is_absent_when_the_trajectory_is_undefined(data_root, monkeypatch):
 
     out = slate.build_slate(prod, clean, lookback_s=120)
 
-    assert seen["projected_final_total"] is None
+    assert seen["projected_final_total"] == 203.5
     assert out["games"][0]["z"] is None
 
 
