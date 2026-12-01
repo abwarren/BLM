@@ -112,7 +112,7 @@
         <th>Prog %</th>
         <th>Pts</th>
         <th title="live market total line for this game (same value the gate reads)">Line</th>
-        <th title="fair-vs-market deviation z = (line − projected final − cold mean) / cold sample std, computed live. z>=2 with TC-X = PREMIUM+ 3.5u · z>=2 = PREMIUM 2.5u · 1.5-2 = STANDARD 2u · 1-1.5 = BASE 1u · <1 = NO_BET. Display only.">z</th>
+        <th title="live deviation z = (line − projected final − trajectory bucket mean) / bucket std — THE SAME trajectory model the runtime grades on (fair=False), for every live game whether or not the legs arm it. z>=2 with TC-X = PREMIUM+ 3.5u · z>=2 = PREMIUM 2.5u · 1.5-2 = STANDARD 2u · 1-1.5 = BASE 1u · <1 = NO_BET. 'copied' = this exact value is already serving several games, so it is refused and shows no number.">z</th>
         <th>Req</th>
         <th>Act</th>
         <th title="competition league-average pace — the denominator of Ratio">Avg</th>
@@ -307,7 +307,13 @@ async function tick(){
         <td class="num">${fmt(g.progress_pct,1)}</td>
         <td class="num">${g.total_points ?? "–"}</td>
         <td class="num" title="${g.line_age_s == null ? "line age unreadable — refused" : "captured " + fmt(g.line_age_s,1) + "s after the market line"}">${fmt(g.line,1)}</td>
-        <td class="num" style="color:${g.z == null ? "var(--muted)" : (g.z >= 2 ? "var(--accent)" : (g.z >= 1 ? "var(--blue)" : "inherit"))}">${fmt(g.z,2)}</td>
+        <td class="num" title="${g.z == null
+          ? (g.z_reason === "DEGENERATE_Z" ? "refused: this exact value is already serving several games (copied z)"
+             : g.z_reason === "NO_PROJECTION" ? "no projection row for this game yet"
+             : g.z_reason === "NO_BENCHMARK" ? "no trajectory benchmark for this period"
+             : "z unavailable")
+          : "model " + (g.z_source || "?") + (g.z_band ? " · " + g.z_band : " · below BASE 1.0")}"
+          style="color:${g.z == null ? "var(--muted)" : (g.z >= 2 ? "var(--accent)" : (g.z >= 1 ? "var(--blue)" : "inherit"))}">${g.z == null && g.z_reason ? "<span class=muted>" + (g.z_reason === "DEGENERATE_Z" ? "copied" : "–") + "</span>" : fmt(g.z,2)}</td>
         <td class="num">${fmt(g.required_pace,2)}</td>
         <td class="num">${fmt(g.actual_pace,2)}</td>
         <td class="num muted">${fmt(g.avg_pace,2)}</td>

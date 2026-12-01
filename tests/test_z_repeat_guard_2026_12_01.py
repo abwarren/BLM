@@ -147,6 +147,46 @@ def test_candidate_row_records_z_source(tmp_path):
     assert row == (1.87, "live_fair")
 
 
+ROW = {"proj_line": 210.5, "live_total_line": 208.0, "proj_final": 205.0,
+       "classification": "BETUAL_NBA", "progress_pct": 80.0,
+       "proj_period": "4th Quarter", "period_label": "4th Quarter",
+       "captured_at": "2026-12-01T03:10:00Z", "source_game_id": "123"}
+
+
+def test_slate_z_is_the_model_the_runtime_grades(monkeypatch):
+    """The board must show the trajectory z the ladder uses, not a cousin."""
+    from blm_v4.betting import slate as _slate, live_z as _lz
+    seen = {}
+
+    def fake_z_for(db, **kw):
+        seen.update(kw)
+        return {"z": 1.73}
+
+    monkeypatch.setattr(_lz, "z_for", fake_z_for)
+    out = _slate._z_block("/tmp/x.db", ROW)
+    assert out["z"] == 1.73
+    assert out["z_source"] == "live_trajectory"
+    assert out["z_band"] == "STANDARD"
+    assert seen["fair"] is False
+    assert seen["period_label"] == "4th Quarter"
+
+
+def test_slate_z_hides_a_copied_value_and_says_why(monkeypatch):
+    from blm_v4.betting import slate as _slate, live_z as _lz
+    monkeypatch.setattr(_lz, "z_for", lambda db, **kw: {"z": 4.988})
+    monkeypatch.setattr(_lz, "is_degenerate", lambda z, g: True)
+    out = _slate._z_block("/tmp/x.db", ROW)
+    assert out["z"] is None
+    assert out["z_reason"] == "DEGENERATE_Z"
+
+
+def test_slate_z_says_when_there_is_no_projection(monkeypatch):
+    from blm_v4.betting import slate as _slate, live_z as _lz
+    monkeypatch.setattr(_lz, "z_for", lambda db, **kw: None)
+    out = _slate._z_block("/tmp/x.db", ROW)
+    assert out["z"] is None and out["z_reason"] == "NO_PROJECTION"
+
+
 def test_health_probe_counts_the_guard(tmp_path):
     from blm_v4.monitoring.health import probe_z_guard
 

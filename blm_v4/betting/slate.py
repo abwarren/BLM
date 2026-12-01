@@ -338,8 +338,7 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
             "need": round(TW.TRADE_MIN_PACE_RATIO - ratio, 4) if ratio is not None else None,
             "shortfall": (round(float(req) - float(act), 3)
                           if (req is not None and act is not None) else None),
-            "z": _live_z_for(clean_db, r),
-            "z_band": None,
+            **_z_block(clean_db, r),
             "source_url": urls.get(gid),
             "url": urls.get(gid),
             "price": price,
@@ -398,19 +397,62 @@ def build_slate(prod_db, clean_db, lookback_s: float = DEFAULT_LOOKBACK_S) -> di
 
 
 def _live_z_for(clean_db: Path, r) -> float | None:
-    """The live fair-vs-market z for one slate row (shadow statistic, display only)."""
+    """The live deviation z for one slate row (display statistic)."""
+    return _z_block(clean_db, r).get("z")
+
+
+def _z_block(clean_db: Path, r) -> dict:
+    """``z`` + provenance for one slate row.
+
+    The board must show the number the RUNTIME grades, not a cousin of it:
+    same model (trajectory, ``fair=False``), same period key (``proj_period``,
+    which is the projection row's period — ``period_label`` is the snapshot's
+    and lands in a different bucket), and the same repeated-value guard.  A
+    value the lane would refuse is shown as unavailable WITH a reason instead
+    of as a number, because a blank is what hid the 4.988 defect for four
+    weeks.
+    """
+    out = {"z": None, "z_source": None, "z_band": None, "z_reason": None}
+
+    def _get(name, dflt=None):
+        try:
+            return r[name]
+        except (KeyError, IndexError, TypeError):
+            return dflt
+
     try:
         from blm_v4.betting import live_z as _lz
-        out = _lz.z_for(str(clean_db),
+        res = _lz.z_for(str(clean_db),
                         live_total_line=(r["proj_line"]
                                          if r["proj_line"] is not None
                                          else r["live_total_line"]),
                         projected_final_total=r["proj_final"],
                         classification=r["classification"],
+                        fair=False,
                         progress_pct=r["progress_pct"],
-                        period_label=r["period_label"],
+                        period_label=_get("proj_period", _get("period_label")),
                         captured_at=r["captured_at"])
-        return out.get("z") if out else None
+        if not res or res.get("z") is None:
+            out["z_reason"] = "NO_BENCHMARK" if res else "NO_PROJECTION"
+            return out
+        z = res.get("z")
+        gid = str(_get("source_game_id") or "")
+        if _lz.is_degenerate(z, gid):
+            out.update(z_reason="DEGENERATE_Z")
+            return out
+        out.update(z=z, z_source="live_trajectory",
+                   z_band=_band_for(z))
+        return out
+    except Exception:
+        out["z_reason"] = "Z_UNAVAILABLE"
+        return out
+
+
+def _band_for(z):
+    """Which bracket a z lands in, from the default floors (display only)."""
+    try:
+        from blm_v4.betting import classes as _classes
+        return _classes.z_band(z, (), dict(_classes.DEFAULTS))
     except Exception:
         return None
 

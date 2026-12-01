@@ -117,6 +117,26 @@ def note_degenerate(z: Optional[float], game_key: Any) -> None:
         _STATS["last_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def is_degenerate(z: Optional[float], game_key: Any) -> bool:
+    """Read-only twin of :func:`is_repeated` — would this value be refused?
+
+    Display paths use this so showing a number never *consumes* a slot in the
+    registry the betting lane gates on: a rendered board must not be able to
+    push a value to the limit and cause the lane to refuse it.
+    """
+    value = _f(z)
+    if value is None:
+        return False
+    key = round(value, 6)
+    base = str(game_key or "").split("#", 1)[0]
+    with _REPEAT_LOCK:
+        _repeat_load()
+        served = _REPEAT.get(key)
+        if not served or base in served:
+            return False
+        return len(served) >= Z_REPEAT_LIMIT
+
+
 def degenerate_stats() -> dict:
     """In-process counters since this server started."""
     with _REPEAT_LOCK:
