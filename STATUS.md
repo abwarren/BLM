@@ -338,6 +338,21 @@ pass since the restart (no in-band qualifying rows this hour), so no
 appear on the next candidate. No errors on the z path in the journal. The
 pre-existing `database disk image is malformed` failures (scorecard,
 settle_worker) continue, as expected until the rebuild.
+**Hardening closed (2026-12-01 05:15 SAST, server tree `cc07573`).**
+(1) The repeat registry PERSISTS to `blm_v4/state/z_repeat_state.json`
+(atomic `os.replace`, fail-soft, entries expire after `BLM_Z_REPEAT_TTL_S`,
+default 24 h) — a restart no longer hands a copied value three fresh games.
+(2) Degenerate refusals are counted and surfaced: new read-only health
+component **z_guard** (`live_trajectory` / `degenerate` / total rows in 24 h,
+YELLOW when a refusal has happened). Verified live after restarting
+`blm-health-monitor.service` at 03:13Z — `health.json` shows
+`z_guard: HEALTHY GREEN · 0 trajectory · 71 rows / 24h` (the 71 are legacy rows
+written before the restart; none carry `live_trajectory` yet because
+`would_bet` is 0). Tests: `tests/test_z_repeat_guard_2026_12_01.py` → **13 passed**
+(persistence across a simulated restart, TTL expiry, counter, health probe).
+Write path proven against a copy of the production schema: `record_candidate`
+returns an id, the row carries `z_source`, and a NULL refresh keeps it.
+
 Production z admission is armed by drop-in `99z-cohort-z.conf`:
 `AUTOBET_Z_COHORT_ENABLED=true`, `MIN_Z=1.0`, `MAX_AGE_S=120`, `WINDOW_N=20000`.
 
