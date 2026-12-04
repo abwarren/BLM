@@ -58,9 +58,14 @@ regression. Guards that make the old failure impossible again:
 Branch: `fix/persistence-drop-window-2026-11-23`
 Commit: `095ac27` — "Fix projection bias and show Virtual marker on Betual
 slate names" (this STATUS entry amended into it before push)
-Push status: pending at commit time — the push follows immediately. If
-it fails, the exact error and recovery command are appended below by a
-follow-up commit.
+Push status: **PUSHED** — `git push origin fix/persistence-drop-window-2026-11-23`
+succeeded (`1e98551..0cc1ee6`); `origin/fix/persistence-drop-window-2026-11-23`
+verified at `0cc1ee6ff699bc9eaa83fab4b496d79d41fc17f3`. This follow-up
+commit only records that verification.
+Working tree after push: intentionally still carries unrelated
+prior-session changes (`AGENTS.md`, `models.py`, `storage.py`,
+`pace_projector.py`, `under_alert.py`, `scripts/`, untracked analysis/
+logs/config-backups) — NOT part of this work.
 
 ---
 
