@@ -182,7 +182,12 @@ def test_project_market_override_is_observed_line():
     # no snapshot line and no clock → project has no market and no pace
     p_none = project(rows)
     assert p_none["market_total"] is None
-    assert p_none["pace"] == 100.0          # documented fallback, no fabrication
+    # No evidence at all → NO projection.  This used to assert the 100.0
+    # placeholder; that constant was stamped on every clean row while
+    # pokerbet.snapshots was empty (torn DB) and, sitting far below every
+    # total line, read as a maximum-confidence UNDER on every game.
+    assert p_none["pace"] is None
+    assert p_none["expected_total"] is None
     # override pins the observed WS line (204.5) into the model
     p_ws = project(rows, 204.5)
     assert p_ws["market_total"] == 204.5

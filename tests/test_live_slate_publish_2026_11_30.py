@@ -74,6 +74,20 @@ def _obs(period="4th Quarter", clock="02:10"):
     return SimpleNamespace(period_label=period, clock=clock)
 
 
+def test_projection_below_current_score_is_never_published():
+    """A projected FINAL below points already scored is impossible under
+    the model's floor; it must become NULL, never a false UNDER row."""
+    c, game = _stub()
+    c._remember_live_row(game, _obs(),
+                         _row(total_points=155, projected_final_total=100.0))
+    assert c._live_rows["31747332"]["projected_final_total"] is None
+
+    # a projection at/above the current total is kept unchanged
+    c._remember_live_row(game, _obs(),
+                         _row(total_points=155, projected_final_total=203.5))
+    assert c._live_rows["31747332"]["projected_final_total"] == 203.5
+
+
 def test_only_a_valid_row_is_remembered():
     c, game = _stub()
     c._remember_live_row(game, _obs(), _row(status="INVALID_MARKET"))

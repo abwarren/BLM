@@ -92,6 +92,7 @@ from blm_v4.classifications import (
     Classification,
     canonical_competition_name,
     classify_event_url,
+    display_betual_team,
     normalize_betual_team,
     parse_event_url,
     slugify_team,
@@ -1283,18 +1284,29 @@ class PokerBetCollector:
         # onto the completed base game
         obs["source_game_id"] = game.source_game_id
         obs["game_id"] = self._game_db_id(game)
-        try:
-            with _alarm_blocked():
-                self.store.upsert_market_observation(obs)
-                # A pushed MatchTotal IS an observed market: arm the freshness
-                # gate (and the freshness report) so the event-view rotation
-                # never spends a visit re-fetching a game the socket already
-                # covers.  Same key the slow path uses (tracked instance id).
-                self._last_market_at[game.source_game_id] = obs["captured_at"]
-        except Exception:
-            logger.error(
-                "market observation persist failed:\n%s",
-                traceback.format_exc())
+        if not obs["game_id"]:
+            # No FK parent yet (torn DB / deferred `games` insert): the
+            # insert can only raise FOREIGN KEY.  Never attempt it — that
+            # traceback flood was ~3.7k lines per 30 min on the production
+            # DB.  Counted in the heartbeat, sampled once a minute.
+            self._ws_market_deferred = getattr(
+                self, "_ws_market_deferred", 0) + 1
+            self._log_deferred("ws market observation",
+                               game.source_game_id)
+        else:
+            try:
+                with _alarm_blocked():
+                    self.store.upsert_market_observation(obs)
+                    # A pushed MatchTotal IS an observed market: arm the
+                    # freshness gate (and the freshness report) so the
+                    # event-view rotation never spends a visit re-fetching a
+                    # game the socket already covers.  Same key the slow path
+                    # uses (tracked instance id).
+                    self._last_market_at[game.source_game_id] = obs["captured_at"]
+            except Exception:
+                logger.error(
+                    "market observation persist failed:\n%s",
+                    traceback.format_exc())
         # WS → snapshot bridge: the open event's feed is an
         # observed capture of THIS game (score/period/line),
         # independent of the DOM parse that keeps failing on
@@ -1362,12 +1374,30 @@ class PokerBetCollector:
         ``_ws_snap_last`` and the snapshot counter advance ONLY on
         acceptance."""
         with _alarm_blocked():
-            if self.store.insert_snapshot(self._game_db_id(game), snap):
-                self._ws_snap_last[gid] = captured_at
+            db_id = self._game_db_id(game)
+            # A game whose `games` row could not be inserted (torn DB) has no
+            # id, and an insert with game_id=0 raises FOREIGN KEY.  Both are
+            # the SAME deferred-write case the event-view capture already
+            # handles: the clean metrics row and the live slate row must still
+            # be produced, otherwise a Betual game whose line is streaming
+            # every tick is invisible on the slate.
+            deferred = not db_id
+            row_id = None
+            if db_id:
+                try:
+                    row_id = self.store.insert_snapshot(db_id, snap)
+                except sqlite3.DatabaseError:
+                    logger.warning(
+                        "ws snapshot DB write deferred (torn DB): %s", gid)
+                    deferred = True
+            if row_id:
                 self.stats["snapshots"] += 1
+            if row_id or deferred:
+                # Clean record only on a real accept or a deferred write — a
+                # benign duplicate (falsy, no error) stays deduplicated.
                 self._record_clean(game, snap)
-                return True
-        return False
+                self._ws_snap_last[gid] = captured_at
+            return bool(row_id)
 
     def _enqueue_ws_snapshot(
         self, game: PokerBetGame, snap: MarketObservation,
@@ -1538,10 +1568,20 @@ class PokerBetCollector:
         (quarter collection is data-collection-only and must never affect the
         collector loop)."""
         raw = obs.get("raw") or {}
+        db_id = self._game_db_id(game)
+        if not db_id:
+            # Same deferred-parent case as the WS market path: enqueueing a
+            # row whose game_id cannot resolve just makes the drain's batch
+            # fail and retry.  Skip it, count it, sample the log.
+            self._q_market_deferred = getattr(
+                self, "_q_market_deferred", 0) + 1
+            self._log_deferred("quarter market observation",
+                               game.source_game_id)
+            return
         try:
             with _alarm_blocked():
                 self.store.insert_quarter_market_observation({
-                    "game_id": self._game_db_id(game),
+                    "game_id": db_id,
                     "source_game_id": game.source_game_id,
                     "classification": game.classification,
                     "captured_at": obs["captured_at"],
@@ -1978,8 +2018,18 @@ class PokerBetCollector:
         denominator and must never be hidden (§9).
         """
         qs = parsed.get("quarter_scores") or []
+        db_id = self._game_db_id(game)
+        if not db_id:
+            # No FK parent (torn DB / deferred `games` insert) — the insert
+            # can only raise.  Count it and sample the log instead of a
+            # traceback per verified event-view capture.
+            self._q_score_deferred = getattr(
+                self, "_q_score_deferred", 0) + 1
+            self._log_deferred("quarter score observation",
+                               game.source_game_id)
+            return
         qso = {
-            "game_id": self._game_db_id(game),
+            "game_id": db_id,
             "source_game_id": game.source_game_id,
             "classification": game.classification,
             "captured_at": utcnow_iso(),
@@ -2517,7 +2567,43 @@ class PokerBetCollector:
                 "market_captured_at": row.get("market_captured_at"),
                 "projected_final_total": row.get("projected_final_total"),
             }
+            # INVARIANT: a projected FINAL can never sit below points already
+            # on the board (project() floors it).  A row that does is a
+            # model/input defect, and publishing it would put a false UNDER
+            # signal on the slate — drop the value (never serve it) and
+            # sample the warning once a minute per game.
+            _pf, _tot = (live.get("projected_final_total"),
+                         live.get("total_points"))
+            try:
+                _bad_pf = (_pf is not None and _tot is not None
+                           and float(_pf) < float(_tot))
+            except (TypeError, ValueError):
+                _bad_pf = False
+            if _bad_pf:
+                live["projected_final_total"] = None
+                _now = time.monotonic()
+                _at = getattr(self, "_bad_projection_log_at", None)
+                if _at is None:
+                    _at = {}
+                    self._bad_projection_log_at = _at
+                if _now - _at.get(gid, 0.0) >= 60.0:
+                    _at[gid] = _now
+                    logger.warning(
+                        "slate projection below current score dropped: %s "
+                        "(projected %s < %s points)", gid, _pf, _tot)
             with self._live_rows_lock:
+                prev = self._live_rows.get(gid)
+                # Betual market lines are captured intermittently (event-view
+                # rotation), so a fresh VALID observation often has no line.
+                # Carry the last known market fields forward so the slate keeps
+                # showing a line (and the z-score keeps computing) instead of
+                # going blank on every no-line tick.  Progress/pace/clock still
+                # come from the current observation.
+                if (live.get("live_total_line") is None and prev is not None
+                        and prev.get("live_total_line") is not None):
+                    for _k in ("live_total_line", "over_price", "under_price",
+                               "market_captured_at"):
+                        live[_k] = prev.get(_k)
                 self._live_rows[gid] = live
         except Exception:
             logger.error("live slate row remember failed:\n%s",
@@ -2542,6 +2628,18 @@ class PokerBetCollector:
                 game = self._find_tracked(gid)
                 if game is None or getattr(game, "status", "") == "ended":
                     continue
+                # DISPLAY-ONLY (operator request 2026-12-04): the published
+                # slate is what the dashboard renders, and Betual virtuals
+                # borrow real club names.  Show the source's "Virtual"
+                # marker here; the in-memory row/identity keeps the
+                # canonical stripped name.  No-op for Cyber and any other
+                # classification.
+                if (live.get("classification") or "") == "BETUAL_NBA":
+                    live = dict(live)
+                    live["home"] = display_betual_team(
+                        live.get("home"), "BETUAL_NBA")
+                    live["away"] = display_betual_team(
+                        live.get("away"), "BETUAL_NBA")
                 rows.append(live)
         payload = {
             "generated_at": utcnow_iso(),
@@ -2553,6 +2651,49 @@ class PokerBetCollector:
         tmp = LIVE_SLATE_FILE.with_name(LIVE_SLATE_FILE.name + ".tmp")
         tmp.write_text(json.dumps(payload, default=str))
         tmp.replace(LIVE_SLATE_FILE)
+
+    def _log_deferred(self, kind: str, gid: str) -> None:
+        """Sample a deferred write, at most once a minute per kind.
+
+        A write whose FK parent is missing cannot succeed; on the torn
+        production DB these fired several times a second and each one wrote a
+        full traceback to journald.  The exact counts stay in the heartbeat
+        (``quarter_collection.market_observations_deferred`` /
+        ``market_collection.ws_market_deferred``); the journal gets one line.
+        """
+        now = time.monotonic()
+        at = getattr(self, "_deferred_log_at", None)
+        if at is None:
+            at = {}
+            self._deferred_log_at = at
+        if now - at.get(kind, 0.0) < 60.0:
+            return
+        at[kind] = now
+        logger.warning("%s deferred (no games row yet): %s", kind, gid)
+
+    def _prune_market_state(self, tracked: list[dict]) -> tuple[dict, dict, dict]:
+        """Drop rotation state for games the collector no longer tracks.
+
+        ``_last_market_at`` / ``_last_market_attempt_at`` / ``_attempt_streak``
+        are keyed by source_game_id and were never pruned: after days of
+        fixtures they held 65k / 50k / 50k entries (~6 MB of the heartbeat
+        JSON re-serialised every tick and re-read on every restart).  The
+        rotation only ever reads an entry for a TRACKED game (an untracked gid
+        is dropped from the queue), so anything outside the tracked set is
+        dead weight.  Returns pruned copies for the write and bounds the live
+        dicts; the copy is taken first so a concurrent WS-thread insert cannot
+        raise during iteration.
+        """
+        live = {g.get("source_game_id") for g in tracked
+                if g.get("source_game_id")}
+        out: list[dict] = []
+        for m in (self._last_market_at, self._last_market_attempt_at,
+                  self._attempt_streak):
+            keep = {k: v for k, v in dict(m).items() if k in live}
+            for k in [k for k in list(m) if k not in live]:
+                m.pop(k, None)
+            out.append(keep)
+        return out[0], out[1], out[2]
 
     def _write_state(self, *, success: bool, idle: bool = False) -> None:
         with PERFORMANCE.measure("collector.write_state"):
@@ -2569,6 +2710,9 @@ class PokerBetCollector:
             except Exception:  # pragma: no cover - defensive; storage is fail-soft
                 logger.exception("betual_collection_metrics failed")
                 betual_metrics = {}
+        tracked_games = self._tracked_serializable()
+        last_market_at, last_market_attempt_at, attempt_streak = (
+            self._prune_market_state(tracked_games))
         state = {
             "tick": self.stats["ticks"],
             # THREE states, because "no fixtures upstream" and "the cycle would
@@ -2653,6 +2797,8 @@ class PokerBetCollector:
                 "streaks_over_backoff": sum(
                     1 for v in self._attempt_streak.values()
                     if v >= MARKET_ATTEMPT_STREAK_BACKOFF),
+                "ws_market_deferred": getattr(
+                    self, "_ws_market_deferred", 0),
             },
             # Quarter-specific collection (directive 2026-09-22 §9):
             # in-process counters — failures and anomalies are REPORTED,
@@ -2660,7 +2806,11 @@ class PokerBetCollector:
             # store.quarter_collection_metrics().
             "quarter_collection": {
                 "score_observations": self._q_score_obs,
+                "score_observations_deferred": getattr(
+                    self, "_q_score_deferred", 0),
                 "market_observations": self._q_market_obs,
+                "market_observations_deferred": getattr(
+                    self, "_q_market_deferred", 0),
                 "ws_parse_failures": self._q_parse_failures,
                 "anomalies": self._q_anomalies,
             },
@@ -2671,10 +2821,10 @@ class PokerBetCollector:
             # crash/restart recovery: persist tracked games so a restart
             # does NOT trigger a full re-resolution storm (each new-game
             # resolve is a ~6s event-view nav that blocks the fast tick).
-            "tracked_games": self._tracked_serializable(),
-            "last_market_at": dict(self._last_market_at),
-            "last_market_attempt_at": dict(self._last_market_attempt_at),
-            "market_attempt_streaks": dict(self._attempt_streak),
+            "tracked_games": tracked_games,
+            "last_market_at": last_market_at,
+            "last_market_attempt_at": last_market_attempt_at,
+            "market_attempt_streaks": attempt_streak,
         }
         try:
             STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -2682,7 +2832,7 @@ class PokerBetCollector:
             # filesystem.  But more importantly: if the write takes >5s
             # (1.7MB JSON, DB lock contention), skip it so the fast loop
             # is never blocked by state persistence.
-            json_bytes = json.dumps(state, indent=2).encode("utf-8")
+            json_bytes = json.dumps(state, separators=(",", ":")).encode("utf-8")
             tmp_path = STATE_FILE.with_suffix(".tmp")
             if len(json_bytes) > 10_000_000:
                 logger.warning("state too large (%d bytes) — skipping write",
@@ -2709,7 +2859,8 @@ class PokerBetCollector:
                     "last_market_attempt_at": state["last_market_attempt_at"],
                     "market_attempt_streaks": state["market_attempt_streaks"],
                 }
-                tmp_path.write_text(json.dumps(minimal, indent=2))
+                tmp_path.write_text(
+                    json.dumps(minimal, separators=(",", ":")))
             tmp_path.rename(STATE_FILE)
         except Exception:
             logger.exception("state write failed")
@@ -4364,7 +4515,21 @@ class PokerBetCollector:
             pass
         slug = tax.get("game_slug") or ""
         home_slug, away_slug = slugify_team(home), slugify_team(away)
-        if slug and (not slug.startswith(home_slug) or not slug.endswith(away_slug)):
+        # Betual virtual slugs are NOT a display-name source.  Every Betual
+        # slug ends in the "-virtual" presentation suffix, so
+        # `slug.endswith(away_slug)` can never hold and the "derived" side is
+        # rebuilt with .title() from a slug that also drops hyphens
+        # ("hapoel-tel-aviv" -> "hapoel-telaviv").  That produced stored
+        # names ('Hapoel Telaviv', 'As Monaco', 'FC Barcelona' -> 'Fc
+        # Barcelona') which can never equal the panel row ('Hapoel Tel-Aviv',
+        # 'AS Monaco'), so the tracked key never matched the panel key: the
+        # game was never "seen", was ended on the grace timer and churned
+        # back into resolution (2026-12-02).  Identity is the event id; the
+        # displayed name is the verified scoreboard (above) or the panel row.
+        betual = cls is not None and cls.value == "BETUAL_NBA"
+        if (not betual and slug
+                and (not slug.startswith(home_slug)
+                     or not slug.endswith(away_slug))):
             logger.warning(
                 "teams inconsistent with slug %s (%s vs %s) — deriving from slug",
                 slug, home, away,
@@ -4650,13 +4815,32 @@ class PokerBetCollector:
         with PERFORMANCE.measure("collector.game_db_lookup"):
             game_id = self._game_db_id(game)
         t_dbw = time.monotonic()
+        # A torn blm_pokerbet.db (malformed page) makes insert_snapshot raise
+        # FOREIGN KEY / DatabaseError, and a game whose `games` row was never
+        # inserted has game_id=0 (same failure).  Both are the SAME deferred
+        # write case the event-view capture already handles: the clean-metrics
+        # row and the live-slate row must still be produced from the panel
+        # observation, otherwise the slate is only as fresh as the rare event-
+        # view visit and stops being realtime.
+        deferred = not game_id
+        row_id = None
         with PERFORMANCE.measure("collector.insert_snapshot") as insert_measure:
-            row_id = self.store.insert_snapshot(game_id, obs)
+            if game_id:
+                try:
+                    row_id = self.store.insert_snapshot(game_id, obs)
+                except sqlite3.DatabaseError:
+                    logger.warning(
+                        "list snapshot DB write deferred (torn DB): %s",
+                        game.source_game_id)
+                    deferred = True
             insert_measure.add("sql_calls", 2)  # duplicate SELECT + INSERT attempt
         self._tick_stats["db_write_ms"].append(
             time.monotonic() - t_dbw)
         if row_id:
             self.stats["snapshots"] += 1
+        if row_id or deferred:
+            # Clean record on a real accept or a deferred write — a benign
+            # duplicate (falsy, no error) stays deduplicated.
             self._record_clean(game, obs)
         with self._track_lock:
             self._unseen_ticks[game.classification][
@@ -6103,6 +6287,21 @@ class PokerBetCollector:
         with self._track_lock:
             to_end: list[PokerBetGame] = []
             for cls_val, games in self._tracked.items():
+                # PRESENCE, not completeness.  seen_keys carries a key for each
+                # classification the panel snapshot actually rendered, so a
+                # MISSING key means the page was showing a different family
+                # (e.g. parked on a Cyber/World event view, whose panel lists
+                # no Betual competition) — missing evidence, not proof the
+                # games ended.  Ageing them here evicted every Betual game on
+                # the 60 s grace timer in one batch (tracked 30 -> 24 at
+                # 2026-12-02T12:33:25Z) and emptied the live slate until the
+                # slow rotation re-resolved them minutes later.  An EMPTY set
+                # with the key PRESENT still ages normally: that is a rendered
+                # competition whose rows are gone.  An entirely empty map means
+                # the caller had no panel at all and never reaches here in
+                # production; it keeps the historical "age everything" path.
+                if seen_keys and cls_val not in seen_keys:
+                    continue
                 for key, game in list(games.items()):
                     if key in seen_keys.get(cls_val, set()):
                         self._unseen_ticks[cls_val][key] = 0

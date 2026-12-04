@@ -258,6 +258,15 @@ def _i(v: Any) -> Optional[int]:
     return None if v is None else int(v)
 
 
+def _is_lock_error(exc: BaseException) -> bool:
+    """True for SQLite's transient write-contention errors (never retry
+    anything else — a constraint bug must surface immediately)."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    msg = str(exc).lower()
+    return "locked" in msg or "busy" in msg
+
+
 def _base_id(source_game_id: str) -> str:
     return re.sub(r"#i\d+$", "", source_game_id or "")
 
@@ -368,6 +377,11 @@ class CleanMetricsStore:
         # (dropped) on finalize so a post-game refresh re-reads from disk.
         # Protected by self._lock (same lock as all DB operations).
         self._obs_cache: dict[str, list[dict]] = {}
+        # Per-game refresh locks.  A trajectory refresh decides what to
+        # rewrite from two separate reads (observation ids, then stored
+        # ids); without serialisation a concurrent refresh/finalize for the
+        # same game could delete a row the other thread just wrote.
+        self._proj_locks: dict[str, threading.Lock] = {}
         self.initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -510,10 +524,24 @@ class CleanMetricsStore:
             line = None
 
         # ── model projection (authoritative fair total) ──────────────
+        # Input provenance: the clean DB's OWN VALID observation series,
+        # not the pokerbet snapshot history.  blm_pokerbet.db has been torn
+        # since 2026-11-30, so main_store.get_snapshots() returns ZERO rows
+        # for every live game and project() had no evidence at all — every
+        # projection came back undefined (and before 2026-12-04 the
+        # undefined path fabricated a 100.0 fair total).  The clean series
+        # is written on the same tick from the same snapshot and is the
+        # authoritative record, so it is the correct projection input.  The
+        # current observed line is pinned as the market override (fresher
+        # than the last stored row's line).
         projected_total: Optional[float] = None
         try:
-            rows = main_store.get_snapshots(source_game_id, ascending=True)
-            proj = project(rows)
+            rows = self.valid_observations(source_game_id)
+            if not rows:
+                # Cold cache / fresh instance: fall back to the pokerbet
+                # snapshot history (non-empty only on a healthy DB).
+                rows = main_store.get_snapshots(source_game_id, ascending=True)
+            proj = project(rows, market_override=line)
             projected_total = proj.get("expected_total")
         except Exception:
             projected_total = None
@@ -694,8 +722,16 @@ class CleanMetricsStore:
                     if source_game_id in self._obs_cache:
                         self._obs_cache[source_game_id].append(cache_row)
                     else:
-                        # First observation for this game — seed the cache.
-                        self._obs_cache[source_game_id] = [cache_row]
+                        # Cold cache: load the FULL history (the row just
+                        # committed is already visible).  Seeding with only
+                        # ``cache_row`` made a game with prior observations
+                        # look one-observation long, and the projector then
+                        # truncated its stored trajectory on the next
+                        # refresh.  Observed live 2026-12-03: 9 tracked
+                        # games had fewer projection rows than VALID
+                        # observations after a restart.
+                        self._obs_cache[source_game_id] = \
+                            self._load_obs_from_db(source_game_id)
             finally:
                 conn.close()
                 PERFORMANCE.record(
@@ -1017,66 +1053,138 @@ class CleanMetricsStore:
             finally:
                 conn.close()
 
+    _PROJECTION_COLS = (
+        "observation_id", "model_version", "source_game_id",
+        "classification", "captured_at", "period_label", "clock",
+        "elapsed_game_minutes", "remaining_game_minutes", "progress_pct",
+        "current_total_points", "live_total_line", "market_captured_at",
+        "market_age_seconds", "market_status",
+        "actual_pts_per_min", "required_pts_per_min", "pace_gap",
+        "required_to_actual_ratio", "projected_final_total",
+        "projection_vs_live_line", "fair_total",
+        "recent_pace_1m", "recent_span_1m",
+        "recent_pace_2m", "recent_span_2m",
+        "recent_pace_3m", "recent_span_3m",
+        "recent_pace_5m", "recent_span_5m",
+        "pace_acceleration", "acceleration_window", "trajectory_state",
+        "subsequent_observation_id", "subsequent_actual_pace",
+        "subsequent_pace_change", "subsequent_live_line",
+        "subsequent_live_line_change", "final_settled_total",
+        "terminal", "predictive_eligible",
+        "status", "computed_at",
+    )
+
+    _PROJECTION_WRITE_ATTEMPTS = 4
+
     def replace_projections(
         self, source_game_id: str, rows: list[dict],
     ) -> None:
         with PERFORMANCE.measure("clean.replace_projections") as timing:
             timing.add("projections_rebuilt", len(rows))
             timing.add("projection_count", len(rows))
-            return self._replace_projections_impl(source_game_id, rows)
+            return self._write_projections(source_game_id, rows, True)
 
-    def _replace_projections_impl(
-        self, source_game_id: str, rows: list[dict],
-    ) -> None:
-        """Idempotently replace all trajectory rows for one game.
+    def projection_write_lock(self, source_game_id: str) -> threading.Lock:
+        """Process-wide lock serialising trajectory refresh for one game."""
+        with self._lock:
+            lock = self._proj_locks.get(source_game_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._proj_locks[source_game_id] = lock
+            return lock
 
-        One row per VALID clean observation; recomputed wholesale on each
-        refresh so the subsequent-observation linkage stays current as new
-        observations arrive.  All-or-nothing per game (single transaction).
-        """
-        cols = (
-            "observation_id", "model_version", "source_game_id",
-            "classification", "captured_at", "period_label", "clock",
-            "elapsed_game_minutes", "remaining_game_minutes", "progress_pct",
-            "current_total_points", "live_total_line", "market_captured_at",
-            "market_age_seconds", "market_status",
-            "actual_pts_per_min", "required_pts_per_min", "pace_gap",
-            "required_to_actual_ratio", "projected_final_total",
-            "projection_vs_live_line", "fair_total",
-            "recent_pace_1m", "recent_span_1m",
-            "recent_pace_2m", "recent_span_2m",
-            "recent_pace_3m", "recent_span_3m",
-            "recent_pace_5m", "recent_span_5m",
-            "pace_acceleration", "acceleration_window", "trajectory_state",
-            "subsequent_observation_id", "subsequent_actual_pace",
-            "subsequent_pace_change", "subsequent_live_line",
-            "subsequent_live_line_change", "final_settled_total",
-            "terminal", "predictive_eligible",
-            "status", "computed_at",
-        )
-        marks = ",".join("?" * len(cols))
+    def projection_observation_ids(self, source_game_id: str) -> list[int]:
+        """Stored trajectory rows' observation ids, ascending."""
         with self._lock:
             conn = self._connect()
             try:
-                with PERFORMANCE.measure("sql.clean.projections_delete") as sql_timing:
-                    deleted = conn.execute(
-                        "DELETE FROM clean_projections WHERE source_game_id = ?",
-                        (source_game_id,),
-                    )
-                    sql_timing.add("sql_calls")
-                    sql_timing.add("projections_deleted", max(0, deleted.rowcount))
-                for r in rows:
-                    with PERFORMANCE.measure("sql.clean.projection_insert") as sql_timing:
-                        conn.execute(
-                            f"INSERT INTO clean_projections ({', '.join(cols)}) "
-                            f"VALUES ({marks})",
-                            [r.get(c) for c in cols],
-                        )
-                        sql_timing.add("sql_calls")
-                        sql_timing.add("projections_inserted")
-                conn.commit()
+                return [int(r["observation_id"]) for r in conn.execute(
+                    "SELECT observation_id FROM clean_projections "
+                    "WHERE source_game_id = ? ORDER BY observation_id",
+                    (source_game_id,),
+                )]
             finally:
                 conn.close()
+
+    def upsert_projections(
+        self, source_game_id: str, rows: list[dict],
+    ) -> None:
+        """Rewrite only the supplied trajectory rows for one game.
+
+        Used by the append-only refresh: rows already stored unchanged are
+        never touched, so a tick that adds one observation per game writes
+        two rows instead of the game's whole trajectory.  Idempotent per
+        observation_id; all-or-nothing in one transaction.
+        """
+        with PERFORMANCE.measure("clean.upsert_projections") as timing:
+            timing.add("projections_rebuilt", len(rows))
+            if not rows:
+                return
+            return self._write_projections(source_game_id, rows, False)
+
+    def _write_projections(
+        self, source_game_id: str, rows: list[dict], replace_all: bool,
+    ) -> None:
+        """Write trajectory rows for one game in a single transaction.
+
+        ``replace_all`` deletes the game's whole trajectory first (full
+        rebuild); otherwise only the supplied observation ids are rewritten
+        (append-only refresh).  Transient ``locked``/``busy`` errors are
+        retried a bounded number of times: the clean DB has a second writer
+        (`blm-fix-price-mapping/server.py`), and a refresh must not be
+        dropped because that writer briefly holds the lock.  Each attempt
+        uses a fresh connection, so a failed attempt is fully rolled back.
+        """
+        cols = self._PROJECTION_COLS
+        marks = ",".join("?" * len(cols))
+        ids = [int(r["observation_id"]) for r in rows]
+        values = [[r.get(c) for c in cols] for r in rows]
+        for attempt in range(1, self._PROJECTION_WRITE_ATTEMPTS + 1):
+            try:
+                with self._lock:
+                    conn = self._connect()
+                    try:
+                        with PERFORMANCE.measure(
+                                "sql.clean.projections_delete") as sql_timing:
+                            if replace_all:
+                                deleted = conn.execute(
+                                    "DELETE FROM clean_projections "
+                                    "WHERE source_game_id = ?",
+                                    (source_game_id,),
+                                )
+                                sql_timing.add(
+                                    "projections_deleted",
+                                    max(0, deleted.rowcount))
+                            else:
+                                conn.executemany(
+                                    "DELETE FROM clean_projections "
+                                    "WHERE observation_id = ? "
+                                    "AND source_game_id = ?",
+                                    [(i, source_game_id) for i in ids],
+                                )
+                                sql_timing.add(
+                                    "projections_deleted", len(ids))
+                            sql_timing.add("sql_calls")
+                        with PERFORMANCE.measure(
+                                "sql.clean.projection_insert") as sql_timing:
+                            if values:
+                                conn.executemany(
+                                    f"INSERT INTO clean_projections "
+                                    f"({', '.join(cols)}) "
+                                    f"VALUES ({marks})",
+                                    values,
+                                )
+                            sql_timing.add("sql_calls")
+                            sql_timing.add("projections_inserted", len(values))
+                        conn.commit()
+                        return
+                    finally:
+                        conn.close()
+            except sqlite3.OperationalError as exc:
+                if (attempt >= self._PROJECTION_WRITE_ATTEMPTS
+                        or not _is_lock_error(exc)):
+                    raise
+                time.sleep(0.05 * attempt)
 
     def latest_projection(self, source_game_id: str) -> Optional[dict]:
         """Most recent trajectory row for a game (the current live state)."""

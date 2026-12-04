@@ -40,7 +40,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from blm_v4.clean_store import clean_store_for
-from blm_v4.classifications import normalize_betual_team
+from blm_v4.classifications import display_betual_team, normalize_betual_team
 from blm_v4.clean_boundary import (CLEAN, CLEAN_DATA_EPOCH, LEGACY,
                                    game_data_quality, is_clean_ts)
 from blm_v4.event_parser import select_total_market
@@ -1638,17 +1638,19 @@ def _load_collector_state() -> Optional[dict]:
 def _canonical_display(game: dict) -> None:
     """Betual presentation normalization at the API boundary.
 
-    The collector has normalized at ingestion since 2026-09-12; rows
-    persisted BEFORE that fix still carry the marker.  Served canonical
-    names must never show it, so Betual-origin games are normalized here
-    too — the same idempotent, classification-gated transform (raw source
-    names stay preserved in snapshots.raw_json provenance).  A no-op for
-    every other classification and for already-canonical names.
+    The collector normalizes at ingestion (identity: the stripped name);
+    the API then renders the display form, which carries the source's
+    "Virtual" marker so a Betual board is never mistaken for real NBA
+    fixtures (operator request 2026-12-04).  Normalize-then-append is
+    idempotent, so rows persisted BEFORE the 2026-09-12 ingestion fix
+    (still carrying the marker) render exactly once.  A no-op for every
+    other classification — Cyber names are untouched.
     """
-    if (game.get("classification") or "") != "BETUAL_NBA":
+    cls = game.get("classification") or ""
+    if cls != "BETUAL_NBA":
         return
-    game["home_team"] = normalize_betual_team(game.get("home_team"))
-    game["away_team"] = normalize_betual_team(game.get("away_team"))
+    game["home_team"] = display_betual_team(game.get("home_team"), cls)
+    game["away_team"] = display_betual_team(game.get("away_team"), cls)
 
 
 def _db_stats(conn: sqlite3.Connection, now: datetime) -> dict:
@@ -2281,10 +2283,17 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                 eligibility = {"eligible": False,
                                "reason": "stale_state"}
             g["under_alert_eligibility"] = eligibility
+            # A named strategy profile (BLM_ALERT_PROFILE) narrows the rule
+            # with an UNDER-price floor and a market-line age bound.  Both
+            # inputs come from this same payload, so the alert and the
+            # auto-bet decide on identical numbers; under the production
+            # profile they are reported but take no part in `active`.
             g["under_alert"] = under_alert_state(
                 proj.get("actual_pts_per_min"), proj.get("required_pts_per_min"),
                 entry.get("avg_pace"), proj.get("progress_pct"),
                 entry.get("games"), eligible=eligibility["eligible"],
+                under_price=(g.get("market") or {}).get("under_odds"),
+                market_age_s=proj.get("market_age_seconds"),
                 **trigger)
             # ── HISTORICAL UNDER FINGERPRINT LAYER (authorization
             # 2026-09-21; C2 restored 2026-10-04) — the set C1, C2, C3, C5 + R2

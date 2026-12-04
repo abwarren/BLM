@@ -258,3 +258,30 @@ def normalize_betual_team(name: Optional[str]) -> str:
         s = _RE_VIRTUAL_SUFFIX.sub("", s)
         s = s.strip()
     return s
+
+
+def display_betual_team(
+    name: Optional[str], classification: Optional[str] = None,
+) -> str:
+    """Render a Betual team name WITH the source's "Virtual" marker.
+
+    Identity stays canonical: the stored/compared name is the stripped
+    one (``normalize_betual_team``).  This is a DISPLAY-only transform for
+    the slate/dashboard surfaces — Betual virtuals borrow real club names,
+    so a board without the marker looks like a real NBA slate.
+
+    "Los Angeles Lakers"          → "Los Angeles Lakers Virtual"
+    "Los Angeles Lakers Virtual"  → "Los Angeles Lakers Virtual"
+    "Virtual Lakers"              → "Lakers Virtual"
+    "Oklahoma City Thunder Cyber" → unchanged (not a Betual classification)
+
+    Idempotent (normalize then append) and a no-op for any explicit
+    non-Betual classification.  A ``None`` classification renders as
+    Betual, matching the historical single-family callers.
+    """
+    canon = normalize_betual_team(name)
+    if not canon:
+        return ""
+    if classification is not None and classification != "BETUAL_NBA":
+        return canon
+    return f"{canon} Virtual"

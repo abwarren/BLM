@@ -1,3 +1,1044 @@
+## 2026-12-04 18:20 SAST — SLATE HARDENING + PROJECTION ACCURACY (599 GAMES)
+
+Operator asked whether the slate is hardened and to prove projection
+accuracy / prevent a repeat regression.
+
+### Slate freshness — measured, not assumed
+
+- Collector tick is 10 s; `live_slate.json` was measured over 40 s: file
+  age **0.9–8.9 s**, one write per tick, newest capture within one tick.
+- Server (`betting/slate.py`) serves the collector file when younger than
+  `LIVE_SLATE_MAX_AGE_S = 60 s`, otherwise rebuilds from the clean DB;
+  build cache is 3 s; slate page polls every 10 s.
+- End-to-end worst case ≈ tick (10 s) + build cache (3 s) + page poll
+  (10 s) ≈ 20–23 s. Typical is ~10 s.
+
+### Regression guard added (collector)
+
+`_remember_live_row()` now refuses to publish a `projected_final_total`
+BELOW `total_points` — impossible under `project()`'s live-score floor and
+the exact shape of a false UNDER row. The value becomes NULL and a
+warning is sampled once per minute per game. Test added to
+`tests/test_live_slate_publish_2026_11_30.py`
+(`test_projection_below_current_score_is_never_published`).
+Collector restarted to load it: MainPID **802159**, 0 errors.
+
+### Projection accuracy vs real finals
+
+599 completed `BETUAL_NBA` games (2026-12-03..04), projection taken at the
+first observation at/after 75 % progress (trade-band edge), compared with
+the game's final total:
+
+| model | bias | MAE | median |err| | under-projected |
+|---|---|---|---|---|
+| OLD (wall-clock pace) | **-8.3** | **15.9** | 11.0 | 338/599 (56 %) |
+| FIXED (game-clock pace) | **+5.2** | **7.5** | 6.5 | 134/599 (22 %) |
+
+MAE halved and the systematic UNDER side is gone. The remaining +5.2 bias
+is a mild OVER-prediction — calibration knob for a later pass, not a
+regression. Guards that make the old failure impossible again:
+`tests/test_projection_no_placeholder_2026_12_04.py` (no 100.0),
+`tests/test_pace_game_clock_2026_12_04.py` (game clock wins),
+`tests/test_live_slate_publish_2026_11_30.py` (publish contract + guard),
+`tests/test_betual_display_marker_2026_12_04.py` (marker, identity).
+39 targeted tests passed.
+
+### Still NOT hardened (known)
+
+- `/api/v4/status` still 500s on the torn `blm_pokerbet.db` (pre-existing;
+  salvage rebuild operator-gated).
+- If the collector stops publishing, the server silently rebuilds from the
+  clean DB after 60 s. There is no push alert; the board's `age_s` is the
+  only signal. Watch `live_slate.generated_at`.
+- Slate display name decoration lives only in the production collector; the
+  server tree has no slate writer (it reads the file).
+
+### Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: `095ac27` — "Fix projection bias and show Virtual marker on Betual
+slate names" (this STATUS entry amended into it before push)
+Push status: pending at commit time — the push follows immediately. If
+it fails, the exact error and recovery command are appended below by a
+follow-up commit.
+
+---
+
+## 2026-12-04 17:55 SAST — COLLECTOR + UI SERVER RESTARTED ON THE FIXED CODE; LIVE SLATE VERIFIED
+
+Operator explicitly authorised both restarts for this session.
+
+- `blm-collector` restarted: MainPID **780836**, active 16:42:23 SAST,
+  `/home/ubuntu/BLM`, ticking normally, 0 ERROR/Traceback since restart.
+- `blm-server` restarted: MainPID **781851**, active 16:43:13 SAST,
+  `/home/ubuntu/blm-fix-price-mapping`, listening 127.0.0.1:2262.
+
+### Verification (post-restart, read-only)
+
+- `live_slate.json` now shows the marker: **11/12 rows** with `Virtual`
+  in `home`/`away`; the one without is the `CYBER_2K26` game (correct —
+  non-Betual names are untouched). Projections present on all rows.
+- Server-tree `betting/slate.py::build_slate` on the production DBs:
+  `source=live`, Virtual names 5/6 (6th Cyber), `z` non-null **6/6**,
+  `armed 0` at check time.
+- Clean DB after restart (last 60 rows, max id 9,961,409): `fair_total
+  == 100.0` **0**, NULL **0**, above line **15** / below line **9** — the
+  systematic UNDER pinning is gone. Example: game 31796024 at 82.5 %,
+  163 points, line 192.5 → projection **196.0** (was pinned to the
+  current score before the fix).
+
+### Known, PRE-EXISTING after restart (not caused by it)
+
+- `/api/v4/status` still returns 500 with `database disk image is
+  malformed` from `_db_stats` reading `blm_pokerbet.db`. Counts before
+  the restart (12:00–16:43): **1,500** malformed-DB errors and **984**
+  `v4_status` errors; post-restart the same error repeats ~1/min. Root
+  cause is the torn `blm_pokerbet.db` (salvage rebuild still
+  operator-gated). Collector writes remain "deferred (torn DB)".
+- `settle_worker`, `result_reconciler`, `fingerprint_stats` also log
+  malformed-DB failures on the same DB — same pre-existing cause.
+
+### Operator attention: automated betting is LIVE
+
+Server startup logged `betting_worker_started` with `enabled: true`,
+`dry_run: false`, and env `BETTING_BROWSER_SUBMIT=true`,
+`AUTOBET_Z_COHORT_ENABLED=true`, `AUTOBET_Z_COHORT_MIN_Z=1.0`. That is
+real-money automated submission, running on the just-fixed projections.
+Earlier operator statements were "manual betting only"; nothing was
+changed here, but the live config should be confirmed deliberately.
+
+Git: still uncommitted, nothing pushed (operator rule). Tests unchanged
+from the 17:05 entry.
+
+---
+
+## 2026-12-04 17:05 SAST — VIRTUAL MARKER + GAME-CLOCK PACE FIX; PROJECTION PORTS INTO THE UI SERVER TREE
+
+Operator reported manual bets losing and asked whether it was "a bad time of
+day", and that the last quarter was scoring unusually high.
+
+### 1. Answer: not time of day — the projection was biased low (root cause)
+
+`projection.pace_from_snapshots()` computed pace from the WALL-CLOCK span
+between the first and last capture. That span includes collection time, not
+game time, so it understates the scoring rate. Measured read-only on 250
+Betual games (2026-12-02..03): the wall-clock rate was below the game-clock
+rate in **95.6 %** of games, by **18.4 points per full game** on average
+(median 9.5, p90 48.9). `project()` then produced a fair total below the
+points already on the board, and the live-score floor pinned the
+"projection" to the CURRENT SCORE — so the board read UNDER on games that
+kept scoring. That is the losing-bet mechanism, not variance.
+
+Fix: `pace_from_snapshots()` now uses `elapsed_game_minutes` on the last
+scored row (the game clock, stored on every clean observation) as primary;
+wall-clock and period/clock paths remain only for callers whose rows lack
+the game clock. On 120 recent games the fix lifts pace by **16.9 pts/full
+game** on average (173.1 → 190.0). New test:
+`tests/test_pace_game_clock_2026_12_04.py` (4 tests).
+
+Live context for the same afternoon: one `betual-nba` cycle ran genuinely
+high-scoring — Q3-end totals 131–205, finals 161–266 — while the
+EuroLeague/TBSL/CBA cycles running alongside ended 157–187. The book lines
+on that cycle were 196.5–255.5, consistent with the higher scoring. The
+model, biased low, called those UNDERS.
+
+### 2. "Virtual" marker on Betual team names (slate + dashboard)
+
+- `classifications.display_betual_team()` — normalize-then-append
+  (`"Lakers"` → `"Lakers Virtual"`), idempotent, no-op for non-Betual.
+  IDENTITY IS UNCHANGED: stored/compared names stay stripped.
+- `collector._write_live_slate()` decorates the PUBLISHED `home`/`away`
+  only; `_live_rows` and the tracked game keep the canonical name.
+- `api._canonical_display()` now serves the display form through
+  `/api/v4/live`, so every dashboard surface (cards, modal, alerts)
+  shows the marker.
+- New test: `tests/test_betual_display_marker_2026_12_04.py` (11 tests).
+
+### 3. Projection fixes ported to the running UI server tree
+
+`/home/ubuntu/blm-fix-price-mapping` (the tree `blm-server` executes):
+- `blm_v4/projection.py` replaced with this tree's fixed file (None guard,
+  game-clock pace).
+- `blm_v4/clean_metrics.py::record_snapshot` projection input now
+  `valid_observations()` with `market_override=line` (fallback
+  `main_store.get_snapshots()`). Only that block was patched; the tree's
+  other uncommitted work was not touched.
+- `blm_v4/classifications.py` + `blm_v4/api.py` got the display helper and
+  boundary change.
+- Tests ported: `test_pace_game_clock_2026_12_04.py`,
+  `test_projection_no_placeholder_2026_12_04.py`,
+  `test_clean_projection_input_2026_12_04.py`, plus the `test_ws_market.py`
+  assertion update. `test_betual_display_marker_2026_12_04.py` was NOT
+  ported: that tree's `collector.py` has no `LIVE_SLATE_FILE` (the slate
+  writer lives only in the production working tree), so its slate tests do
+  not apply there.
+
+**The server was NOT restarted.** `blm-server` (PID 1557352) keeps running
+the old code in memory; the ported fixes are inert until an authorised
+restart. Do not restart without explicit operator authorisation.
+
+### 4. Tests actually run
+
+- Production tree: 74 passed (`test_pace_game_clock`, `test_projection_no_
+  placeholder`, `test_clean_projection_input`, `test_b1_projection_fallback`,
+  `test_classification_duration`, `test_pace_projector`, `test_ws_market`,
+  `test_betual_display_marker`).
+- Server tree: 22 passed (`test_pace_game_clock`, `test_projection_no_
+  placeholder`, `test_clean_projection_input`, `test_ws_market`).
+- Full suite NOT run for this change (baseline 4 known pre-existing
+  failures; ~10 min). `git diff --check` clean.
+
+### 5. Git State
+
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none (operator rule: commit only on explicit request)
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not pushed (no commit)
+Working tree: dirty with this session's + earlier sessions' changes
+Uncommitted files (this session): `blm_v4/classifications.py`,
+`blm_v4/api.py`, `blm_v4/collector.py`, `blm_v4/projection.py`,
+`blm_v4/clean_metrics.py`, `tests/test_betual_display_marker_2026_12_04.py`,
+`tests/test_pace_game_clock_2026_12_04.py`, `STATUS.md`
+Next agent should start from: restart decision (operator-gated) and a full
+suite run before deploying.
+
+---
+
+## 2026-12-04 15:45 SAST — SLATE IS ALL-VIRTUAL (NO REAL GAMES); CYBER_2K26 COLLECTION HAS BEEN DARK SINCE 11:19 SAST
+
+Operator asked why `live_slate.json` shows "real" basketball games and why
+projections were bogus. Investigation only — **no code changed, nothing
+committed**.
+
+### 1. Slate composition — all virtual, no real games
+
+`blm_v4/state/live_slate.json` at tick 86: **27 games, 100 % `BETUAL_NBA`**,
+spread over the five Betual virtual competitions (`betual-nba` 1,
+`betual-euroleague` 8, `betual-tbsl` 8, `betual-cba` 5, `betual-kbl` 5).
+Zero `UNKNOWN`, zero real-league rows. Tracking is gated by classification
+(`collector.DISCOVERY_COMPETITIONS = (CYBER_2K26, BETUAL_NBA)`) plus the
+`classify_competition` sport guard that rejects Betual virtual football /
+volleyball and Cyber tennis.
+
+They LOOK real because Betual's virtual NBA brands teams with real club
+names **and** `classifications.normalize_betual_team()` deliberately strips
+the `" Virtual"` presentation marker (documented 2026-09-12). The source URL
+still carries it:
+`.../Basketball/Virtual%20Matches/18296756-betual-nba/31795282-los-angeles-lakers-virtual-denver-nuggets-virtual`.
+Operator-supplied id `31745141` is likewise `BETUAL_NBA` (13:00–13:29Z,
+248 rows, ended at 100 %).
+
+### 2. Real defect found: CYBER_2K26 capture went dark at 11:19 SAST
+
+- last `CYBER_2K26` observation in `clean_observations`: **09:20:02Z
+  (11:20 SAST)**, game `31790194` at `4th Quarter 00:00`;
+- last `board_diag` containing a cyber competition: **11:19:53 SAST**
+  (`CYBER_2K26 ... games=1`); every board since then lists only the
+  Betual competitions (comps=4–5, no CYBER);
+- discovery now loops `discovery rotation: board lacks CYBER_2K26 — landing
+  on .../18295203/cyber-basketball-2k26-matches/` every ~70 s and reports
+  `panel_diag where=after_expand ... sections=0 rows=0 heads=[none]`;
+- tracked set still holds one stale cyber game (`31790194`, status `live`,
+  `last_seen_at 07:40`); it is pruned from the slate by the age window.
+
+Not yet distinguished: (a) PokerBet has no Cyber 2K26 fixtures live, or
+(b) the Cyber lobby fails to render for the collector. Requires a
+read-only look at the live site. Prior gaps today were 00:27–03:31 and
+short rotations; this one is >4 h and still open.
+
+### 3. Projection guards — current live state (read-only)
+
+Last 4,000 clean rows (max id 9,946,691): `fair_total` NULL **1**, `== 100.0`
+**0**. `live_slate.json` tick 86: **1/27** rows without
+`projected_final_total` (honest NULL for a line-less, pace-less row).
+Eight rows in that window have `|fair_total − line| > 60`, **all at 2.5–17.5 %
+progress** (e.g. 9 pts at 2.5 % → 301.0) — early-game extrapolation noise,
+not fabrication. No minimum-elapsed guard exists; flag only.
+
+### 4. Remaining hazard (unchanged from 14:58 entry)
+
+The running UI server (`blm-server`, PID 1557352) still executes
+`/home/ubuntu/blm-fix-price-mapping/server.py`. That tree's
+`blm_v4/projection.py:296` still has `pace = total_line if total_line else
+100.0`. Its live-state endpoint (`api.py:1184`) only reads
+`proj["market_total"]` (observed line passthrough, so no fabricated value
+reaches the UI from there), but `scorecard.py:1425/1558/2198` call
+`project()` and freeze `blm_fair_value`; an empty row list there would still
+produce 100.0. **Porting both fixes into that tree before any scorecard run
+is outstanding.**
+
+### 5. Git state
+
+Unchanged from the 14:58 entry. Working tree dirty with this session's
+uncommitted edits (`blm_v4/projection.py`, `blm_v4/clean_metrics.py`, two new
+tests, `tests/test_ws_market.py`, `STATUS.md`). Operator standing rule:
+commit only on explicit request.
+
+---
+
+## 2026-12-04 14:58 SAST — PROJECTION FIX IS LIVE, PLUS SECOND DEFECT FIXED (PROJECTION INPUT WAS STARVED BY THE TORN POKERBET DB)
+
+Operator authorized the production restart ("you have my auth").
+
+### 1. Fabrication fix is verified LIVE
+
+The collector had already been restarted by `Restart=always` at
+14:25:07 SAST (after the 14:03 `projection.py` edit), so the None-instead-of-100
+fix went live then. Verified against `blm_metrics_clean.db` (read-only):
+
+- newest row with `fair_total = 100.0`: **id 9926334 @ 12:25:06Z** — one
+  second before that restart;
+- every row above it: **0 fabricated** (3,889 at first check, 0 == 100.0).
+
+### 2. Second defect found while verifying: projections were all NULL
+
+After the fabrication stopped, every new row had `fair_total = NULL` and
+`live_slate.json` had `projected_final_total = null` for all 38 games **even
+where a real line was present** (214.5, 244.5, ...). Cause: `record_snapshot`
+computed the projection from
+`main_store.get_snapshots(source_game_id)` — the pokerbet DB, which is torn,
+so it returned **zero rows for every live game**. The collector was in fact
+collecting fine (141 rows for one game, scores, elapsed, pace all present);
+the model input was just pointed at the broken DB.
+
+Fix in `blm_v4/clean_metrics.py::record_snapshot`: project from the clean DB's
+own **VALID observation series** (`self.valid_observations()`, already cached,
+`_lock` is an RLock so this is safe), pin the current observed line as
+`market_override`, and keep `main_store.get_snapshots()` only as the cold-start
+fallback. `blm_pokerbet.db` is no longer on the projection path.
+
+New `tests/test_clean_projection_input_2026_12_04.py` (3 tests) uses a torn-DB
+stub (`get_snapshots() -> []`) and pins: line-anchored when there is no pace
+(never 100.0), a real model value once a pace exists, and `market_fair_difference`
+derived from the real projection.
+
+### 3. Verification after the 14:53:48 SAST collector restart (PID 671979)
+
+- rows with `fair_total` non-null: **652**; `== 100.0`: **0**; `mf_diff` populated: 137
+- no-pace rows are still NULL (honest) rather than placeholder
+- `live_slate.json`: **32/33 rows with real `projected_final_total`**, and team
+  names now populate (hydration recovered)
+
+Closing check at 15:04 SAST (after an unrequested 14:58:04 restart; unit is
+`active`, `NRestarts=0`, ticks 1–37 `errors=0`, no tracebacks):
+
+- last 4,000 clean rows: **2,835 with `fair_total`**, **0 fabricated**
+- `live_slate.json`: **41/41 rows with real `projected_final_total`**
+- `snapshots=0` on every tick persists (torn pokerbet DB, unchanged)
+
+- 20 ticks, ~1–2 s each, `errors=0`, **no tracebacks/exceptions**
+- Tests: `test_clean_projection_input_2026_12_04`, `test_projection_no_placeholder_2026_12_04`,
+  `test_ws_market`, `test_b1_projection_fallback`, `test_clean_boundary`,
+  `test_clean_metrics`, `test_pace_projector_incremental_2026_12_03`,
+  `test_market_line_selection_2026_09_16`, `test_scorecard` — **159 passed**.
+  Ran with `BLM_ALLOW_HEAVY_TESTS=1` (conftest refuses while the production
+  collector is live). `git diff --check` clean.
+
+### 4. Still broken / not done
+
+- **`snapshots=0` on every tick** — `blm_pokerbet.db` is still torn; writes are
+  deferred. Projections no longer depend on it, but the raw snapshot history
+  does. Salvage rebuild remains operator-gated (2026-12-02 entry).
+- **`blm-server` NOT restarted, deliberately.** It runs
+  `/home/ubuntu/blm-fix-price-mapping/server.py` from WorkingDirectory
+  `/home/ubuntu/blm-fix-price-mapping` — a DIFFERENT tree on branch
+  `fix/z-repeat-guard-2026-12-01` with 22 modified files (server.py, api.py,
+  dashboard.js, ...) of another session's uncommitted work. Restarting it
+  would not load this fix (that tree has its own `projection.py`, md5
+  `124996180ccfe87ba00200a0475e6513`, still carrying
+  `pace = total_line if total_line else 100.0` at line 296) and would push
+  unreviewed work live. Needs an explicit operator decision.
+- Health still open: `host:yellow` (CPU 100%), `collection:yellow` (snapshots
+  flat), `market:red` (5/13 games with market). `hydration:yellow` recovered.
+
+### Git State
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: not committed (operator rule: commit only on explicit request)
+Remote: git@github.com:abwarren/BLM.git
+Push status: not pushed
+Working tree: dirty (this session + prior sessions)
+Uncommitted files: blm_v4/projection.py, blm_v4/clean_metrics.py,
+  tests/test_ws_market.py, tests/test_projection_no_placeholder_2026_12_04.py,
+  tests/test_clean_projection_input_2026_12_04.py, STATUS.md, plus prior work
+Next agent should start from: the `blm-server` decision in §4 above, then the
+  pokerbet salvage rebuild.
+
+---
+
+## 2026-12-04 14:05 SAST — FABRICATED PROJECTION FIXED (EVERY CLEAN ROW CARRIED `projected_final_total = 100.0`); LOSS-STREAK INVESTIGATION
+
+Operator report: "my bets just suddenly keep losing", 0/5 then 1/10, all
+UNDERS on Betual virtual matches. Diagnosis was read-only first.
+
+### 1. Root cause: no evidence -> a fabricated 100.0 fair total
+
+`blm_v4/projection.py::project()` had
+`pace = total_line if total_line else 100.0` and then
+`expected_total = ... if total_line else pace`. With an EMPTY row list
+(torn `blm_pokerbet.db` -> zero snapshots for every virtual game) and no
+line, that returns **expected_total = 100.0**. `clean_metrics.record_snapshot`
+stamps it as both `projected_final_total` and `fair_total`, so
+`market_fair_difference = 100 - line` was around **-75 on every game** — a
+maximum-confidence UNDER that carries no information.
+
+Measured in `blm_metrics_clean.db` (read-only):
+
+| window | rows | `projected_final_total = 100.0` |
+|---|---|---|
+| id 8.7M (2026-11-27) | 5,001 | 2 |
+| id 9.0M (2026-11-30) | 5,001 | 1 |
+| id 9.3M (2026-12-02 12:25) | 5,001 | 3,750 |
+| id 9.6M (2026-12-03 14:08) | 5,001 | 4,833 |
+| last 30,000 (12-04 10:16–12:09) | 30,000 | **30,000** |
+
+Onset matches the torn pokerbet DB (VACUUM INTO aborted 2026-12-01).
+`SELECT count(*) FROM snapshots WHERE source_game_id='31794030'` = **0**
+for live virtual games, so `project([])` ran for the whole slate.
+
+### 2. Change
+
+`project()` now returns `expected_total/home_projection/away_projection =
+None` when there is neither a scoring rate nor a market line (the score
+floor and the x.0/x.5 quantization already guard on None). No placeholder
+number can reach `fair_total`, `market_fair_difference`, the collector's
+state/slate rows, or the deviation research series. `market_total` is
+unchanged (observed line only).
+
+`tests/test_ws_market.py::test_project_market_override_is_observed_line`
+asserted the 100.0 fallback ("documented fallback, no fabrication"); it is
+the assertion that pinned the defect and was changed to `None`, with the
+reason in the test. New `tests/test_projection_no_placeholder_2026_12_04.py`
+(4 tests) pins the invariant.
+
+Tests: `test_projection_no_placeholder_2026_12_04`, `test_ws_market`,
+`test_b1_projection_fallback`, `test_clean_boundary` — **38 passed**.
+Earlier broader run with `test_v4_api`, `test_scorecard`,
+`test_classification_duration`: 87 passed before the assertion change.
+`git diff --check` clean.
+
+### 3. Was the loss streak variance? Both, but the side was not broken
+
+Population check on today's Betual virtual slate (52 games, 12,291 clean
+rows; line taken at 70–92 % progress, settled against the last captured
+total): **UNDER won 20 / lost 16** (55.6 %). So the market was not
+systematically picking the wrong side.
+
+Streak probability at a 55.6 % win rate: 0/5 = **1.7 %**, 1/8 = 1.7 %,
+1/10 = **0.40 %** (0.05 % at the 65 % rate the cohort table reports).
+Unlikely but inside the range a 10-bet sample hits eventually — the 9 bets
+were also concentrated: one 90-minute session, all UNDER, two of them
+double-staked on the same fixture.
+
+The fabricated 100.0 did NOT reach the live board: `build_slate`
+overwrites `proj_final` with `trajectory_projection(total, pace,
+remaining)` for every row (`betting/slate.py:258`). It did reach
+`clean_observations.fair_total` / `market_fair_difference`, the deviation
+research series, and the collector's published slate rows.
+
+### 4. Collector stability — unchanged, operator-gated
+
+Still the torn `blm_pokerbet.db`: **4,353** `DB write deferred (torn DB)`
+lines today, `snapshots=0` on every fast tick, unit restarted repeatedly
+(PID 601494 -> 614701), `health/alerts.json` open: `market:red` (3/7 live
+games with market), `collection:yellow` (snapshots_total flat 180 s),
+`hydration:yellow` (17/21). This is the documented salvage-rebuild gate,
+not a new defect. No service was restarted (§5.2; a restart also loads
+this dirty tree).
+
+### 5. Next actions
+
+1. Restart `blm-collector` (and `blm-server` for the API view) to load the
+   fix — needs explicit authorisation; the dirty tree goes live.
+2. Backfill/annotate the 100.0 rows? Historical rows are immutable per
+   AGENTS §5.2 — do NOT rewrite; treat 2026-12-01..04 `fair_total` as
+   INVALID in any backtest.
+3. Salvage rebuild of `blm_pokerbet.db` (2026-12-02 entry) is the durable
+   fix for snapshots=0 and for the deferrals.
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none (operator rule: commit only on explicit request)
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted
+Working tree: dirty — this session touches `blm_v4/projection.py`,
+`tests/test_ws_market.py`, `tests/test_projection_no_placeholder_2026_12_04.py`,
+`STATUS.md`; other sessions' changes untouched.
+Next agent should start from: item 5.1 (restart authorisation).
+
+---
+
+## 2026-12-03 12:15 SAST — HARDENED: CACHE-SEED TRUNCATION BUG FIXED, PER-GAME REFRESH LOCK, HEAVY STRESS PASSED, LIVE
+
+Follow-up to the 11:10 entry (operator: "make sure its hardened and persists
+after heavy testing"). Live now: PID 3429575, started 12:10:43 SAST.
+
+### 1. New bug found by a production invariant check (pre-existing)
+
+After the 11:35 restart, 9 of 42 tracked games had FEWER projection rows
+than VALID observations (e.g. 31778083: 278 vs 135). Root cause in
+`record_snapshot`: on a COLD cache the per-game observation cache was
+seeded with the single new row (`self._obs_cache[gid] = [cache_row]`)
+instead of the game's full history. The projector then saw a
+one-observation game and (old and new code alike) deleted the stored
+trajectory and rebuilt it short. Any restart produced this for games whose
+first event was a snapshot rather than a refresh.
+
+Fix: seed with `_load_obs_from_db(gid)` (the just-committed row is already
+visible; insert + cache update are atomic under the store `_lock`).
+Repaired live on restart: **40/40 tracked games now have exactly one
+projection row per VALID observation, 0 duplicates.**
+
+### 2. Hardening added
+
+- `CleanMetricsStore.projection_write_lock(gid)`: per-game lock held for
+  the whole refresh (read ids -> decide -> write), so a concurrent refresh
+  or finalize of the same game cannot delete a row the other just wrote.
+  Lock order is projection-lock -> store `_lock`, never the reverse.
+- `upsert_projections` DELETE is scoped to `observation_id AND
+  source_game_id` (belt-and-braces; ids are globally unique).
+- Append path only taken when the game has rows and no final total;
+  empty/divergent/finalized games always take the full rebuild.
+- Removed the unused `projection_count()` helper.
+
+### 3. Heavy test evidence
+
+- Unit: 64 passed (`test_pace_projector*`, `test_market_line_selection`),
+  including new tests for incremental == full rebuild, no-op writes
+  nothing, cold-cache seeding, stale/invalid observation removal, empty
+  game, 6-thread concurrent refresh, 60-cycle append equivalence.
+- Stress (scratch DB in /tmp, deleted after): 20 games, 6 writer threads,
+  300 cycles, 4,408 observations -> 4,408 projections, 0 duplicates,
+  0 errors, exact equality against a from-scratch rebuild every 25 cycles.
+  Second pass (seed 99, 150 cycles): 2,249 == 2,249, 0 errors. Final pass
+  on the deployed code (seed 123, 150 cycles): 2,212 == 2,212, 0 dup,
+  0 errors, exact equality at every checkpoint.
+- Post-hardening suite: 78 passed (`test_pace_projector*`,
+  `test_market_line_selection`, `test_clean_boundary`), including a real
+  `BEGIN IMMEDIATE` lock released mid-refresh (retried, not dropped).
+- Live after restart: 0 tracebacks / 0 `database is locked` / 0 persist
+  failures; ticks 1.1–2.2 s (projection refresh now ~6 ms per game).
+
+### 3b. Lock-contention hardening (deployed 12:32:33, PID 3446011)
+
+`_write_projections` (shared by `replace_projections` and
+`upsert_projections`) now retries only transient `locked`/`busy` errors —
+4 attempts, 50/100/150 ms backoff, fresh connection per attempt so a failed
+attempt is fully rolled back. Non-transient errors are never retried. This
+covers the second writer (`blm-fix-price-mapping/server.py`) and the
+remaining `database is locked` events in the journal.
+
+### 4. Still unowned (from 11:10)
+
+- `blm-fix-price-mapping/server.py` remains a second writer on
+  `blm_metrics_clean.db`; host still oversubscribed (~27 load / 8 cores,
+  ~3.9 GB swap). Both will keep producing occasional multi-second ticks.
+- Torn `blm_pokerbet.db` still defers market/quarter observations for
+  games without a `games` row; salvage gate still needs an operator
+  decision (02:10 entry).
+
+### Files
+
+`blm_v4/clean_metrics.py`, `blm_v4/pace_projector.py`,
+`tests/test_pace_projector_incremental_2026_12_03.py`. Nothing committed.
+
+---
+
+## 2026-12-03 11:10 SAST — LAG INVESTIGATION: TRAJECTORY REFRESH MADE APPEND-ONLY; HOST OVERLOAD + SECOND DB WRITER IDENTIFIED
+
+Operator report: "my collector lagging". Read-only diagnosis first, then one
+code change. **No restart performed** (needs authorisation).
+
+### Measured live state (PID 3191864, up 3h29m since 07:34:46 SAST)
+
+- Tick p50 **5.65 s**, p95 **28.5 s**, p99 42.8 s, max 103 s (894 ticks);
+  persistence p50 4.96 s / p95 25.3 s; `record_clean` p50 115 ms.
+- Journal: ticks alternating 3–6 s with 20–27 s spikes; `tick 941
+  persistence took 51.6 s`; recurring `sqlite3.OperationalError: database
+  is locked` in `deviation.insert_residual` (5 s busy timeout).
+- **Host oversubscribed:** load 19–27 on 8 cores, total process demand
+  845 % CPU, 28.7 GB RSS on 23 GB RAM, 3.9 GB of 4 GB `/swapfile` used,
+  CPU pressure `some avg10=48 %`, IO pressure `some avg10=29–41 %`.
+  ~101 chrome/chromium/opera processes (multiple collectors + a desktop
+  Chrome + the GX session) dominate. The collector gets ~29 % of one core
+  of elapsed CPU under that contention.
+- 43 games tracked; `projections_rebuilt` **5,050 per tick** (5,007 deleted
+  + 5,050 inserted) — i.e. every game's whole trajectory rewritten every
+  tick even when it had no new observation (`snapshots_per_tick` = 4).
+
+### Change (code only, uncommitted, not live)
+
+- `clean_metrics.py`: `_PROJECTION_COLS` constant; new
+  `projection_observation_ids()`, `projection_count()` and
+  `upsert_projections()` (rewrite only the given observation ids, one
+  transaction). `_replace_projections_impl` now uses `executemany`.
+- `pace_projector.py::refresh_game`: append-only. A row depends only on
+  observations at-or-before it plus the next one, so the changed set is the
+  previously last row (its `subsequent_*` moved) + appended rows. No write
+  at all when the observation id list is unchanged. Falls back to the full
+  rebuild when ids diverge or when the game has a final total (the settled
+  total is stamped on every row).
+- New `tests/test_pace_projector_incremental_2026_12_03.py` (3 tests):
+  incremental == full rebuild byte-for-byte, no-op writes nothing, final
+  forces full rebuild. 27 passed with `test_pace_projector.py`.
+
+### Measured change (synthetic 43 games × 110 observations)
+
+- Old full rebuild: **5,773 ms/tick**; new no-op: **104–256 ms/tick**;
+  append +1 obs/game: ~30 ms/game (2,773 ms seen under host IO noise).
+  Expect the live tick to lose ~5 s of projection work per tick after a
+  restart (39 of 43 games are no-ops on a typical tick).
+
+### Remaining causes (not changed)
+
+- **Second writer on `blm_metrics_clean.db`:**
+  `/home/ubuntu/blm-fix-price-mapping/server.py` (pid 1557352) holds the
+  clean DB + WAL read-write alongside the collector. That is the only other
+  opener; it is the likely counterparty to the `database is locked` errors
+  and the multi-second persistence stalls. Not touched (different unit).
+- `_wal_housekeeping` still issues `wal_checkpoint(TRUNCATE)` on the clean
+  DB when the WAL exceeds 25k pages; on an 11.4 GB DB with a competing
+  writer this can stall a tick (failure-isolated but synchronous).
+- Torn `blm_pokerbet.db` still defers every market/quarter observation for
+  games with no `games` row (`ws_market_deferred` 42,505,
+  `market_observations_deferred` 347,977) — see the 02:10 entry.
+- The 3 deviations tests that fail (`test_deviation_analysis`,
+  `test_deviation`, `test_deviation_dirty_gating`) fail identically on the
+  unmodified files — pre-existing, not from this change.
+
+### Tests / files
+
+`BLM_ALLOW_HEAVY_TESTS=1 pytest tests/test_pace_projector*.py ...` — 80
+passed, 3 pre-existing failures. Files: `blm_v4/clean_metrics.py`,
+`blm_v4/pace_projector.py`, `tests/test_pace_projector_incremental_2026_12_03.py`.
+Nothing committed. **Restart required for the fix to go live.**
+
+---
+
+## 2026-12-03 02:10 SAST — COLLECTOR RESTARTED + VERIFIED; SALVAGE LOSS BUDGET MEASURED (game_results ABORTS); REMAINING TAIL EXPLAINED
+
+Follow-up to the 01:50 entry, with operator authorisation to restart.
+
+### 1. Restart + live verification (collector PID 2907269 → 2919755)
+
+- `systemctl --user restart blm-collector` at 01:40:15 SAST. Quarter-score
+  guard live: `quarter_collection.score_observations_deferred` present and
+  counting (95 by 02:08).
+- Journal since restart: **0 tracebacks**, 0 `persist failed`, 0 per-row
+  fallbacks. 522 lines in the first 6.4 min (deferred samples + diagnostics)
+  vs ~2,200 lines/min of tracebacks before.
+- Tick p50/p95 **10.00 s / 10.00 s**, max 14.6 s, **2 overruns in 85 ticks**;
+  `persistence` p50 0.63 s / p95 2.93 s. State file 26–32 KB; slate median
+  age 6 s.
+- NOTE: the collector restarted AGAIN at 01:54:35 — not by hand:
+  `blm-data-guard` (`capture stale 1173s … -> restarting blm-collector`).
+  The guard reads capture freshness from `blm_pokerbet.db`; a torn DB can
+  never look fresh, so the guard will restart the unit every cooldown until
+  the DB is rebuilt. Each restart re-runs the deviation backfill (see §3).
+
+### 2. Salvage dry-run + measured loss budget
+
+- Dry-run (`BLM_VACUUM_METHOD=salvage scripts/rebuild_pokerbet_vacuum.sh
+  --dry-run`, 23:41Z): 35 GB source, 48 G free, quiet window open, plan
+  report written; **no changes, services untouched**.
+- Scratch probe (`salvage_pokerbet_db.py --tables games,game_results,
+  scorecard_state`, source `mode=ro`, target deleted afterwards):
+  - `games`: 74,259 copied, **1 unreadable rowid** (426413)
+  - `scorecard_state`: 1 copied, 0 lost
+  - `game_results`: 67,613 copied, **≥1,000,000 unreadable rowids**
+    (first 20,274,460), budget-capped at 1M → `aborted: [game_results]`
+  - `quick_check: ok`; `count_mismatch` on games + game_results (torn table
+    fabricates rows).
+- **Gate blocker:** the script requires `aborted_tables == 0` AND
+  `lost <= BLM_VACUUM_MAX_LOSS_ROWS`. Raising the budget alone cannot pass
+  while `game_results` is abandoned. The exact game_results loss was not
+  measured to completion (scan stopped to protect production); it is ≥1M
+  rowids and the table yields only 67,613 readable rows.
+- To fix: either (a) authorise a large `BLM_VACUUM_MAX_LOSS_ROWS` **and**
+  raise `BLM_VACUUM_SALVAGE_BUDGET` above the lost-rowid count so the table
+  completes instead of aborting, or (b) add an explicit operator allowlist
+  for abandoning already-destroyed tables (default empty). (b) changes the
+  safety gate — needs an operator decision, not done here.
+
+### 3. Why the persistence tail remained
+
+py-spy sampling (200 s, 1 s cadence) on the live collector:
+`MainThread` in `_store_list_snapshot` → `_record_clean_impl` →
+`replace_projections` / `record_snapshot` (`clean_metrics.py:1077`, `:651`),
+and the `blm-deviation-backfill` thread inside `deviation.refresh_all` for the
+whole window. So the tail is (a) the 600 s startup deviation backfill
+competing with the tick for the clean store, and (b) the full per-observation
+projection rebuild for long-history games. It is NOT the write flood (fixed)
+nor projection volume alone (`replace_projections` p95 18 ms).
+
+The backfill re-runs at every restart, and the data guard restarts the unit
+while the DB is torn → the tail is periodic. Steady state between restarts:
+2 overruns / 85 ticks. Fixing the DB (§2) removes the restarts; a follow-up
+would make `replace_projections` incremental (append-only: only the previous
+row's subsequent linkage + the new row change).
+
+### Tests / files
+
+No code changed in this follow-up (measurement + restart only). Prior entry's
+files stand. Scratch files removed from `logs/`.
+
+---
+
+## 2026-12-03 01:50 SAST — COLLECTOR STABILITY/EFFICIENCY: FK WRITE FLOOD + UNBOUNDED ROTATION STATE FIXED; LIVE TICK p50 19.0s → 10.0s
+
+Operator request: "make sure that my blm collector /slate is stable and efficient".
+Diagnosis was read-only first (journal, `collector_state.json`, `live_slate.json`),
+then the collector restarted ITSELF (systemd watchdog) at 00:49:22 and 00:50:31
+while the work was in progress, so the first two fixes are already LIVE. No
+manual restart was performed by this session.
+
+### Measured BEFORE (2026-12-03 00:10–00:15 SAST, old process)
+
+- Journal: **65,817 error/traceback lines in 30 min** — 3,753 `market
+  observation persist failed`, 28,223 `per-row fallback write failed`,
+  443 whole-batch fallbacks (all `FOREIGN KEY constraint failed`).
+- Worker lifetime counters: `batch_retries` 8,907, `fallback_events` 2,969,
+  `fallback_rows_failed` **181,567** (every one a deterministic FK failure
+  retried then re-committed row by row).
+- Tick: p50 **19.0 s**, p95 54.2 s, max 179.7 s, **346 overruns** on a 10 s
+  grid; `persistence` p50 12.8 s. The watchdog logged "no completed fast
+  cycle within 80s" and systemd restarted the unit twice.
+- `collector_state.json`: **6.45 MB**, 165k per-game keys, re-serialised
+  every tick (`state_write` 0.34–0.65 s) and reloaded every restart.
+- Slate: 29 rows, median age 13.6 s (WS path kept it alive).
+
+### Changes
+
+`blm_v4/storage.py`
+1. `_is_transient_write_error()`: only lock/busy/I-O failures are retried.
+   An `IntegrityError` (FK/NOT NULL/UNIQUE) is deterministic and now goes
+   straight to the per-row fallback instead of 3 whole-batch attempts
+   (+ backoff) that cannot succeed.
+2. `_flush_batch` fallback logs **one aggregated line per flush** (rows,
+   failed count, first error). Counters unchanged; a bad row is still
+   isolated and the good rows still commit.
+
+`blm_v4/collector.py`
+3. `_ingest_ws_observation`: a market observation whose `_game_db_id` is 0
+   (no `games` row — torn DB) is no longer attempted; it is counted
+   (`market_collection.ws_market_deferred`) and sampled once a minute.
+4. `_persist_quarter_observation`: same guard (`quarter_collection.
+   market_observations_deferred`), applied BEFORE the row enters the
+   worker batch, so the drain no longer churns on rows that cannot commit.
+5. `_record_quarter_scores`: same guard (`quarter_collection.
+   score_observations_deferred`). **Added at 01:36 — NOT live yet.**
+6. `_prune_market_state()`: `last_market_at` / `last_market_attempt_at` /
+   `market_attempt_streaks` are pruned to the tracked-game set on every
+   write (rotation only ever reads a tracked game's entry). The heartbeat
+   is written compact (no indent). Measured on the live state file:
+   **6.45 MB → 38 KB projected** (165k keys → 9); actual live file after
+   restart: **32 KB**.
+
+### Tests
+
+- New `tests/test_collector_write_flood_2026_12_03.py` — **5 passed**
+  (no retry of a constraint violation; one log line for 25 failed rows;
+  deferred WS/quarter-market/quarter-score writes never reach storage;
+  prune keeps only tracked gids and bounds the live maps).
+- `test_live_slate_publish_2026_11_30.py`, `test_slate_completeness_2026_12_02.py`
+  — green. `test_betual_batch_write_2026_10_04.py` — 3 pre-existing
+  failures (`_betual_line_drop_times` on `__new__` stubs, documented).
+- `test_betual_batch_write` + `test_quarter_persist_worker` + `test_ws_instance_market`
+  + `test_collector_crash_recovery` + `test_collector_market_freshness` +
+  `test_storage_schema_indexes` — the only failures are the documented
+  stub-attribute ones.
+- **Full suite ran**: `2172 passed, 67 failed, 11 errors, 1 skipped` in 22 min
+  (`logs/full_suite_2026_12_03b.log`). One test (`test_live_analytics.py::
+  test_real_population_smoke`) HANGS taking `backup()` of the live clean DB
+  while the collector writes; it was deselected for the completed run. NONE
+  of the failures/errors reference `_flush_batch`, `_prune_market_state`,
+  `_log_deferred`, or the deferred counters; they cluster in other
+  uncommitted sessions' areas (under_alert/quarter workers/checkpoint
+  market/forensic freeze). Baseline of 4 was for the 2026-09-25 tree; this
+  tree carries several sessions' uncommitted work.
+
+### Live verification (after the automatic 00:50:31 restart)
+
+- Tick: p50 **10.0 s**, p95 17.4 s, max 91.8 s, overruns 32 (from 346).
+- `persistence` p50 **2.2 s** (from 12.8 s); `batch_retries` **0**,
+  `fallback_events` **0**, `fallback_rows_failed` **0** (lifetime counters
+  restarted with the process).
+- Journal flood: ~65.8k lines/30 min → ~150 lines/10 min; the only
+  remaining class is `quarter score observation persist failed` (~6/min),
+  which fix 5 addresses but is **not loaded** by the running process.
+- State file 32 KB; slate 22 rows, median age 18.2 s, max 19.8 s.
+- Deferred writes are counted, not attempted: 44,971 quarter-market and
+  5,660 WS market observations deferred since 00:50.
+
+### Still open
+
+- **Restart needed** for fix 5 (quarter-score guard). §5.2: not done here.
+- Root cause remains the torn `blm_pokerbet.db`; the salvage rebuild swap
+  (2026-12-02 entry) is still the durable fix.
+- Nothing committed or pushed (§19 default overridden by the standing
+  operator rule: commit only on explicit request).
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none made this session
+Working tree: dirty (this session: `blm_v4/collector.py`,
+`blm_v4/storage.py`, new `tests/test_collector_write_flood_2026_12_03.py`,
+new `logs/full_suite_2026_12_03*.log`, this STATUS entry; prior-session
+changes untouched)
+
+---
+
+## 2026-12-02 14:00 SAST — SLATE REALTIME FIX: FAST-LIST + WS PATHS NOW SURVIVE FAILED DB WRITES; COLLECTOR RESTARTED + VERIFIED
+
+Follow-up to the 12:55 entry. After the first restart the slate was correct
+but NOT realtime (median age 60-250 s): only the rare event-view visit
+published a row, because the fast list path (`_store_list_snapshot_impl`)
+raised on the torn DB and never reached `_record_clean`, and the WS bridge
+path (`_persist_ws_snapshot`) did the same.
+
+### Changes (blm_v4/collector.py)
+
+3. `_store_list_snapshot_impl` (fast list path): wrap `insert_snapshot` in
+   `try/except sqlite3.DatabaseError`; on `game_id == 0` or a raised FK,
+   mark the write deferred and STILL call `_record_clean`, so every game on
+   the panel gets a clean/slate row every tick. Benign duplicates (falsy
+   row, no error) stay deduplicated.
+4. `_persist_ws_snapshot` (WS bridge path): same deferred handling, so a
+   Betual game whose line streams over the socket is published even when
+   its `games` row could not be inserted.
+5. `_authoritative_teams` (from the 12:55 fix, retained): Betual display
+   names are never rebuilt from the URL slug.
+
+Combined with fix #1 (`_mark_ended` absent-class guard) and fix #2, the
+slate is now published from ALL three capture paths on a torn DB.
+
+### Tests
+
+- `tests/test_slate_completeness_2026_12_02.py`: +3 WS-path tests
+  (deferred insert still publishes; game_id=0 publishes without attempting
+  the FK insert; benign duplicate stays deduplicated). 7 passed total.
+- `tests/test_live_slate_publish_2026_11_30.py` (5), `test_ws_instance_market`
+  (14), `test_vacuum_gate_2026_12_01` (4): all green.
+- `git diff --check` clean.
+
+### Live verification (post-restart 15:43 SAST, 2026-12-02)
+
+- Collector restarted at 15:43:33 SAST (PID 2291707) loading the new code;
+  status `running`, tick advancing.
+- Slate age: median 1.9-8.5 s over a 5-minute window (was 60-250 s before).
+- "live Betual games not on slate": 0 in every sample after the first
+  (the single 5-missing sample was games whose last line was 9-10 min old,
+  i.e. genuinely ending).
+- Tracked Betual dropped 19 -> 14 as virtual waves finished; all were
+  confirmed finished (last line obs at 4th quarter, ~2270 s internal clock).
+- No `teams inconsistent with slug` warnings since restart.
+- `deferred (torn DB)` warnings continue (expected: torn DB, no `games`
+  rows for any tracked Betual game); the slate now survives them.
+
+### Salvage rebuild dry-run (2026-12-02 11:05 UTC, forced outside quiet window)
+
+- `BLM_VACUUM_METHOD=salvage BLM_VACUUM_FORCE=1 ... --dry-run` completed.
+- Plan: 28 tables, 39 864 286 source rows (betual_line_observations
+  19 938 967; quarter_market_observations 15 889 805; market_observations
+  1 640 366; snapshots 900 864; games 74 247; ...).
+- Dry-run reports the PLAN only; the actual loss count is produced by the
+  copy step (offline, ~35 GB, hours) and is the gate for
+  `BLM_VACUUM_MAX_LOSS_ROWS`. Authorisation + the 23:00-00:59 UTC quiet
+  window + ~55 GB free are still required before the swap; nothing was
+  swapped.
+
+### Still open
+
+- Full 10-min suite not run (baseline 4 pre-existing failures;
+  `BLM_ALLOW_HEAVY_TESTS=1` required beside the live collector).
+- Nothing committed or pushed (operator rule: only on explicit request).
+- Durable Betual persistence still blocked on the salvage swap above.
+
+## 2026-12-02 12:55 SAST — SLATE INCOMPLETE: TWO COLLECTOR DEFECTS FIXED + TESTED; NOT DEPLOYED (RESTART NEEDED)
+
+Operator report: "my slate is not comnplete". Diagnosis was read-only (journal
++ state files + `blm_pokerbet.db` `mode=ro`); the running collector was NOT
+restarted and no production DB was written.
+
+### Evidence (live, 2026-12-02)
+
+- `/api/slate` is fed by `blm_v4/state/live_slate.json`, published from the
+event-view capture (`_record_clean` → `_remember_live_row`). A row is dropped
+from the payload as soon as its tracked game is gone or `ended`.
+- `journalctl --user -u blm-collector` (3 h, 410 997 lines): **322**
+  `game ended (disappeared)` lines and **344** `teams inconsistent with slug`
+  lines. Tracked dropped **30 → 24** in the single tick at
+  `12:33:25Z`, ending all six remaining EuroLeague games together
+  (31768662/663/664/665/669/670).
+- Every fast tick in that window carried a **Cyber** (`Basketball/World/…`)
+  event-view URL. The panel snapshot then renders no Betual competition, so
+  every Betual game was absent from `seen_keys` and aged to death.
+- Slate payload at 12:39Z: 25 rows for ~40 tracked live games; EuroLeague
+  10 → 1.
+- Independent, still-open issue: `blm_pokerbet.db` is still corrupt (the
+  2026-12-01 `VACUUM INTO` aborted, `database disk image is malformed`;
+  `PRAGMA integrity_check(games)` raises the same). New Betual `games` rows
+  fail and are logged `DB write deferred (torn DB)`, so
+  `market_observations`/`snapshots` for them fail the `game_id` FK. The
+  event-view capture already records the clean row + live slate row on that
+  path (`_capture_event_state`), which is why the slate has any Betual rows
+  at all. This does NOT need the code fix to be visible; it needs the
+  salvage rebuild swap.
+
+### Changes
+
+`blm_v4/collector.py`
+
+1. `_mark_ended`: a classification whose key is ABSENT from `seen_keys` is
+   no longer aged (`if seen_keys and cls_val not in seen_keys: continue`).
+   Absent = the panel did not render that family at all (missing evidence);
+   a PRESENT key with an empty set still ages and ends normally. A wholly
+   empty map keeps the historical path (the caller never reaches `_mark_ended`
+   without a panel).
+2. `_authoritative_teams`: Betual display names are no longer rebuilt from the
+   URL slug. Every Betual slug ends in `-virtual`, so `slug.endswith(away_slug)`
+   can never hold, and the rewritten side came from `.title()` over a
+   hyphen-stripped slug (`AS Monaco` → `As Monaco`, `BC Zalgiris` →
+   `Bc Zalgiris`, `FC Barcelona` → `Fc Barcelona`). The tracked key then never
+   matched the panel key. Identity is still the event id; the name is the
+   verified scoreboard, else the panel row.
+
+New `tests/test_slate_completeness_2026_12_02.py` (4 tests): absent class is
+not aged; rendered-but-empty class still ends; Betual names keep `AS Monaco`;
+resolved key equals the discovery key.
+
+### Tests run
+
+- `tests/test_slate_completeness_2026_12_02.py` — **4 passed**
+- `tests/test_live_slate_publish_2026_11_30.py` — **5 passed**
+- `tests/test_final_result_recovery.py` — **14 passed** (final-capture contract)
+- `tests/test_panel_discovery_coverage_2026_10_03.py` — **7 passed**
+- `tests/test_capture_efficiency.py`, `tests/test_ws_instance_market.py`,
+  `tests/test_betual_residual_worker_2026_10_04.py` — 43 passed, **8 PRE-EXISTING
+  failures** (missing `_betual_line_drop_times` on stub collectors; reproduced
+  against `git show HEAD:blm_v4/collector.py`).
+
+### Continuation
+
+- The fix only takes effect after `systemctl --user restart blm-collector`.
+  NOT DONE — §5.2 requires operator authorisation, and a restart loads the
+  whole dirty working tree.
+- Full suite NOT run; baseline is 4 pre-existing failures (~10 min).
+- Uncommitted on `fix/persistence-drop-window-2026-11-23`.
+
+## 2026-12-02 08:20 SAST — SALVAGE REBUILD PATH BUILT + TESTED; VIRTUAL-MATCH COHORT AND COHORT-LABELLING FORENSICS; CYBER LINE SLICE
+
+### 1. Salvage rebuild (primary work) — COMPLETE, tests green, NOT DEPLOYED
+
+`VACUUM INTO` aborts on `blm_pokerbet.db` (`database disk image is malformed
+(11)` after 1049 s, 2026-12-01), so the whole 36.9 GB rebuild is lost to one
+unreadable page.
+
+New `scripts/salvage_pokerbet_db.py`: schema → rows → indexes/triggers/sequence;
+rowid ranges bisected down to the individual unreadable rows; **read and write
+on separate connections** (a corrupt page hit inside a write transaction poisons
+the target's `ROLLBACK`/`COMMIT` — found by the tests); constraint failures
+isolated as losses; per-table loss budget; source opened `mode=ro`.
+
+`scripts/rebuild_pokerbet_vacuum.sh` gained `BLM_VACUUM_METHOD=salvage` and
+reuses the quiet window, service stop, WAL checkpoint, swap, rollback and
+restart unchanged. New gate: report status, no aborted table, target
+`quick_check=ok`, losses ≤ `BLM_VACUUM_MAX_LOSS_ROWS` (default **0** = operator
+must authorise after reading the report). `BLM_VACUUM_SALVAGE_BUDGET` (20 000)
+is the copier's per-table discovery budget, not the authorisation.
+
+Tests: `tests/test_salvage_pokerbet_2026_12_02.py` **8 passed** (clean copy,
+torn page, source immutability, overwrite refusal, dry-run, subset, full script
+swap, unauthorised-loss refusal); `tests/test_vacuum_gate_2026_12_01.py`
+**2 passed** (vacuum path unregressed).
+
+Production smoke (read-only): copier ran against the live 36.9 GB file for 4
+tables — `games` 74 222 copied / 1 unusable (rowid 426413), `scorecard_state`
+1, `betual_parse_failures` 0, `game_results` 65 600 then budget-exhausted
+(largely destroyed). Target `quick_check=ok`.
+
+Measured caveat: a torn table **fabricates rows** (`games` served ids 4, 12,
+41–59 with an empty NOT NULL column, differently per query plan), so raw source
+counts are not an equality gate. The report records `source_rows`, `delta`,
+`count_mismatch`, `lost_rowids`; a delta is a logged warning, losses are the
+gate.
+
+Docs: `analysis/pokerbet_salvage_rebuild_2026-12-02.md`.
+
+### 2. Virtual-match cohort (18 games, 18 h, 79 725 line rows)
+
+The cohort is **`Basketball/Virtual Matches/…betual-nba/…-virtual`**, classified
+`BETUAL_NBA` by the family matcher. Every snapshot is a terminal frame (score
+94–91, clock `08:00`, internal elapsed 2400 s = Q4 0:00) from the first capture.
+It never ended because `_mark_ended` only ends a game **absent** from the board
+for 60 s, and the fixtures stayed listed for 18 h; `_infer_status` never saw
+`ended`/`finished`. The four `betual_game_ends` rows are restart/board-flicker
+artefacts (16:14:12 after the 16:10:49 restart, 17:26, 22:42, 05:39:15 when the
+slate left the board); all `disappeared`, `settlement_state=NULL` — no verified
+final ever.
+
+79 725 = **5 315 capture ticks × 15 markets** (key includes `captured_at`, so an
+unchanged ladder is re-inserted every tick). The outlier was pinned by the fast
+event-view loop (every fast-tick URL 16:10–16:15 is 31700219) at 12 s cadence vs
+48 s for siblings.
+
+### 3. Cohort labelling stopped 2026-11-26T13:30:44Z
+
+Not a population change (replaying `resolve_cohort` on the unlabelled rows
+yields 48/308 codes) and not the current `trade_class_for` (only exists from
+2026-12-01, `7dfb02f`). `git log -S 'cohort_code='` shows the label write first
+appears 2026-12-01; before that **no file in `blm_v4/` wrote it**. The server
+runs the worktree `/home/ubuntu/blm-fix-price-mapping` and restarted six times
+13:23–14:10Z on 11-26 (stop-sigterm → SIGKILL); last labelled row 13:30:44Z,
+first after the restarts 14:47:54Z unlabelled, and 259 consecutive rows since.
+`cohort_perf` kept working because `class_perf.measure()` recomputes from raw
+columns, never from `cohort_code` — two sources of truth.
+
+TC-C/TC-W identical rows in `cohort_perf` are **correct for `cumulative`**: it
+credits every cohort a game clears, and no candidate has pace in (1.00, 1.04)
+(`count = 0`), so TC-W and TC-C are co-extensive. `marginal` differs (TC-C 5,
+TC-W 0). Use `marginal` (the default) for per-cohort performance.
+
+Docs: `analysis/virtual_cohort_and_labelling_2026-12-02.md`.
+
+### 4. CYBER_2K26 line slice
+
+137 FINAL games in `blm_metrics_clean.db`; 76 have a line at 60–92 % progress.
+Final on line: slope **1.063 ± 0.109** (consistent with 1.0), MAE **6.59**,
+median 5.5, 48.7 % within ±5, 76.3 % within ±10, mean final 217.3.
+Bands: 200-209 → final 190–220 (avg 204, MAE 5.6); 210-219 → 195–224 (213);
+220-229 → 205–242 (222, MAE 8.2); 230+ → 228–272 (248, MAE 5.0). Every band's
+under-% 95 % CI spans 50 %, so the *level* is usable and the *side* is not
+established. CYBER is excluded from the TC-* cohorts, so line bands are the
+only cohorting available for it.
+
+### 5. Next actions
+
+1. Operator: dry-run `BLM_VACUUM_METHOD=salvage scripts/rebuild_pokerbet_vacuum.sh
+   --dry-run`, read the losses, set `BLM_VACUUM_MAX_LOSS_ROWS`, then run inside
+   the 23:00–00:59 UTC window (services are stopped/restarted by the script).
+2. Exclude `Virtual Matches` from `BETUAL_NBA`, and add a terminal-frame /
+   max-duration guard so a finished listed event cannot be captured for 18 h.
+3. Decide: backfill `cohort_code` 11-27…11-30 from `resolve_cohort`, or start
+   labelling from the current writer and leave history immutable.
+4. `game_results` is largely unreadable — the salvage report quantifies it; do
+   not treat its missing finals as "unknown results".
+
+### Git State
+Branch: `fix/persistence-drop-window-2026-11-23`
+Commit: none made this session
+Remote: `git@github.com:abwarren/BLM.git`
+Push status: not attempted — no operator authorisation this session
+Working tree: dirty (pre-existing `AGENTS.md`, `blm_v4/api.py`,
+`blm_v4/live_analytics/under_alert.py`, `blm_v4/models.py`,
+`prospective_health_history.jsonl`; plus this session's untracked docs)
+Uncommitted files: `scripts/salvage_pokerbet_db.py`,
+`tests/test_salvage_pokerbet_2026_12_02.py`, modified
+`scripts/rebuild_pokerbet_vacuum.sh`, `analysis/pokerbet_salvage_rebuild_2026-12-02.md`,
+`analysis/virtual_cohort_and_labelling_2026-12-02.md`, this STATUS entry
+Next agent should start from: item 5.1 (operator dry-run) or item 5.2.
+
+---
+
 ## 2026-12-01 02:10 SAST — SLATE EMPTY ROOT-CAUSED AND FIXED: BETUAL RESOLUTION MATCHED A VANISHED "BETUAL NBA" SECTION. Z RESTORED TO THE TRAJECTORY MODEL.
 
 ### 1. Why the slate showed nothing (two independent causes)
