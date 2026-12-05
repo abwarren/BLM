@@ -1,3 +1,59 @@
+## 2026-12-05 21:00 SAST — PANEL NOW SHOWS A PROVEN RESULT FOR EVERY QUALIFYING GAME
+
+**Symptom:** operator reported the QUALIFYING BETS panel showed no result
+("—") for the listed games.
+
+**Cause (data, not rendering):** the 2026-11-22 torn tail in
+`blm_pokerbet.db` leaves `game_results` unreadable from ~rowid 19.9 M (newest
+readable result 2026-11-21), and settle/reconcile/scorecard/stats workers fail
+every pass with `database disk image is malformed`. Of the 673 qualifying
+games, 642 carry `clean_games.final_result_status='UNKNOWN'` and exactly **1**
+has a `final_total`. There was no final to render.
+
+**Recovery:** `scripts/backfill_candidate_finals.py` (new, read-only against
+both DBs) asks the authoritative eu-swarm results feed (`get_result_games`,
+sport_id 3 — the same source the PokerBet results page uses) for each fixture
+day in small retried batches, matches on exact `game_id`, and writes
+`candidate_finals.json` (atomically, repo/data root). **673/673 matched.**
+No team-name inference, no snapshot-derived estimates.
+
+**Fix (server tree, commit `22942f3`, pushed):**
+
+- `fixture_context.recorded_finals()` — `game_results` first, results-feed
+sidecar only where the store has no final; instance ids resolve to base.
+- `GET /api/v4/betting/candidate-finals` — whole ledger in one read
+  (`total_games`, `settled`, `finals`).
+- `BettingStore.candidate_game_ids()`.
+- Panel `candidateFinals()` calls the bulk route every 60 s and grades EVERY
+  listed row; the newest-200 cap is gone.
+
+**Corrected results (real finals vs each game's last qualifying line):**
+673 games — **399 UNDER / 274 OVER (59.3 %)**; `PLACED` marker 69/40
+(63.3 %); not placed 330/234 (58.5 %); attempt level 933/640 (59.3 %), no
+pushes. The earlier 70.4 % UNDER figure graded against truncated snapshots
+and is superseded — see `analysis/qualifying_bets_finals_feed_2026-12-05.md`
+(the 2026-12-05 earlier memo is left unedited as dated evidence).
+
+**Tests:** `tests/test_candidate_finals_2026_12_05.py` (4) plus
+`test_qualifying_bets_full_ledger_2026_12_05.py` (2) and
+`test_bet_candidates_2026_11_02.py` (5) = **11 passed**;
+`node --check dashboard.js` OK. Real-shape check with production env:
+**673/673 settled**.
+
+**Runtime:** `blm-server` restarted 20:56 SAST, active; `/healthz` 200;
+`/static/dashboard.js` serves the bulk call; `/api/v4/betting/candidate-finals`
+returns 401 unauthenticated (route registered). Not visually confirmed in an
+authenticated browser — reload while logged in and the result column should
+read UNDER/OVER instead of "—".
+
+**Still broken (PRE-EXISTING, operator-gated):** the torn 37 GB
+`blm_pokerbet.db`; settle/reconcile/scorecard/stats workers keep failing, and
+new games will again have no stored final until it is rebuilt. The sidecar
+only covers the games present when it was generated; re-run the script to
+refresh.
+
+---
+
 ## 2026-12-05 19:30 SAST — QUALIFYING BETS PANEL NOW SHOWS THE FULL GATE LEDGER
 
 **Symptom:** the dashboard's QUALIFYING BETS panel listed **205 of 673**
