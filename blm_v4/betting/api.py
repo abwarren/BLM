@@ -12,6 +12,7 @@ import math
 import hashlib
 import os
 import sqlite3
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -22,7 +23,7 @@ from blm_v4.betting.config import BettingConfig, credentials_present
 from blm_v4.betting import ladder as _ladder
 from blm_v4.betting.executor import evaluate, execute
 from blm_v4.betting.fixture_context import (CONTEXT_FIELDS, bet_line_context,
-                                            fixture_context)
+                                            fixture_context, source_urls)
 from blm_v4.betting.provider import (
     browser_submit_authorized,
     provider_from_config,
@@ -31,6 +32,9 @@ from blm_v4.betting.store import BettingStore
 from blm_v4.betting import command as _command
 from blm_v4.betting import market_heat
 from blm_v4.betting import identity_watch
+from blm_v4.betting import cohort_select as _cohort
+from blm_v4.betting import z_cohort as _z_cohort
+from blm_v4.betting.cohort_units import _sel_config_for
 from blm_v4.betting import stake as _stake
 
 router = APIRouter(prefix="/api/v4/betting", tags=["blm-v4-betting"])
@@ -57,6 +61,10 @@ def configure_betting(store: BettingStore, cfg: BettingConfig,
     try:
         market_heat.load_persisted_override(cfg.db_path)
     except Exception:            # a broken store must not stop the API wiring
+        pass
+    try:
+        _cohort.load_persisted_override(cfg.db_path)
+    except Exception:            # default mode on a broken store
         pass
     if live_payload_fn is not None:
         _live_payload_fn = live_payload_fn
@@ -119,6 +127,12 @@ def betting_status() -> dict:
     if stats["verifiable"] and limit is not None:
         remaining = max(0.0, round(limit - stats["amount"], 2))
 
+    # Recent executions + the canonical fixture URL for each GameId, so the
+    # panel can link the id to the fixture the board recorded (never a URL
+    # inferred from the id).
+    recent = [_public_execution(r) for r in store.recent(25)]
+    _attach_source_urls(recent, cfg)
+
     # In DRY_RUN the stake totals are SIMULATED EXPOSURE — no real money
     # has moved.  The mandate (§8) requires the two to never be mixed.
     # ``amount_real`` is always R0.00 in DRY_RUN; ``amount_simulated``
@@ -155,7 +169,11 @@ def betting_status() -> dict:
         "ladder_step": _ladder.step_units(),
         "ladder_factor": _ladder.factor(),
         **_ladder_live_state(store, cfg),
-        "max_stake_units": 1.0,
+        # The per-bet money cap expressed in units at the CURRENT unit price
+        # (operator ruling 2026-11-26: "1 unit" is the variable amount, not a
+        # ceiling; cfg.max_stake_per_bet — R2 000 — is the binding bound).
+        "max_stake_units": (round(cfg.max_stake_per_bet / unit_price, 4)
+                            if (cfg.max_stake_per_bet and unit_price) else None),
         "max_stake_per_bet": cfg.max_stake_per_bet,
         "max_bets_per_day": cfg.max_bets_per_day,
         "max_daily_exposure": limit,
@@ -165,12 +183,18 @@ def betting_status() -> dict:
         "provider_balance": _balance_now(),
         "today": today_block,
         "credentials": credentials_present(),   # booleans ONLY
-        "recent": [_public_execution(r) for r in store.recent(25)],
+        "recent": recent,
         # The MARKET-HEAT operator switch + the live verdict behind it — the
         # SAME module the arming lane calls (120 s cache, fail-open).  A status
         # read must never fail on it.
         "market_heat_enabled": market_heat.enabled(),
         "market_heat": _market_heat_payload(),
+        # Cohort selector: the PERSISTED mode and z-layer arming state the
+        # three buttons render.  Never guess a value from the UI.
+        "cohort_mode": _cohort.get(),
+        "z_cohort_enabled": _z_cohort.enabled(),
+        "z_cohort_floor": _z_cohort.z_floor(),
+        "cohort_layers": _cohort_status(_require()[0]),
         # Identity-guard health.  A non-zero count means the browser went blind
         # inside a bet window and the claim was refused — an operational fault
         # the dashboard must surface, never a number to hide in the ledger.
@@ -185,6 +209,26 @@ def betting_status() -> dict:
         # candidates it can never execute (2026-11-26: 118 of 123 passes).
         "burned_checkpoints_today": store.burned_checkpoints_today(),
     }
+
+
+def _cohort_status(store) -> list[dict]:
+    """Persisted ON/OFF + unit size for each overlay layer.  Never raises."""
+    out = []
+    for layer in _cohort.LAYERS:
+        cfg = _cohort.layer_config(layer)
+        try:
+            e = store.get_config(_cohort.layer_enabled_key(layer), None)
+            u = store.get_config(_cohort.layer_units_key(layer), None)
+            if e is not None:
+                cfg["enabled"] = str(e).strip().lower() in ("1", "true", "yes", "on")
+            if u is not None:
+                parsed = float(u)
+                if parsed > 0:
+                    cfg["units"] = parsed
+        except Exception:
+            pass
+        out.append(cfg)
+    return out
 
 
 def _market_heat_payload() -> dict:
@@ -292,6 +336,26 @@ def set_game_auto_bet(game_id: str, payload: dict) -> dict:
     return {"game_id": game_id,
             "game_auto_bet_enabled": store.is_game_enabled(game_id),
             "global_auto_bet_enabled": store.is_enabled()}
+
+
+def _attach_source_urls(rows: list[dict], cfg: BettingConfig) -> None:
+    """Attach the canonical PokerBet event URL to ledger rows.
+
+    The dashboard only links a GameId to its fixture when the server supplies
+    the URL the board published for that game: the competition path is part
+    of the URL, so a link built from the numeric id alone can open a
+    DIFFERENT fixture.  A game with no recorded URL gets ``None`` and the
+    panel renders a plain id — never a guessed link.
+    """
+    if not rows or not cfg.db_path:
+        return
+    try:
+        urls = source_urls(Path(cfg.db_path).parent,
+                           [r.get("game_id") for r in rows])
+    except Exception:      # a link is presentation: never fail the ledger
+        urls = {}
+    for row in rows:
+        row["source_url"] = urls.get(str(row.get("game_id")))
 
 
 def _attach_fixture_context(rows: list[dict], cfg: BettingConfig) -> None:
@@ -402,15 +466,36 @@ def betting_candidates(limit: int = 50) -> dict:
     nothing was placed.
     """
     store, _cfg = _require()
-    rows = store.candidates_recent(limit=max(1, min(int(limit), 500)))
+    recent = store.candidates_recent(limit=max(1, min(int(limit), 500)))
     today = store.candidates_recent(limit=500, day=_utc_day())
+    # EVERY game that ever cleared the gate, not just the newest page of
+    # decision rows (operator directive 2026-11-02).  The window above is
+    # merged in afterwards so recent fixtures keep their per-attempt rows
+    # for the panel's dropdown, while older games never fall off.
+    merged = {str(r.get("id")): r
+              for r in store.candidates_latest_per_game(limit=5000)}
+    for r in recent:
+        merged.setdefault(str(r.get("id")), r)
+    rows = sorted(merged.values(), key=lambda r: r.get("id") or 0,
+                  reverse=True)
+    # one canonical PokerBet URL per qualifying game, so the panel's GameId
+    # opens THAT fixture (both lists: the head row may come from either)
+    _attach_source_urls(rows, _cfg)
+    _attach_source_urls(today, _cfg)
     gids = sorted({str(r["game_id"]) for r in rows}
                   | {str(r["game_id"]) for r in today})
+    placed = store.placed_executions_for(gids)
+    # the panel's head row can BE the placed execution, so that map carries
+    # the same canonical URL as the decision rows
+    _attach_source_urls(list(placed.values()), _cfg)
     return {
         "candidates": rows,
         "limit": max(1, min(int(limit), 500)),
         "today": today,
-        "placed": store.placed_executions_for(gids),
+        "placed": placed,
+        # distinct fixtures across the FULL ledger, so the panel can show
+        # that the list is complete rather than windowed
+        "total_games": len({str(r.get("game_id")) for r in rows}),
     }
 
 
@@ -581,11 +666,16 @@ def manual_bet(payload: dict) -> dict:
         raise HTTPException(status_code=409, detail="configured unit is unavailable")
     if unit < cfg.min_unit_price or unit > cfg.max_unit_price:
         raise HTTPException(status_code=409, detail="configured unit is outside the server limit")
-    if stake > unit:
-        raise HTTPException(status_code=400, detail="stake exceeds one configured unit")
+    # "1 unit" is the variable amount (unit_price), not a ceiling (operator
+    # ruling 2026-11-26).  The manual stake may be several units; the money
+    # bound is the same per-bet maximum the executor enforces.
+    if cfg.max_stake_per_bet is None:
+        raise HTTPException(status_code=409,
+                            detail="per-bet maximum is not configured")
+    if stake > cfg.max_stake_per_bet:
+        raise HTTPException(status_code=400,
+                            detail="stake exceeds the per-bet maximum")
     units = stake / unit
-    if units > 1.0:
-        raise HTTPException(status_code=400, detail="ONE_UNIT_MAXIMUM")
 
     # Resolve a prior logical request before checking current market
     # freshness: a lost HTTP response must return its ledger outcome, never
@@ -713,6 +803,46 @@ def manual_bet(payload: dict) -> dict:
             "duplicate": False, "result": outcome}
 
 
+@router.post("/restart")
+def betting_restart() -> dict:
+    """OPERATOR RESTART BUTTON (directive 2026-11-26).
+
+    Restarts the ``blm-server`` unit.  Three guards, because a restart is the one
+    button that can strand live money:
+
+    * REFUSED while an execution is PENDING or SUBMITTING — a restart in that
+      window orphans a submission the provider may still accept.
+    * REFUSED inside a 120 s cooldown, so an impatient double-click cannot become
+      a restart loop on a live collector.
+    * AUDITED before the restart is issued; the audit row is the only evidence
+      that survives the process that wrote it.
+
+    The restart itself is issued DETACHED: this process is about to be killed by
+    the unit manager, so a blocking call would be cut off mid-restart.
+    """
+    store, cfg = _require()
+    now = datetime.now(timezone.utc)
+    last = store.get_config("last_restart_utc", "")
+    if last:
+        try:
+            age = (now - datetime.fromisoformat(last.replace("Z", "+00:00"))).total_seconds()
+        except ValueError:
+            age = None
+        if age is not None and age < 120:
+            raise HTTPException(status_code=429, detail="restart_cooldown")
+    counts = store.today_status_counts().get("counts", {}) or {}
+    in_flight = int(counts.get("PENDING", 0)) + int(counts.get("SUBMITTING", 0))
+    if in_flight:
+        raise HTTPException(status_code=409,
+                            detail=f"{in_flight} executions in flight — restart refused")
+    store.set_config("last_restart_utc", now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    store.audit("operator_restart", reason="frontend",
+                details={"dry_run": cfg.dry_run})
+    subprocess.Popen(["systemctl", "--user", "restart", "blm-server"],
+                     start_new_session=True, close_fds=True)
+    return {"restarting": True, "requested_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 @router.post("/settings")
 def betting_settings(payload: dict) -> dict:
     """Update frontend-settable settings: the kill switch and unit price.
@@ -757,6 +887,60 @@ def betting_settings(payload: dict) -> dict:
         market_heat.apply_override(heat_on)
         store.audit("market_heat_switch", reason="frontend",
                     details={"enabled": heat_on, "dry_run": cfg.dry_run})
+
+    if "cohort_mode" in payload:
+        # COHORT SELECTOR: STRENGTH / Z_ONLY / BOTH.  A policy flip only;
+        # it never places a bet or changes any limit.  Strict validation —
+        # junk is a 400 and the persisted row is untouched.  Audited.
+        wanted = _cohort.normalize(payload["cohort_mode"])
+        if wanted is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"cohort_mode must be one of {list(_cohort.VALID)}")
+        store.set_config(_cohort.MODE_KEY, wanted)
+        _cohort.apply_override(wanted)
+        store.audit("cohort_mode_switch", reason="frontend",
+                    details={"mode": wanted, "dry_run": cfg.dry_run})
+
+    if "cohort_layer" in payload:
+        # INDEPENDENT OVERLAY: {layer, enabled?, units?}.  Policy only —
+        # never places/resizes a bet here; the unit takes effect on the next
+        # pass through the qualification block.  Strict validation + audit.
+        raw = payload["cohort_layer"]
+        if not isinstance(raw, dict):
+            raise HTTPException(status_code=400,
+                                detail="cohort_layer must be an object")
+        layer = raw.get("layer")
+        if layer not in _cohort.LAYERS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"cohort_layer.layer must be one of {list(_cohort.LAYERS)}")
+        details = {"layer": layer, "dry_run": cfg.dry_run}
+        if "enabled" in raw:
+            val = raw["enabled"]
+            if val not in ("ON", "OFF", True, False):
+                raise HTTPException(status_code=400,
+                                    detail="enabled must be ON or OFF")
+            on = val in ("ON", True)
+            store.set_config(_cohort.layer_enabled_key(layer),
+                             "true" if on else "false")
+            details["enabled"] = on
+        if "units" in raw:
+            val = raw["units"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)):
+                raise HTTPException(status_code=400,
+                                    detail="units must be a number")
+            try:
+                number = float(val)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400,
+                                    detail="units must be a number")
+            if not math.isfinite(number) or number <= 0:
+                raise HTTPException(status_code=400,
+                                    detail="units must be positive")
+            store.set_config(_cohort.layer_units_key(layer), str(number))
+            details["units"] = number
+        store.audit("cohort_layer_switch", reason="frontend", details=details)
 
     if "ladder_wins" in payload:
         raw = payload["ladder_wins"]

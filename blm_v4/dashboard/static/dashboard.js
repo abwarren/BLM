@@ -1136,7 +1136,7 @@ function q3HistoryRowHTML(rec) {
   const ocClass = alertOutcomeClass(rec.outcome);
   return `
     <li class="al-row${running ? "" : " al-resolved"}${ocClass ? " " + ocClass : ""}">
-      <div class="al-ident">[Q3 BREAK] ${esc(rec.league)} | Game ${esc(rec.game_id)}${rec.triggered_at ? ` <span class="alc-ts">${fmtTime(rec.triggered_at)}</span>` : ""}</div>
+      <div class="al-ident">[Q3 BREAK] ${esc(rec.league)} | Game ${gameIdLinkHTML(rec.game_id, gameSourceUrl(rec.game_id))}${rec.triggered_at ? ` <span class="alc-ts">${fmtTime(rec.triggered_at)}</span>` : ""}</div>
       ${(rec.home_team || rec.away_team)
         ? `<div class="al-ident al-teams">${esc(rec.home_team)} vs ${esc(rec.away_team)}</div>` : ""}
       ${rec.alert_rule !== Q3B_ALERT_RULE_ID
@@ -1522,7 +1522,30 @@ function closeUnderAlert(id, act, game, now) {
   saveAlertHistory();
 }
 
-const alertIdent = (r) => `${esc(r.league)} | Game ${esc(r.game_id)}`;
+// ---- clickable game id -------------------------------------------------------
+// Link only when the live payload has this fixture's canonical PokerBet URL.
+// Constructing an event URL from the numeric id alone needs the correct
+// competition path too; a hardcoded path can silently open a different fixture.
+function gameUrlFor(gameId, sourceUrl) {
+  const u = String(sourceUrl || "").trim();
+  if (!/^https?:\/\//i.test(u)) return "";
+  return u;
+}
+function gameIdLinkHTML(gameId, sourceUrl, label) {
+  const text = label == null ? String(gameId == null ? "" : gameId) : String(label);
+  const url = gameUrlFor(gameId, sourceUrl);
+  if (!url) return esc(text);
+  return `<a class="gid-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer"`
+    + ` title="open game ${esc(String(gameId == null ? "" : gameId))} on PokerBet">${esc(text)}</a>`;
+}
+// the live game object for an alert/ledger record (source_url lives there)
+function gameSourceUrl(gameId) {
+  try {
+    const g = typeof alertGameLookup === "function" ? alertGameLookup({ game_id: gameId }) : null;
+    return g && g.source_url ? g.source_url : "";
+  } catch (e) { return ""; }
+}
+const alertIdent = (r) => `${esc(r.league)} | Game ${gameIdLinkHTML(r.game_id, gameSourceUrl(r.game_id))}`;
 
 /* ── LIVE ALERTS — compact rows ─────────────────────────────────────────
    The panel answers "what is firing NOW" and sits directly above the game
@@ -1661,7 +1684,7 @@ function historyRowHTML(rec) {
           ? `<span class="al-teams">${esc(rec.home_team)} vs ${esc(rec.away_team)}</span>` : ""}
         ${rec.triggered_at ? `<span class="alc-ts">${fmtTime(rec.triggered_at)}</span>` : ""}
       </div>
-      <div class="al-ident">[${rec.checkpoint}%] ${esc(rec.league)} | Game ${esc(rec.game_id)}</div>
+      <div class="al-ident">[${rec.checkpoint}%] ${esc(rec.league)} | Game ${gameIdLinkHTML(rec.game_id, gameSourceUrl(rec.game_id))}</div>
       ${rec.alert_rule !== ALERT_RULE_ID
         ? `<div class="al-audit">AUDIT · triggered under the superseded condition — not a validated alert under the current rule</div>` : ""}
       ${(rec.refire_count)
@@ -4063,9 +4086,9 @@ function execStateWord(raw) {
 function traceHTML(g, exec, bstate) {
   const st = execStateWord((exec && (exec.execution_state || exec.status))
     || (bstate && bstate.state) || "UNKNOWN");
-  const chain = (label, value, cls) =>
+  const chain = (label, value, cls, raw) =>
     `<span class="tr-step ${cls || ""}" title="${label}">`
-      + `<span class="tr-k">${label}</span><span class="tr-v">${esc(value)}</span></span>`;
+      + `<span class="tr-k">${label}</span><span class="tr-v">${raw ? value : esc(value)}</span></span>`;
   const timing = [];
   if (exec) {
     if (exec.requested_at_utc) timing.push(`req ${(exec.requested_at_utc || "").replace("T", " ").slice(11, 19)}`);
@@ -4078,7 +4101,7 @@ function traceHTML(g, exec, bstate) {
     || (bstate && bstate.blocked_reason) || "";
   return `<div class="tr-chain">
     ${chain("ALERT", exec && exec.alert_id ? exec.alert_id : "–", "tr-alert")}
-    ${chain("GAME", `${g.game_id}${(g.home_team || g.away_team) ? ` · ${g.home_team || "–"} vs ${g.away_team || "–"}` : ""}`)}
+    ${chain("GAME", `${gameIdLinkHTML(g.game_id, g.source_url)}${(g.home_team || g.away_team) ? ` · ${esc(g.home_team || "–")} vs ${esc(g.away_team || "–")}` : ""}`, "", true)}
     ${chain("SIGNAL", exec ? `${exec.market || "TOTAL"} ${exec.selection || "–"}` : "–")}
     ${chain("LINE", exec ? (exec.line != null || exec.price != null ? num1(exec.line != null ? exec.line : exec.price) : "–") : "–")}
     ${chain("EXECUTION", exec && exec.execution_id ? exec.execution_id : "–", "tr-exec")}
@@ -4229,6 +4252,44 @@ function abStatusHTML(st) {
     stopBtn.classList.toggle("is-off", st.enabled !== true);
     stopBtn.textContent = st.enabled === true ? "\u25A0 STOP" : "\u25A0 STOPPED";
   }
+  // ── HEAT (market-heat guardrail switch) ────────────────────
+  // Server-owned policy switch: painted from this same status read, enabled
+  // under the same gate as the other money controls.  It never places a bet.
+  const heatBtn = $("abHeat");
+  const heat = st.market_heat || {};
+  if (heatBtn) {
+    heatBtn.disabled = false;
+    const heatOn = heat.enabled !== false;
+    heatBtn.classList.toggle("is-off", !heatOn);
+    heatBtn.textContent = !heatOn ? "HEAT: OFF"
+      : (heat.tripped === true ? "HEAT: PAUSED" : "HEAT: ON");
+    heatBtn.title = !heatOn
+      ? "MARKET-HEAT guardrail OFF — arming is not paused by market heat. Click to turn it back on."
+      : (heat.tripped === true
+          ? `MARKET-HEAT guardrail PAUSED arming — ${heat.text || "unders are being beaten"}. Click to turn it off.`
+          : `MARKET-HEAT guardrail ON — ${heat.text || "market is within the 45% band"}. Click to turn it off.`);
+  }
+  // ── COHORT overlays: independent toggles + per-layer unit sizes ───
+  const layers = st.cohort_layers || [];
+  document.querySelectorAll(".cohort-toggle").forEach(t => {
+    const cfg = layers.find(c => c.layer === t.dataset.layer);
+    t.disabled = false;
+    t.checked = cfg ? cfg.enabled === true : false;
+  });
+  document.querySelectorAll(".cohort-units").forEach(u => {
+    const cfg = layers.find(c => c.layer === u.dataset.layer);
+    u.disabled = false;
+    if (document.activeElement !== u && cfg) u.value = cfg.units;
+  });
+  const cstate = $("abCohortState");
+  if (cstate) {
+    const zOn = st.z_cohort_enabled === true;
+    cstate.textContent = zOn ? "z ON" : "z BLOCKED";
+    cstate.title = zOn
+      ? `z master layer armed; floor > ${st.z_cohort_floor ?? 1}`
+      : "z layer DISARMED — set AUTOBET_Z_COHORT_ENABLED=true and restart to arm";
+    cstate.style.color = zOn ? "var(--muted)" : "var(--amber)";
+  }
   $("abSwitchLabel").textContent =
     `AUTO BETTING: ${st.enabled ? "ON" : "OFF"}${st.dry_run ? " (DRY RUN)" : ""}`;
   const up = $("abUnitPrice");
@@ -4298,7 +4359,7 @@ function abStatusHTML(st) {
             : ""));
       return `
       <li class="ab-exec st-${esc(statusLower)}">
-        <span class="ab-game" title="game ID">${esc(r.game_id || "")}</span>
+        <span class="ab-game" title="game ID">${gameIdLinkHTML(r.game_id, r.source_url)}</span>
         <span class="ab-alert muted" title="alert ID">${esc(r.alert_id ? `A:${r.alert_id}` : "")}</span>
         <span class="ab-chk muted">${esc(r.checkpoint != null ? "@" + r.checkpoint + "%" : "")}</span>
         <span title="direction/selection">${esc(r.selection || "")}</span>
@@ -4362,6 +4423,12 @@ function alertTradableArmed(games) {
 async function refreshBettingStatus() {
   try {
     const resp = await fetch(`${BETTING_API}/status`);
+    // keep the MODE buttons honest: paint from the served payload, never from
+    // the click that was sent
+    try {
+      const _pj = resp.clone();
+      _pj.json().then((s) => { if (s && s.cohort_mode) paintCohortMode(s.cohort_mode); }).catch(() => {});
+    } catch (_) {}
     if (!resp.ok) return;
     state.betting = await resp.json();
     abStatusHTML(state.betting);
@@ -4369,6 +4436,58 @@ async function refreshBettingStatus() {
     loadCandidates();
     if (state.lastPayload) renderCards(state.lastPayload);
   } catch (_) { /* betting panel is best-effort; never breaks the board */ }
+}
+
+/* The settled final for each candidate's game, from the SAME block the
+   RESULTED ALERTS panel settles on (GET /api/v4/alert-outcomes).  The server
+   clamps the id list at 200, so ask in chunks of 195.  Absence is not a
+   verdict: a game with no settled final simply carries no number here. */
+// A settled final is IMMUTABLE, but the endpoint costs the server a snapshot-tail
+// scan per id.  The board refreshes every few seconds, so the SAME ids were being
+// re-scanned on every pass — measured 2026-11-22: those scans took up to 6 min
+// each and exhausted the server's 40-thread pool, which stalled every /static/*
+// asset (the dashboard could not load at all).  Cache per page load and only ask
+// again — at most once a minute — for ids whose final is not known yet.
+const _finalsCache = new Map();      // game_id -> settled final_total
+let _finalsAskedAt = 0;
+const FINALS_RETRY_MS = 60000;
+
+async function candidateFinals(rows) {
+  const out = {};
+  for (const [g, v] of _finalsCache) out[g] = v;
+  const ids = [...new Set((rows || []).map((r) => String(r.game_id || "")).filter(Boolean))]
+    .filter((g) => !_finalsCache.has(g));
+  if (!ids.length || Date.now() - _finalsAskedAt < FINALS_RETRY_MS) return out;
+  _finalsAskedAt = Date.now();
+  for (let i = 0; i < ids.length; i += 195) {
+    const chunk = ids.slice(i, i + 195);
+    try {
+      const resp = await fetch(API_ALERT_OUTCOMES(chunk), { cache: "no-store" });
+      if (!resp.ok) continue;
+      const body = await resp.json();
+      for (const [gid, oc] of Object.entries(body.outcomes || {})) {
+        if (oc && oc.final_total != null && isFinite(oc.final_total)) {
+          out[gid] = oc.final_total;
+          _finalsCache.set(gid, oc.final_total);   // settled: never ask again
+        }
+      }
+    } catch (_) { /* the panel is best-effort — a failed lookup never breaks it */ }
+  }
+  return out;
+}
+
+/* final vs THIS ROW's line — the row's own executable line, never the live one.
+   No settled final, or no line on the row, is a dash: the panel refuses to
+   imply a result it cannot prove. */
+function candidateResult(row, finals) {
+  const fin = finals[String((row && row.game_id) || "")];
+  const line = row ? row.line : null;
+  if (fin == null || !isFinite(fin) || line == null || !isFinite(line)) {
+    return { word: "—", cls: "ab-res-none" };
+  }
+  if (fin < line) return { word: "UNDER", cls: "ab-res-under" };
+  if (fin > line) return { word: "OVER", cls: "ab-res-over" };
+  return { word: "PUSH", cls: "ab-res-push" };
 }
 
 /* ── QUALIFYING BETS (operator directive 2026-11-02) ─────────────────────
@@ -4380,28 +4499,136 @@ async function loadCandidates() {
   const list = $("abCandList");
   if (!list) return;
   try {
-    const resp = await fetch(`${BETTING_API}/candidates?limit=40`);
+    const resp = await fetch(`${BETTING_API}/candidates?limit=500`);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const body = await resp.json();
     const rows = body.candidates || [];
     const today = body.today || [];
+    const placed = body.placed || {};
+    // Settled finals, from the ONE outcome authority.  The endpoint scans
+    // ~0.85 s per UNCACHED id (measured on prod), so grading the whole ledger
+    // would stall the server's thread pool; the result column therefore
+    // covers the NEWEST 200 fixtures, which are the ones at the top of this
+    // list.  Older rows stay listed and render "—" rather than blocking.
+    const finalsRows = [];
+    const _finGames = new Set();
+    for (const r of rows.concat(today)) {
+      const g = String(r.game_id || "");
+      if (!_finGames.has(g)) {
+        if (_finGames.size >= 200) continue;
+        _finGames.add(g);
+      }
+      finalsRows.push(r);
+    }
+    const finals = await candidateFinals(finalsRows);
+    // ── ONE LINE PER FIXTURE (operator directive 2026-11-19) ──
+    // The ledger holds one row per decision (game × progress band × attempt),
+    // so a single game repeats for every tick it stayed qualified.  The panel
+    // shows ONE line per unique game id; the other entries live under that
+    // fixture's dropdown.
+    //
+    // PLACEMENT IS AN EXECUTION FACT, not a decision row: `placed` carries the
+    // newest PLACED execution per game (poll worker and manual placements
+    // never write a candidates row).  A fixture with a CONFIRMED execution
+    // (ACCEPTED — the bookmaker's own receipt is on file) is shown PLACED with
+    // THAT execution's sealed line/price/stake — never a later decision row's,
+    // and never "NOT PLACED" just because the decision row for the bet itself
+    // fell outside the window.  A SUBMITTED execution carries NO receipt: the
+    // slip was SENT and is UNCONFIRMED, so it is never rendered as PLACED.
+    const seenIds = new Set(rows.map((r) => r.id));
+    const all = rows.concat(today.filter((r) => !seenIds.has(r.id)))
+      .sort((a, b) => Number(b.id) - Number(a.id));
+    const byGame = new Map();
+    for (const r of all) {
+      const gid = String(r.game_id || "");
+      if (!byGame.has(gid)) byGame.set(gid, []);
+      byGame.get(gid).push(r);
+    }
+    // A dry-run execution (WOULD_BET) is never a placement, even when its
+    // status reads ACCEPTED: the provider is the simulator and its reference
+    // starts with "dryrun-".  Both markers are honoured when the API ships
+    // them (`execution_state`, `provider_ref` are additive).
+    const CONFIRMED_STATES = ["ACCEPTED", "SETTLED", "PUSHED"];
+    const groups = [...byGame.entries()].map(([gid, entries]) => {
+      const bet = placed[gid] || null;
+      const betState = String((bet && bet.status) || "").toUpperCase();
+      const betExec = String((bet && bet.execution_state) || "").toUpperCase();
+      const betRef = String((bet && bet.provider_ref) || "");
+      const dryRun = !!bet && (betExec === "WOULD_BET" || /^dryrun-/i.test(betRef));
+      // a simulator row is simulation evidence, not placement evidence
+      const exec = dryRun ? null : bet;
+      const confirmed = !!exec && CONFIRMED_STATES.indexOf(betState) >= 0;
+      const unconfirmed = !!exec && betState === "SUBMITTED";
+      const placedRow = entries.find((r) =>
+        String(r.outcome || "").toUpperCase() === "PLACED") || null;
+      const staked = entries.find((r) =>
+        r.stake_amount != null && isFinite(r.stake_amount)) || null;
+      let row = placedRow || staked || entries[0];
+      // the execution ledger outranks a decision row whenever it is newer,
+      // when no decision row ever recorded the placement at all, or when the
+      // execution is still UNCONFIRMED (the frozen PLACED decision row would
+      // otherwise repeat a placement the book never confirmed)
+      if (exec && (!placedRow || exec.at_utc > placedRow.at_utc || !confirmed)) {
+        row = {
+          game_id: gid, outcome: confirmed ? "PLACED" : "NOT_PLACED", reason: "",
+          line: exec.line, price: exec.price,
+          stake_amount: exec.stake_amount, at_utc: exec.at_utc,
+          progress_pct: null, execution_id: exec.execution_id,
+          execution_state: exec.status, _fromExecution: true,
+          source_url: exec.source_url,
+        };
+      }
+      return { gid, entries, row, confirmed, unconfirmed };
+    });
     const head = $("abCandHead");
     if (head) {
-      head.textContent = `${rows.length} shown · ${today.length} today · ` +
-        `${today.filter((r) => String(r.outcome).toUpperCase() === "PLACED").length} placed`;
+      const todayGames = new Set(today.map((r) => String(r.game_id || "")));
+      const nPlaced = groups.filter((g) => g.confirmed).length;
+      const nUnconf = groups.filter((g) => g.unconfirmed).length;
+      head.textContent = `${groups.length} games · ${todayGames.size} today · ` +
+        `${nPlaced} placed` + (nUnconf ? ` · ${nUnconf} unconfirmed` : "");
     }
-    list.innerHTML = rows.length ? rows.map((r) => {
-      const placed = String(r.outcome || "").toUpperCase() === "PLACED";
-      return `<li class="ab-exec ${placed ? "st-accepted" : "st-blocked"}">
-        <span class="ab-game" title="game ID">${esc(r.game_id || "")}</span>
-        <span class="ab-status">${placed ? "PLACED" : "NOT PLACED"}</span>
+    const entryLine = (r, unconfirmedGame) => {
+      const p = String(r.outcome || "").toUpperCase() === "PLACED";
+      const word = p ? (unconfirmedGame ? "UNCONFIRMED" : "PLACED") : "NOT PLACED";
+      return `<li class="ab-cand-entry">
+        <span class="muted">${esc((r.at_utc || "").replace("T", " ").slice(0, 19))}</span>
+        <span title="${p && unconfirmedGame ? "sent to PokerBet — no bookmaker receipt" : ""}">${word}</span>
+        <span class="al-num" title="UNDER price">${r.price != null ? num1(r.price) : "–"}</span>
+        <span class="al-num" title="line">${r.line != null ? num1(r.line) : "–"}</span>
+        <span class="muted" title="progress">${r.progress_pct != null ? num1(r.progress_pct) + "%" : ""}</span>
+        <span class="al-num" title="stake">${r.stake_amount != null ? money(r.stake_amount) : "–"}</span>
+        <span class="muted">${esc(r.reason || "")}</span>
+      </li>`;
+    };
+    list.innerHTML = groups.length ? groups.map(({ entries, row: r, confirmed, unconfirmed }) => {
+      const res = candidateResult(r, finals);
+      const statusWord = confirmed ? "PLACED"
+        : (unconfirmed ? "UNCONFIRMED" : "NOT PLACED");
+      const statusCls = confirmed ? "st-accepted"
+        : (unconfirmed ? "st-submitted" : "st-blocked");
+      const execTitle = r._fromExecution
+        ? (confirmed
+          ? `placed execution ${r.execution_id || ""} (${r.execution_state || ""}) — bookmaker receipt on file`
+          : `execution ${r.execution_id || ""} (${r.execution_state || ""}) — sent to PokerBet, NO bookmaker receipt: not confirmed placed`)
+        : "status";
+      const headHTML = `<span class="ab-game" title="game ID">${gameIdLinkHTML(r.game_id, r.source_url)}</span>
+        <span class="ab-status" title="${esc(execTitle)}">${statusWord}</span>
+        <span class="al-num ab-result ${res.cls}" title="settled final vs this row's line">${res.word}</span>
         <span class="al-num" title="UNDER price">${r.price != null ? num1(r.price) : "–"}</span>
         <span class="al-num" title="line">${r.line != null ? num1(r.line) : "–"}</span>
         <span class="muted" title="progress">${r.progress_pct != null ? num1(r.progress_pct) + "%" : ""}</span>
         <span class="al-num" title="stake">${r.stake_amount != null ? money(r.stake_amount) : "–"}</span>
         <span class="muted ab-reason" title="reason">${esc(r.reason || "")}</span>
-        <span class="muted">${esc((r.at_utc || "").replace("T", " ").slice(0, 19))}</span>
-      </li>`;
+        <span class="muted">${esc((r.at_utc || "").replace("T", " ").slice(0, 19))}</span>`;
+      const others = entries.filter((x) => x !== r)
+        .map((x) => entryLine(x, unconfirmed)).join("");
+      if (!others) return `<li class="ab-exec ${statusCls}">${headHTML}</li>`;
+      return `<li class="ab-cand-group"><details>
+        <summary class="ab-exec ${statusCls}">${headHTML}
+          <span class="ab-cand-count">${entries.length} entries ▾</span></summary>
+        <ul class="ab-cand-entries">${others}</ul>
+      </details></li>`;
     }).join("") : '<li class="alerts-empty">No qualifying bets yet</li>';
   } catch (err) {
     list.innerHTML = `<li class="alerts-empty">Candidates unavailable: ${esc(err.message)}</li>`;
@@ -4422,7 +4649,7 @@ async function loadBettingHistory() {
     const body = await response.json();
     list.innerHTML = body.executions.length ? body.executions.map((r) =>
       `<li class="ab-exec st-${esc(String(r.status || "UNKNOWN").toLowerCase())}">
-        <span class="ab-game">${esc(r.game_id)}</span><span>${esc(r.alert_id || "")}</span>
+        <span class="ab-game">${gameIdLinkHTML(r.game_id, r.source_url)}</span><span>${esc(r.alert_id || "")}</span>
         <span>${esc(r.execution_id || "")}</span><span>${esc(r.market || "TOTAL")} ${esc(r.selection || "")} @ ${num1(r.line)}</span>
         <span>${esc(r.execution_state || r.status || "UNKNOWN")}</span>
         <span>${esc(r.provider_ref || "")}</span><span>${esc(r.error_message || r.rejection_reason || "")}</span>
@@ -4585,6 +4812,37 @@ $("grid").addEventListener("click", async (ev) => {
   } finally { button.disabled = false; }
 });
 
+/* COHORT overlays: four independent ON/OFF toggles, each with its own unit
+   size.  Persistence + audit happen server-side; no bet is placed here. */
+async function sendCohortLayer(payload, el) {
+  el.disabled = true;
+  try {
+    const resp = await fetch(`${BETTING_API}/settings`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      console.warn("cohort layer refused", resp.status, body.detail || "");
+    }
+  } catch (_) {}
+  refreshBettingStatus();
+  setTimeout(refreshBettingStatus, 1200);
+}
+document.querySelectorAll(".cohort-toggle").forEach(t => {
+  t.addEventListener("change", () => {
+    sendCohortLayer({ cohort_layer: { layer: t.dataset.layer,
+                    enabled: t.checked ? "ON" : "OFF" } }, t);
+  });
+});
+document.querySelectorAll(".cohort-units").forEach(u => {
+  u.addEventListener("change", () => {
+    const v = parseFloat(u.value);
+    if (!isFinite(v) || v <= 0) { refreshBettingStatus(); return; }
+    sendCohortLayer({ cohort_layer: { layer: u.dataset.layer, units: v } }, u);
+  });
+});
+
 $("abSwitch").addEventListener("change", async (ev) => {
   const want = ev.target.checked ? "ON" : "OFF";
   ev.target.disabled = true;
@@ -4618,6 +4876,32 @@ if (_stopBtn) _stopBtn.addEventListener("click", async () => {
   setTimeout(refreshBettingStatus, 1200);   // re-read after the write lands
 });
 
+/* HEAT — the market-heat guardrail switch.  Same audited endpoint as the kill
+   switch: POST /settings {market_heat:"ON"|"OFF"} -> betting_config row +
+   a `market_heat_switch` bet_audit row, so it survives a restart.  It changes
+   only the global pause policy — every per-game gate still applies. */
+const _heatBtn = $("abHeat");
+if (_heatBtn) _heatBtn.addEventListener("click", async () => {
+  const st = (state.betting && state.betting.market_heat) || {};
+  const on = st.enabled !== false;
+  const next = on ? "OFF" : "ON";
+  const msg = next === "OFF"
+    ? "Turn the MARKET-HEAT guardrail OFF?\n\nArming will no longer be paused when the market runs hot. The kill switch, limits, price floor, line age and the fingerprint gate all still apply."
+    : "Turn the MARKET-HEAT guardrail back ON?\n\nArming pauses again while ≥45% of recent settled games finish OVER the line.";
+  if (!window.confirm(msg)) return;
+  _heatBtn.disabled = true;
+  try {
+    const resp = await fetch(`${BETTING_API}/settings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ market_heat: next }),
+    });
+    if (!resp.ok) console.warn("market-heat switch refused", resp.status);
+  } catch (_) {}
+  refreshBettingStatus();
+  setTimeout(refreshBettingStatus, 1200);   // re-read after the write lands
+});
+
 const _ladderSel = $("abLadder");
 if (_ladderSel) _ladderSel.addEventListener("change", async (ev) => {
   const v = parseInt(ev.target.value, 10);
@@ -4641,6 +4925,58 @@ if (_ladderSel) _ladderSel.addEventListener("change", async (ev) => {
     }
   } catch (_) {}
   refreshBettingStatus();
+});
+
+// ── OPERATOR RESTART + COHORT MODE (2026-11-26) ──────────────────────
+// Mode is a policy flip served from betting_config; the button only asks the
+// server to change it and then repaints from the STATUS payload, so the page
+// can never show a mode the server is not actually in.
+function paintCohortMode(mode) {
+  document.querySelectorAll(".ab-mode-btn").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.cohortMode === mode);
+  });
+  const st = $("abModeState");
+  if (st) st.textContent = mode || "--";
+}
+
+document.querySelectorAll(".ab-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const wanted = btn.dataset.cohortMode;
+    btn.disabled = true;
+    try {
+      const resp = await fetch(`${BETTING_API}/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cohort_mode: wanted }),
+      });
+      if (!resp.ok) {
+        const st = $("abModeState");
+        if (st) st.textContent = `refused (HTTP ${resp.status})`;
+      }
+    } catch (_) {}
+    btn.disabled = false;
+    refreshBettingStatus();
+  });
+});
+
+const _restartBtn = $("abRestart");
+if (_restartBtn) _restartBtn.addEventListener("click", async () => {
+  const st = $("abRestartState");
+  if (!window.confirm("Restart blm-server now? Live capture and auto-bet pause for ~10s.")) return;
+  _restartBtn.disabled = true;
+  if (st) st.textContent = "restarting…";
+  try {
+    const resp = await fetch(`${BETTING_API}/restart`, { method: "POST" });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      if (st) st.textContent = `refused: ${body.detail || resp.status}`;
+    } else if (st) {
+      st.textContent = "restart requested";
+    }
+  } catch (_) {
+    if (st) st.textContent = "restart requested (connection dropped)";
+  }
+  setTimeout(() => { _restartBtn.disabled = false; }, 30000);
 });
 
 $("abSaveUnit").addEventListener("click", async () => {

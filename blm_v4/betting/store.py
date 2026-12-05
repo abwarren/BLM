@@ -893,6 +893,28 @@ class BettingStore:
         except sqlite3.Error:
             return []
 
+    def candidates_latest_per_game(self, *, limit: int = 2000, day: str = "") -> list[dict]:
+        """The newest decision row for EVERY game that ever cleared the gate.
+
+        ``candidates_recent`` is windowed by row count, so a busy day can push
+        older fixtures out of the panel entirely.  The operator directive
+        (2026-11-02) requires a gate-qualified game to stay listed whether a
+        slip was placed or not, so this returns one row per ``game_id`` across
+        the whole ledger (optionally one day), newest first.
+        """
+        where, args = ("WHERE day_utc=?", [day]) if day else ("", [])
+        try:
+            with self._conn() as c:
+                rows = c.execute(
+                    "SELECT * FROM bet_candidates "
+                    "WHERE id IN (SELECT MAX(id) FROM bet_candidates "
+                    f"             {where} GROUP BY game_id) "
+                    "ORDER BY id DESC LIMIT ?",
+                    (*args, max(1, min(int(limit), 5000)))).fetchall()
+            return [dict(r) for r in rows]
+        except sqlite3.Error:
+            return []
+
     def placed_executions_for(self, game_ids) -> dict:
         """game_id -> the NEWEST placed execution for it.
 
