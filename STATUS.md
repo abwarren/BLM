@@ -1,3 +1,52 @@
+## 2026-12-05 19:30 SAST — QUALIFYING BETS PANEL NOW SHOWS THE FULL GATE LEDGER
+
+**Symptom:** the dashboard's QUALIFYING BETS panel listed **205 of 673**
+gate-cleared games. `GET /api/v4/betting/candidates` read only the newest
+500 decision rows, so as busy days added rows, older fixtures dropped out of
+the UI entirely — contrary to operator directive 2026-11-02 (a game the gate
+qualified must be listed whether a slip was placed or not).
+
+**Fix (server tree `/home/ubuntu/blm-fix-price-mapping`, commit `db720e7`):**
+
+- `BettingStore.candidates_latest_per_game()` — one newest row per `game_id`
+across the whole ledger (optionally one day), newest first, cap 5,000.
+- `/candidates` merges that index with the recent window (keeps per-attempt
+rows for the fixture dropdown) and returns `total_games`.
+- Real-shape check on a temp copy of `blm_betting.db`: **968 rows / 673
+games** (was 205), max 7 attempts under one fixture, `today` 0 (no qualifying
+games on 2026-12-05).
+- Panel refreshes every 5 s via `refreshBettingStatus()` → `loadCandidates()`;
+new qualifiers appear without a page reload.
+- Result column stays capped to the **newest 200 fixtures**: the outcome
+endpoint costs ~0.85 s per uncached id, so grading all 673 would stall the
+server (the 2026-11-22 thread-pool incident). Older rows render "—" but
+remain listed. Under/over for all 673 is in the CSV analysis file.
+
+**Tests:** `tests/test_qualifying_bets_full_ledger_2026_12_05.py` (2) plus
+`test_bet_candidates_2026_11_02.py` (5) = **7 passed**;
+`node --check dashboard.js` OK.
+
+**PRE-EXISTING failures (not caused by this change):**
+`test_qualifying_bets_off_and_grouping_2026_11_19.py` — 4 fail: three worker
+tests get `armed=0` (unrelated worker/cohort path), and the source assertion
+expects `bet && ...` while the live tree has renamed that variable to `exec`
+(the uncommitted panel refactor; `HEAD` no longer contains the asserted
+string either).
+
+**Runtime:** `blm-server` restarted 19:25 SAST, active; `/healthz` 200;
+`/static/dashboard.js` serves the new block; `/api/v4/betting/candidates`
+returns 401 unauthenticated (route registered, matching `/api/slate`). Not
+visually confirmed in an authenticated browser. The known torn
+`blm_pokerbet.db` still breaks settle/reconcile/scorecard workers at startup;
+operator-gated rebuild remains pending.
+
+**Git:** server commit `db720e7`, pushed to `fix/z-repeat-guard-2026-12-01`
+(origin verified same). The commit also carries the running tree's pending
+candidates-route/panel work because the edited block sits inside it and could
+not be staged separately; no other dirty files were staged (47 remain).
+
+---
+
 ## 2026-12-05 18:10 SAST — QUALIFYING-BET RESULTS CONSOLIDATED + PROJECTION ERROR TRACKER
 
 ### 1. Qualifying bets — one consolidated results file
