@@ -32,6 +32,9 @@ from dataclasses import asdict, dataclass, field
 GREEN, YELLOW, RED, GREY = "GREEN", "YELLOW", "RED", "GREY"
 SEVERITY = {GREEN: 0, YELLOW: 1, RED: 2, GREY: 3}
 
+#: the collector's live slate publication (rewritten every tick)
+DEFAULT_SLATE_PATH = "/home/ubuntu/BLM/blm_v4/state/live_slate.json"
+
 
 @dataclass
 class Thresholds:
@@ -58,6 +61,9 @@ class Thresholds:
     # event-page hydration (verified event-view captures / attempts)
     hydration_healthy_pct: float = 90.0
     hydration_degraded_pct: float = 50.0
+    # live slate publication (collector writes once per tick, 10 s)
+    slate_warn_s: float = 30.0     # 3 missed ticks
+    slate_dead_s: float = 60.0     # server's own fallback boundary
     # market observation coverage (active games with an observed market)
     market_healthy_pct: float = 90.0
     market_degraded_pct: float = 50.0
@@ -161,6 +167,33 @@ def probe_sqlite(path: str, timeout_s: float = 0.25) -> dict:
     return out
 
 
+def probe_slate(path: str) -> dict:
+    """Age of the collector's published live slate.
+
+    The slate is a file the collector rewrites every tick (10 s).  Its age is
+    the only end-to-end freshness signal that survives the collector process
+    dying, so the monitor measures it independently: no HTTP, no DB, one
+    stat plus a small JSON read.
+    """
+    out: dict = {"path": path, "ok": False, "age_s": None, "tick": None,
+                 "games": None, "error": None}
+    try:
+        age = max(0.0, time.time() - os.path.getmtime(path))
+        out["ok"] = True
+        out["age_s"] = age
+    except OSError as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+        return out
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        out["tick"] = payload.get("tick")
+        out["games"] = len(payload.get("games") or [])
+    except (OSError, ValueError, TypeError) as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
 def probe_z_guard(db_path: str, window_hours: int = 24,
                   timeout_s: float = 0.5) -> dict:
     """How the z gate has been behaving on the betting ledger.
@@ -246,6 +279,7 @@ class Inputs:
     db: dict = field(default_factory=dict)
     host: dict = field(default_factory=dict)
     z_guard: dict = field(default_factory=dict)
+    slate: dict = field(default_factory=dict)
     snapshot_history: list = field(default_factory=list)   # [(ts, snapshots_total)]
 
 
@@ -372,7 +406,8 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
         comps.append(_component("collection", "Data Collection", "STOPPED", RED,
                                 "process running but no successful collection recorded"
                                 if alive else "no successful collection recorded",
-                                fresh_age_s=round(fresh_age, 1), snapshots_delta=delta,
+                                fresh_age_s=None if fresh_age is None else round(fresh_age, 1),
+                                snapshots_delta=delta,
                                 running_no_data=bool(alive)))
     elif fresh_age <= th.fresh_healthy_s and (delta is None or delta > 0):
         comps.append(_component("collection", "Data Collection", "ACTIVE", GREEN,
@@ -399,6 +434,37 @@ def evaluate(inp: Inputs, th: Thresholds | None = None) -> dict:
                                 if alive else f"no capture for {fresh_age:.0f}s",
                                 fresh_age_s=round(fresh_age, 1), snapshots_delta=delta,
                                 running_no_data=bool(alive)))
+
+    # ── live slate publication ─────────────────────────────────────────
+    # The board reads this file directly, so its age is the end-to-end
+    # freshness of every row the operator can see.  Distinct from the
+    # collector tick: a process can tick while the publish path is wedged.
+    s = inp.slate or {}
+    slate_age = s.get("age_s")
+    if not s.get("ok"):
+        comps.append(_component("slate", "Live Slate", "MISSING", RED,
+                                s.get("error") or "slate file not readable"))
+    elif slate_age is None:
+        comps.append(_component("slate", "Live Slate", "UNKNOWN", YELLOW,
+                                "slate file present but its age could not be read"))
+    elif slate_age <= th.slate_warn_s:
+        comps.append(_component(
+            "slate", "Live Slate", "LIVE", GREEN,
+            f"published {slate_age:.0f}s ago, {s.get('games')} games",
+            slate_age_s=round(slate_age, 1), tick=s.get("tick"),
+            games=s.get("games")))
+    elif slate_age <= th.slate_dead_s:
+        comps.append(_component(
+            "slate", "Live Slate", "STALE", YELLOW,
+            f"slate is {slate_age:.0f}s old — collector may be stalled",
+            slate_age_s=round(slate_age, 1), tick=s.get("tick"),
+            games=s.get("games")))
+    else:
+        comps.append(_component(
+            "slate", "Live Slate", "STOPPED", RED,
+            f"slate has not been republished for {slate_age:.0f}s",
+            slate_age_s=round(slate_age, 1), tick=s.get("tick"),
+            games=s.get("games")))
 
     # ── pokerbet connectivity ──────────────────────────────────────────
     err_age = _age(now, st.get("last_error_at"))
@@ -733,6 +799,7 @@ def collect(unit: str, state_path: str, db_path: str, backend_url: str,
         host=probe_host(),
         snapshot_history=list(snapshot_history),
         z_guard=probe_z_guard(betting_db) if betting_db else {},
+        slate=probe_slate(os.environ.get("BLM_LIVE_SLATE", DEFAULT_SLATE_PATH)),
     )
     return evaluate(inp, th)
 
