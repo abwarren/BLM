@@ -4442,12 +4442,12 @@ async function refreshBettingStatus() {
    RESULTED ALERTS panel settles on (GET /api/v4/alert-outcomes).  The server
    clamps the id list at 200, so ask in chunks of 195.  Absence is not a
    verdict: a game with no settled final simply carries no number here. */
-// A settled final is IMMUTABLE, but the endpoint costs the server a snapshot-tail
-// scan per id.  The board refreshes every few seconds, so the SAME ids were being
-// re-scanned on every pass — measured 2026-11-22: those scans took up to 6 min
-// each and exhausted the server's 40-thread pool, which stalled every /static/*
-// asset (the dashboard could not load at all).  Cache per page load and only ask
-// again — at most once a minute — for ids whose final is not known yet.
+// A settled final is IMMUTABLE.  Per-game outcome lookups cost the server a
+// snapshot-tail scan each, so the old id-by-id route could only afford a small
+// window and older fixtures rendered "—" (operator report 2026-12-05).
+// /candidate-finals serves the WHOLE ledger in one read (game_results, falling
+// back to the results-feed sidecar); still cache per page load and re-ask at
+// most once a minute so a newly settled game appears without hammering.
 const _finalsCache = new Map();      // game_id -> settled final_total
 let _finalsAskedAt = 0;
 const FINALS_RETRY_MS = 60000;
@@ -4455,24 +4455,20 @@ const FINALS_RETRY_MS = 60000;
 async function candidateFinals(rows) {
   const out = {};
   for (const [g, v] of _finalsCache) out[g] = v;
-  const ids = [...new Set((rows || []).map((r) => String(r.game_id || "")).filter(Boolean))]
-    .filter((g) => !_finalsCache.has(g));
-  if (!ids.length || Date.now() - _finalsAskedAt < FINALS_RETRY_MS) return out;
+  if (Date.now() - _finalsAskedAt < FINALS_RETRY_MS) return out;
   _finalsAskedAt = Date.now();
-  for (let i = 0; i < ids.length; i += 195) {
-    const chunk = ids.slice(i, i + 195);
-    try {
-      const resp = await fetch(API_ALERT_OUTCOMES(chunk), { cache: "no-store" });
-      if (!resp.ok) continue;
-      const body = await resp.json();
-      for (const [gid, oc] of Object.entries(body.outcomes || {})) {
-        if (oc && oc.final_total != null && isFinite(oc.final_total)) {
-          out[gid] = oc.final_total;
-          _finalsCache.set(gid, oc.final_total);   // settled: never ask again
-        }
+  try {
+    const resp = await fetch(`${BETTING_API}/candidate-finals`, { cache: "no-store" });
+    if (!resp.ok) return out;
+    const body = await resp.json();
+    for (const [gid, fin] of Object.entries(body.finals || {})) {
+      if (fin && fin.final_total != null && isFinite(fin.final_total)) {
+        const total = Number(fin.final_total);
+        out[gid] = total;
+        _finalsCache.set(gid, total);            // settled: never ask again
       }
-    } catch (_) { /* the panel is best-effort — a failed lookup never breaks it */ }
-  }
+    }
+  } catch (_) { /* the panel is best-effort — a failed lookup never breaks it */ }
   return out;
 }
 
@@ -4505,22 +4501,9 @@ async function loadCandidates() {
     const rows = body.candidates || [];
     const today = body.today || [];
     const placed = body.placed || {};
-    // Settled finals, from the ONE outcome authority.  The endpoint scans
-    // ~0.85 s per UNCACHED id (measured on prod), so grading the whole ledger
-    // would stall the server's thread pool; the result column therefore
-    // covers the NEWEST 200 fixtures, which are the ones at the top of this
-    // list.  Older rows stay listed and render "—" rather than blocking.
-    const finalsRows = [];
-    const _finGames = new Set();
-    for (const r of rows.concat(today)) {
-      const g = String(r.game_id || "");
-      if (!_finGames.has(g)) {
-        if (_finGames.size >= 200) continue;
-        _finGames.add(g);
-      }
-      finalsRows.push(r);
-    }
-    const finals = await candidateFinals(finalsRows);
+    // Settled finals for the WHOLE ledger in one bulk read — every listed
+    // fixture is gradeable, not just the newest page.
+    const finals = await candidateFinals(rows.concat(today));
     // ── ONE LINE PER FIXTURE (operator directive 2026-11-19) ──
     // The ledger holds one row per decision (game × progress band × attempt),
     // so a single game repeats for every tick it stayed qualified.  The panel

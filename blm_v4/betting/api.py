@@ -23,7 +23,8 @@ from blm_v4.betting.config import BettingConfig, credentials_present
 from blm_v4.betting import ladder as _ladder
 from blm_v4.betting.executor import evaluate, execute
 from blm_v4.betting.fixture_context import (CONTEXT_FIELDS, bet_line_context,
-                                            fixture_context, source_urls)
+                                            fixture_context, recorded_finals,
+                                            source_urls)
 from blm_v4.betting.provider import (
     browser_submit_authorized,
     provider_from_config,
@@ -502,6 +503,28 @@ def betting_candidates(limit: int = 50) -> dict:
 def _utc_day() -> str:
     import datetime as _dt
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+
+
+@router.get("/candidate-finals")
+def betting_candidate_finals() -> dict:
+    """Proven final total for EVERY qualifying game, in one read.
+
+    The qualifying-bets panel grades each fixture against its settled total.
+    Per-game outcome lookups are ~0.85 s each on prod, so the panel can only
+    afford a small window and older rows rendered "—" (operator report
+    2026-12-05).  This returns the whole set from ``game_results``, falling
+    back to the results-feed sidecar for the torn-tail window where the settle
+    workers could not write.  Games with no PROVEN final stay absent; the
+    panel keeps rendering "—" rather than implying a result.
+    """
+    store, cfg = _require()
+    gids = store.candidate_game_ids()
+    finals = recorded_finals(Path(cfg.db_path).parent, gids)
+    return {
+        "finals": finals,
+        "total_games": len(gids),
+        "settled": len(finals),
+    }
 
 
 @router.get("/history")

@@ -893,6 +893,16 @@ class BettingStore:
         except sqlite3.Error:
             return []
 
+    def candidate_game_ids(self) -> list[str]:
+        """Every distinct game id that ever cleared the gate."""
+        try:
+            with self._conn() as c:
+                rows = c.execute(
+                    "SELECT DISTINCT game_id FROM bet_candidates").fetchall()
+            return [str(r["game_id"]) for r in rows if r["game_id"]]
+        except sqlite3.Error:
+            return []
+
     def candidates_latest_per_game(self, *, limit: int = 2000, day: str = "") -> list[dict]:
         """The newest decision row for EVERY game that ever cleared the gate.
 
