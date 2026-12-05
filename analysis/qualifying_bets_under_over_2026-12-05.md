@@ -159,6 +159,11 @@ settles into the 57–79 % range once volume picks up from 11-12 onward.
   gives 397 UNDER / 171 OVER (same as last-line for stake games).
 - **Provisional:** 31 games are still `status='live'`; they are counted
   separately and are 28 UNDER / 3 OVER.
+- **One-row cross-file difference:** the companion results file reports
+  445 UNDER / 197 OVER on 642 settled games; this file reports 446 / 196.
+  The cause is a single game with two attempts at the same `at_utc`, where
+  the two queries pick different rows of the tie. All-time and attempt-level
+  totals agree.
 - **Not P&L:** no odds are applied. The result is direction against the
   line, not money won.
 
