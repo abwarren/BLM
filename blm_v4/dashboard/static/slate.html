@@ -90,6 +90,14 @@
        background:var(--accent);margin-right:6px;vertical-align:middle}
   .dot.stale{background:var(--amber)}
   .dot.dead{background:var(--red)}
+  /* per-game projection error tracker */
+  .proj{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+  .proj-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+  .proj-head h2{font-size:11px;letter-spacing:.13em;color:var(--muted);margin:0;font-weight:600}
+  .proj-head .chips{margin-left:auto}
+  .p-settled{background:rgba(85,101,122,.14);color:var(--muted);border-color:var(--line)}
+  .err{font-variant-numeric:tabular-nums}
+  .err.big{color:var(--amber)}
 </style>
 </head>
 <body>
@@ -127,6 +135,30 @@
     </thead>
     <tbody id="rows"></tbody>
   </table>
+  <section class="proj" id="projSection">
+    <div class="proj-head">
+      <h2>PROJECTION ERROR · LIVE → FINAL</h2>
+      <div class="chips" id="projChips"></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="l">Game</th>
+          <th class="l">State</th>
+          <th>Prog %</th>
+          <th title="the projected final the board last showed for this game">Projected</th>
+          <th title="live game: points on the board now · settled game: final total">Current / Final</th>
+          <th title="Error = final − projected final. Negative = projection was too high; positive = the game ran past the projection.">Error</th>
+        </tr>
+      </thead>
+      <tbody id="projRows"></tbody>
+    </table>
+    <div class="foot">
+      <b>Error</b> = final − projected final (per game). Negative = the projection was too high;
+      positive = the final ran past it. Live rows show the projection against the current score;
+      only settled games carry an error, and <b>MAE</b> is the mean absolute error of those finals.
+    </div>
+  </section>
   <div class="foot" id="foot">
     <b>Ratio (Req÷Avg) · gate</b> = required pace ÷ league-average pace — the auto-bet PACE leg, must exceed the PACE chip above.
     <b>Act÷Avg · display</b> = actual pace ÷ league-average pace — how fast the game is running vs its league; informational, never gates.
@@ -330,7 +362,58 @@ async function tick(){
     $("#stamp").textContent = "fetch failed: " + e;
   }
 }
-tick(); setInterval(function(){ if (!document.hidden) tick(); }, 10000);
+async function tickProj(){
+  try {
+    const r = await fetch(`/api/projection_errors`, {cache:"no-store"});
+    if (!r.ok){ $("#projChips").innerHTML = `<span class="chip">ERROR ${r.status}</span>`; return; }
+    const d = await r.json();
+    if (!d || !d.ok){
+      $("#projChips").innerHTML = `<span class="chip">tracker ${(d && d.error) || "unavailable"}</span>`;
+      return;
+    }
+    const s = d.summary || {};
+    const sgn = v => (v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, 2));
+    $("#projChips").innerHTML = [
+      `TRACKED <b>${s.tracked ?? 0}</b>`, `LIVE <b>${s.live ?? 0}</b>`,
+      `SETTLED <b>${s.settled ?? 0}</b>`,
+      `MAE <b>${s.mae == null ? "–" : fmt(s.mae, 2)}</b>`,
+      `BIAS <b>${sgn(s.bias)}</b>`,
+      `RMSE <b>${s.rmse == null ? "–" : fmt(s.rmse, 2)}</b>`,
+    ].map(t => `<span class="chip">${t}</span>`).join("");
+    const gs = (d.games || []).slice(0, 25);
+    if (!gs.length){
+      $("#projRows").innerHTML = `<tr><td colspan="6" class="empty">no projections tracked yet — waiting for live games</td></tr>`;
+      return;
+    }
+    $("#projRows").innerHTML = gs.map(g => {
+      const live = g.state === "LIVE";
+      const actual = live ? g.total_points : g.final_total;
+      const err = live ? null : g.error;
+      const state = live
+        ? `<span class="pill p-armed">LIVE</span>`
+        : (g.state === "SETTLED"
+            ? `<span class="pill p-settled">SETTLED</span>`
+            : `<span class="pill p-close">AWAITING</span>`);
+      const big = err != null && Math.abs(err) >= 10;
+      const errTxt = (err == null) ? `<span class="muted">—</span>`
+        : `<span class="err${big ? " big" : ""}">${sgn(err)}</span>`;
+      return `<tr>
+        <td class="l"><div class="team">${g.home ?? "?"} <span class="muted">v</span> ${g.away ?? "?"}</div>
+          <div class="comp">${g.competition ?? "?"} · <span class="gid">${g.game_id}</span></div></td>
+        <td class="l">${state}</td>
+        <td class="num">${fmt(g.progress_pct, 1)}</td>
+        <td class="num">${fmt(g.projected_final, 1)}</td>
+        <td class="num">${actual == null ? "–" : actual}</td>
+        <td class="num">${errTxt}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) {
+    $("#projChips").innerHTML = `<span class="chip">tracker fetch failed</span>`;
+  }
+}
+
+tick(); tickProj();
+setInterval(function(){ if (!document.hidden){ tick(); tickProj(); } }, 10000);
 </script>
 </body>
 </html>

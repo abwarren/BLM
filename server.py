@@ -172,6 +172,18 @@ def main() -> None:
     logger = get_logger("server")
     logger.info("blm_v2_initializing", environment=ENVIRONMENT, host=HOST, port=PORT)
 
+    # ── TEMPORARY WAL PROBE (2026-11-26) ────────────────────
+    # `kill -USR1 <pid>` dumps every live sqlite3 connection with an open
+    # transaction plus the owning frame/thread, to name the reader that pins
+    # the WAL checkpoint.  Probe only: delete blm_v4/wal_probe.py and this
+    # block once identified.  BLM_WAL_PROBE=0 disables it.
+    try:
+        _probe_path = __import__("blm_v4.wal_probe", fromlist=["install"]).install(root)
+        if _probe_path:
+            logger.info("wal_probe_installed", path=str(_probe_path))
+    except Exception:  # never let a diagnostic stop the server
+        logger.warning("wal_probe_install_failed", exc_info=True)
+
     # ── Dependencies ─────────────────────────────────────────
     from blm_v2.timeseries.sqlite_fallback import SQLiteTimeSeries
     from blm_v2.storage.sqlite import SQLiteStorage
@@ -415,6 +427,21 @@ def main() -> None:
             payload = {"error": f"{type(exc).__name__}: {exc}"[:300]}
         return _JSON(payload)
 
+    @app.get("/api/projection_errors", include_in_schema=False)
+    def api_projection_errors():
+        """Per-game projection vs final — the board's live accuracy tracker.
+
+        Reads the same live slate the SLATE tab renders, keeps the last
+        projection shown per game, and settles it against the clean DB's
+        final total.  JSONResponse for the same reason as /api/slate: keep
+        the encode off the event loop.  Never raises — a tracker failure
+        returns ``ok: False`` rather than 500ing the poll.
+        """
+        from fastapi.responses import JSONResponse as _JSON
+        from blm_v4.projection_tracker import observe
+        return _JSON(observe(root / "blm_pokerbet.db",
+                             root / "blm_metrics_clean.db"))
+
     @app.get("/api/betting", include_in_schema=False)
     def api_betting():
         """Unit, ladder rung and the stake it implies, plus the last ledger row."""
@@ -428,6 +455,9 @@ def main() -> None:
             rung = _settle.current_rung(betting_store.db_path, depth,
                                         unit_price=unit) if depth else 1
             units = _ladder.stake_units(rung, 1.0)
+            pending = _settle.pending_bets(betting_store.db_path,
+                                           unit_price=unit) if depth else []
+            in_flight = [p for p in pending if p["reason"] == "no_result_row"]
         except Exception as exc:
             return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
         last = None
@@ -461,6 +491,11 @@ def main() -> None:
             "rung": rung,
             "stake_units": units,
             "next_stake": round(units * unit, 2) if (units and unit) else None,
+            "ladder_pending": bool(in_flight),
+            "ladder_pending_bets": len(in_flight),
+            "ladder_pending_oldest_at_utc":
+                in_flight[0]["submitted_at_utc"] if in_flight else None,
+            "ladder_unprovable_bets": len(pending) - len(in_flight),
             "max_stake_per_bet": betting_cfg.max_stake_per_bet,
             "today": today,
             "last": last,
@@ -833,6 +868,31 @@ def main() -> None:
             logger.info("cache_trimmer_started",
                         interval_s=CACHE_TRIM_INTERVAL_S,
                         threshold_ratio=CACHE_TRIM_RATIO)
+
+        # ── PROJECTION ERROR tracker sampler ─────────────────────────
+        # One cheap read of the live slate every 20 s keeps a per-game
+        # record of the projection the board showed, and settles it against
+        # the final once the game ends.  Without a sampler the history would
+        # only cover the minutes someone had the SLATE tab open, so a game
+        # that finished overnight would never be graded.  Read-only on both
+        # databases; writes only its own state JSON.
+        _pt_interval_s = float(
+            os.environ.get("PROJECTION_TRACKER_INTERVAL_S", "20"))
+        if _pt_interval_s > 0:
+            def _projection_tracker_loop():
+                from blm_v4.projection_tracker import observe
+                while True:
+                    try:
+                        observe(root / "blm_pokerbet.db",
+                                root / "blm_metrics_clean.db")
+                    except Exception:
+                        logger.exception("projection_tracker_pass_failed")
+                    time.sleep(_pt_interval_s)
+            threading.Thread(target=_projection_tracker_loop,
+                             name="blm-projection-tracker",
+                             daemon=True).start()
+            logger.info("projection_tracker_started",
+                        interval_s=_pt_interval_s)
         logger.info("pipeline_started")
 
     @app.on_event("shutdown")
