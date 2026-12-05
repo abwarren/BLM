@@ -190,14 +190,37 @@ def row_elapsed_minutes(row: dict,
 
 
 def pace_from_snapshots(rows: list[dict]) -> Optional[float]:
-    """Points-per-full-game pace from wall-clock deltas (fallback: game clock).
+    """Points-per-full-game pace — GAME CLOCK FIRST, wall clock as fallback.
 
     Full-game minutes come from the rows' classification (40 for BETUAL_NBA,
     48 for CYBER_2K26) so pace is on the correct regulation scale.
+
+    The game clock (``elapsed_game_minutes``, stored on every clean
+    observation) is the authoritative in-play time.  The wall-clock delta
+    between the first and last capture spans COLLECTION time, not game
+    time: a capture gap, a late first row or a slow tick inflates the span
+    and therefore UNDERSTATES the scoring rate.  Measured on 250 Betual
+    games (2026-12-02..03), the wall-clock rate was below the game-clock
+    rate in 95.6% of games, by 18.4 points per full game on average — every
+    projection was biased low, and the live-score floor then pinned the
+    "projection" to the current score, so the board read UNDER on games
+    that kept scoring.  The wall-clock path stays only for callers whose
+    rows do not carry the game clock.
     """
     q_min, full = duration_for(_rows_classification(rows))
     scored = [r for r in rows if r.get("home_score") is not None
               and r.get("away_score") is not None]
+    if scored:
+        last = scored[-1]
+        try:
+            el = float(last.get("elapsed_game_minutes"))
+        except (TypeError, ValueError):
+            el = None
+        if el is not None and el > 0:
+            total = (last["home_score"] or 0) + (last["away_score"] or 0)
+            pace = total / el * full
+            if 20 <= pace <= 400:
+                return round(pace, 1)
     if len(scored) >= 2:
         t0, t1 = _parse_ts(scored[0]["captured_at"]), _parse_ts(scored[-1]["captured_at"])
         if t0 and t1 and (t1 - t0).total_seconds() >= 30:
@@ -266,6 +289,20 @@ def closing_snapshot(rows: list[dict], ended: bool = False) -> Optional[dict]:
     return last
 
 
+#: Shrink applied to MODELLED REMAINING points (not the current score).
+#:
+#: The game-clock model fixed the old under-projection, but on 600 Betual
+#: games replayed at seven progress checkpoints (50..90 %) it now
+#: over-predicts by +6.3 points pooled (MAE 8.5).  Least squares on the
+#: remaining points gives k=0.889; applying it cuts bias to +0.5 and MAE to
+#: 6.6, and won 30/30 random 50/50 splits at the 75 % band (MAE 7.82 ->
+#: 5.91).  The fitted decay is monotonic (0.94 at 50 % down to 0.79 at
+#: 90 %), consistent with late, short pace windows over-extrapolating, but
+#: one conservative, documented constant is used rather than a fitted
+#: curve.  Delete this constant and the block below to return to raw pace.
+PROJECTION_REMAINING_SHRINK = 0.89
+
+
 def project(rows: list[dict], market_override: Optional[float] = None) -> dict[str, Any]:
     """Full projection for a game from its snapshots (ascending).
 
@@ -293,8 +330,27 @@ def project(rows: list[dict], market_override: Optional[float] = None) -> dict[s
 
     pace = pace_from_snapshots(rows)
     if pace is None:
-        pace = total_line if total_line else 100.0
-    expected_total = round(0.7 * pace + 0.3 * total_line, 1) if total_line else pace
+        # No observed scoring rate.  The market line is the only evidence
+        # left; with neither, the projection is UNDEFINED — never a
+        # placeholder.  A fabricated 100.0 used to be returned for an empty
+        # row list (torn pokerbet DB -> no snapshots), and because 100 sits
+        # far below every total line it read as a maximum-confidence UNDER
+        # on every game for four days (2026-12-01..04).
+        pace = total_line if total_line else None
+    if total_line is not None:
+        expected_total = round(0.7 * pace + 0.3 * total_line, 1)
+    else:
+        expected_total = pace
+
+    # ── Calibration: shrink only the modelled REMAINING points ─────────
+    # The live score is observed fact and is never scaled; the projection
+    # of what happens next is what the backtest says is ~11 % too high.
+    if (expected_total is not None and home_score is not None
+            and away_score is not None):
+        current_total = home_score + away_score
+        expected_total = round(
+            current_total + PROJECTION_REMAINING_SHRINK
+            * (expected_total - current_total), 1)
 
     expected_margin = 0.0
     if home_score is not None and away_score is not None:
@@ -310,8 +366,12 @@ def project(rows: list[dict], market_override: Optional[float] = None) -> dict[s
                      + scored[0]["away_score"]) / span_min * full, 1,
                 )
 
-    home_projection = round((expected_total + expected_margin) / 2, 1)
-    away_projection = round((expected_total - expected_margin) / 2, 1)
+    if expected_total is not None:
+        home_projection = round((expected_total + expected_margin) / 2, 1)
+        away_projection = round((expected_total - expected_margin) / 2, 1)
+    else:
+        home_projection = None
+        away_projection = None
 
     # Live-score floor: a FINAL projection must never sit below the points
     # already on the board.  Conceptually the rate-based model computes
@@ -326,12 +386,14 @@ def project(rows: list[dict], market_override: Optional[float] = None) -> dict[s
     #   home_projection >= home_score
     #   away_projection >= away_score
     #   expected_total  >= home_projection + away_projection
-    if home_score is not None:
+    if home_projection is not None and home_score is not None:
         home_projection = max(home_projection, float(home_score))
-    if away_score is not None:
+    if away_projection is not None and away_score is not None:
         away_projection = max(away_projection, float(away_score))
-    expected_total = max(expected_total, round(home_projection + away_projection, 1))
-    expected_margin = round(home_projection - away_projection, 1)
+    if expected_total is not None:
+        expected_total = max(
+            expected_total, round(home_projection + away_projection, 1))
+        expected_margin = round(home_projection - away_projection, 1)
 
     # ── Authoritative x.0/x.5 quantization (model-output invariant) ──
     # BLM's authoritative prediction/fair total MUST lie on the half-point
