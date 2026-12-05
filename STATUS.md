@@ -1,3 +1,63 @@
+## 2026-12-05 15:20 SAST — SLATE ALERT, PROJECTION CALIBRATION, Z BACKTEST
+
+### 1. Stale-slate alert (server tree, committed `2cdb169`, pushed)
+
+`blm_v4/monitoring/health.py` now has a **Live Slate** component that
+stats the collector's `live_slate.json` independently of the collector
+process: GREEN <= 30 s, YELLOW <= 60 s, RED beyond, MISSING when absent.
+The existing `AlertTracker` confirms over 2 cycles (15 s each).
+
+Verified during a REAL stall at 15:03–15:06 SAST (collector restarted and
+sat on `about:blank`, completing no tick): `slate:yellow` at 51 s,
+`slate:red` at 81 s, `RECOVERY` when publishing resumed at 171 s.
+11 tests in `tests/test_health_slate_freshness_2026_12_05.py`.
+Also fixed the collection probe crashing (`round(None)`) when the state
+file has no successful-collection timestamp.
+
+### 2. Projection calibration — one constant, validated
+
+The earlier single-checkpoint figure was re-measured properly on **600
+Betual games x 7 progress checkpoints (50–90 %)**. Raw game-clock model:
+**bias +6.33, MAE 8.48** pooled. Least squares on the REMAINING points
+(never on the live score) gives **k = 0.889**; applying it:
+
+| metric | raw | calibrated |
+|---|---|---|
+| pooled bias | +6.33 | **+0.52** |
+| pooled MAE | 8.48 | **6.57** |
+| bias @75 % | +5.83 | **-0.17** |
+| MAE @75 % | 7.82 | **5.89** |
+
+The calibration won **30/30** random 50/50 splits at the 75 % band. It is
+one constant, `PROJECTION_REMAINING_SHRINK = 0.89` in
+`blm_v4/projection.py`, documented with its evidence; the live score is
+never scaled, and the half-point quantization/floor still run after it.
+Ported identically to the server tree. Tests:
+`tests/test_projection_calibration_2026_12_05.py` plus the updated
+pace pin (`227.0` at the synthetic 120-live/240-pace game).
+
+### 3. Z-score backtest — no demonstrated edge
+
+595 completed Betual games, one row per game at the first observation
+>= 75 % progress, outcome = final total vs that row's live line:
+
+- Stored (pre-fix) z: base UNDER **51.4 %**; z >= 1 (n=44) UNDER **50.0 %**;
+  corr(z, line-final) **+0.053**. No edge.
+- Re-graded with the fixed model: base UNDER 51.4 %; z >= 0.5 (n=54)
+  UNDER **42.6 %** (i.e. the OVER side won); z >= 1 only n=4.
+
+Conclusion: at the 75 % band the z floor is not a demonstrated predictor
+on this sample, and the z>=1 cohort is too rare to carry a book. No
+betting config was touched (operator said autobet stays as is); this is
+recorded so the cohort is not mistaken for validated edge.
+
+### Runtime
+
+Collector and server restarted on the calibrated code; both active, slate
+fresh (4.7 s old at tick 41), health monitor active. No live games were on
+the board at that moment, so the calibrated number was verified by the
+600-game replay and the unit tests, not by a live row.
+
 ## 2026-12-04 18:20 SAST — SLATE HARDENING + PROJECTION ACCURACY (599 GAMES)
 
 Operator asked whether the slate is hardened and to prove projection

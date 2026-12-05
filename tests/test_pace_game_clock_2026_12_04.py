@@ -72,5 +72,8 @@ def test_project_does_not_pin_a_fast_game_to_its_current_score():
                  period="2nd Quarter", clock="00:00")]
     p = project(rows)
     assert p["pace"] == 240.0
-    assert p["expected_total"] == 240.0
+    # Calibration (2026-12-05) shrinks only the modelled remaining points:
+    # 120 live + 0.89 * 120 remaining = 227.0.  The projection must still
+    # say the game keeps scoring, never pin to the 120 already on the board.
+    assert p["expected_total"] == 227.0   # 226.8 on the half-point grid
     assert p["expected_total"] > 120

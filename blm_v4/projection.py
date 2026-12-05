@@ -289,6 +289,20 @@ def closing_snapshot(rows: list[dict], ended: bool = False) -> Optional[dict]:
     return last
 
 
+#: Shrink applied to MODELLED REMAINING points (not the current score).
+#:
+#: The game-clock model fixed the old under-projection, but on 600 Betual
+#: games replayed at seven progress checkpoints (50..90 %) it now
+#: over-predicts by +6.3 points pooled (MAE 8.5).  Least squares on the
+#: remaining points gives k=0.889; applying it cuts bias to +0.5 and MAE to
+#: 6.6, and won 30/30 random 50/50 splits at the 75 % band (MAE 7.82 ->
+#: 5.91).  The fitted decay is monotonic (0.94 at 50 % down to 0.79 at
+#: 90 %), consistent with late, short pace windows over-extrapolating, but
+#: one conservative, documented constant is used rather than a fitted
+#: curve.  Delete this constant and the block below to return to raw pace.
+PROJECTION_REMAINING_SHRINK = 0.89
+
+
 def project(rows: list[dict], market_override: Optional[float] = None) -> dict[str, Any]:
     """Full projection for a game from its snapshots (ascending).
 
@@ -327,6 +341,16 @@ def project(rows: list[dict], market_override: Optional[float] = None) -> dict[s
         expected_total = round(0.7 * pace + 0.3 * total_line, 1)
     else:
         expected_total = pace
+
+    # ── Calibration: shrink only the modelled REMAINING points ─────────
+    # The live score is observed fact and is never scaled; the projection
+    # of what happens next is what the backtest says is ~11 % too high.
+    if (expected_total is not None and home_score is not None
+            and away_score is not None):
+        current_total = home_score + away_score
+        expected_total = round(
+            current_total + PROJECTION_REMAINING_SHRINK
+            * (expected_total - current_total), 1)
 
     expected_margin = 0.0
     if home_score is not None and away_score is not None:
