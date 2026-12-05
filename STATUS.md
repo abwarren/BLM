@@ -52,8 +52,8 @@ databases opened `mode=ro`**.
 
 ### Git State (this entry)
 
-Production repo `fix/persistence-drop-window-2026-11-23`: this commit
-(pushed; hash recorded in the follow-up status commit).
+Production repo `fix/persistence-drop-window-2026-11-23`: `9dc7c31`
+(this entry's work; pushed).
 Server tree `fix/z-repeat-guard-2026-12-01`: `b88295d`, pushed, origin
 verified at `b88295d`.
 
