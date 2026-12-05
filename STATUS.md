@@ -58,6 +58,17 @@ fresh (4.7 s old at tick 41), health monitor active. No live games were on
 the board at that moment, so the calibrated number was verified by the
 600-game replay and the unit tests, not by a live row.
 
+### Git State (this session)
+
+Production repo `fix/persistence-drop-window-2026-11-23`:
+`138922c` (calibration + STATUS), pushed; origin verified at `138922c`.
+Earlier this session: `0cc1ee6` (projection/slate fixes), `f5e6bc3`
+(push record).
+
+Server tree `fix/z-repeat-guard-2026-12-01`:
+`2cdb169` (slate freshness alert), `5c94691` (calibration port); pushed,
+origin verified at `5c94691`.
+
 ## 2026-12-04 18:20 SAST — SLATE HARDENING + PROJECTION ACCURACY (599 GAMES)
 
 Operator asked whether the slate is hardened and to prove projection
