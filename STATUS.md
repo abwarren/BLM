@@ -1,3 +1,62 @@
+## 2026-12-05 18:10 SAST — QUALIFYING-BET RESULTS CONSOLIDATED + PROJECTION ERROR TRACKER
+
+### 1. Qualifying bets — one consolidated results file
+
+`analysis/qualifying_bets_results_2026-12-05.md` is now the single
+reference; the 2026-12-02 and 2026-12-03 files are kept unedited as dated
+evidence. Ledger re-verified read-only today; `blm_betting.db` is unchanged
+since 2026-11-30 (last candidate/execution day).
+
+- **0 real placements.** 109 `outcome='PLACED'` rows are all
+  `execution_state='SUBMITTED'` (a submission marker set at candidate time);
+  the 40 ACCEPTED executions are all `dryrun-*`, `accepted_amount` NULL.
+- 617 stake attempts / 568 games / 634.41 units / R15,930.41 attempted,
+  0 converted. Blockers: `ACCOUNT_MISMATCH` 313, `SUBMIT_CONTROL_UNAVAILABLE`
+  395, `EVENT_NOT_FOUND` 217, pace revalidation.
+- **Signals graded against actual finals** (last qualifying line, last
+  non-null snapshot total): **445 won / 197 lost = 69.3 %** across 642
+  settled games; 83.3 % at 90 %+ progress; 2026-11-30 was 20 W / 15 L.
+  All qualifying moments are TOTAL/UNDER. 31 games still live are reported
+  separately (28 W / 3 L, provisional).
+- Caveats recorded in the file: no odds applied (not P&L), last-line
+  grading (269 games had >1 line), last observed total (feed ends 4th Q at
+  01:00), signal gate is conditional.
+
+### 2. Per-game projection error tracker (server tree `b88295d`)
+
+New `blm_v4/projection_tracker.py` keeps the projection the board showed
+per game, settles it as `final_total - projected_final` once
+`clean_games.status='ended'`, and reports MAE / bias / RMSE plus per-game
+rows. A game that merely drops out of one capture is `PENDING`, never
+settled. State is a JSON file next to `live_slate.json`
+(`blm_v4/state/projection_error_tracker.json`) — **no new DB table, both
+databases opened `mode=ro`**.
+
+- `server.py`: `GET /api/projection_errors` (same auth middleware as
+  `/api/slate`) and a 20 s daemon sampler (`PROJECTION_TRACKER_INTERVAL_S`,
+  default 20, 0 disables) so history is kept even with no page open.
+- `blm_v4/dashboard/static/slate.html`: PROJECTION ERROR panel under the
+  slate (tracked / live / settled / MAE / bias / RMSE chips and per-game
+  projected vs current-or-final, error).
+- Tests: `tests/test_projection_error_tracker_2026_12_05.py` 8 passed;
+  together with `test_slate_singleflight_2026_11_26.py` 10 passed.
+- Runtime: server restarted 18:05–18:08 SAST; `healthz` 200; endpoint
+  registered (401 without auth, matching `/api/slate`); sampler wrote
+  `projection_error_tracker.json` (empty `games`).
+- **Verified with real data** in a scratch state dir against the production
+  metrics DB: games 31746047 (proj 220 → final 199, err −21) and 31745324
+  (proj 195 → final 171, err −24) settled correctly.
+- **Limitation:** no live games were on the board at restart, so the panel
+  has not been seen populated in a browser; it will fill on the next live
+  slate. The tracker is not a gate — it changes no betting config.
+
+### Git State (this entry)
+
+Production repo `fix/persistence-drop-window-2026-11-23`: this commit
+(pushed; hash recorded in the follow-up status commit).
+Server tree `fix/z-repeat-guard-2026-12-01`: `b88295d`, pushed, origin
+verified at `b88295d`.
+
 ## 2026-12-05 15:20 SAST — SLATE ALERT, PROJECTION CALIBRATION, Z BACKTEST
 
 ### 1. Stale-slate alert (server tree, committed `2cdb169`, pushed)
