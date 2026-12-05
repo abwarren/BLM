@@ -22,6 +22,17 @@ since 2026-11-30 (last candidate/execution day).
   grading (269 games had >1 line), last observed total (feed ends 4th Q at
   01:00), signal gate is conditional.
 
+**Follow-up (same day): UNDER/OVER by placement status** —
+`analysis/qualifying_bets_under_over_2026-12-05.md` + per-game
+`analysis/qualifying_bets_under_over_2026-12-05.csv` (673 rows).
+All qualifying moments are TOTAL/UNDER: **474 UNDER / 199 OVER (70.4 %)**.
+By the ledger's placement marker: **109 `PLACED` games = 79 U / 30 O
+(72.5 %)**, **564 not placed = 395 U / 169 O (70.0 %)**. **Zero of the 673
+qualifying games ever reached ACCEPTED** (the only ACCEPTED rows are two
+`dryrun-*` games with no candidates), so no real fill exists to grade.
+At attempt level: 1,061 U / 512 O of 1,573 (67.5 %). First-line grading
+sensitivity: 463 U / 210 O (68.8 %; 52 games flip).
+
 ### 2. Per-game projection error tracker (server tree `b88295d`)
 
 New `blm_v4/projection_tracker.py` keeps the projection the board showed
