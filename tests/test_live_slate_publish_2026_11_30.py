@@ -46,7 +46,8 @@ def _stub(*, tracked: bool = True, status: str = "live"):
     return c, game
 
 
-def _row(*, status: str = "VALID", captured_at: str | None = None, **over):
+def _row(*, status: str = "VALID", captured_at: str | None = None,
+         market_captured_at: str | None = None, **over):
     row = {
         "source_game_id": "31747332",
         "status": status,
@@ -63,7 +64,10 @@ def _row(*, status: str = "VALID", captured_at: str | None = None, **over):
         "live_total_line": 210.0,
         "over_price": 1.9,
         "under_price": 1.9,
-        "market_captured_at": "2026-11-30T17:20:00.000000Z",
+        # a FRESH market read (the slate only publishes a young line — see
+        # test_stale_line_is_never_republished_as_current)
+        "market_captured_at": market_captured_at or datetime.now(timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "projected_final_total": 203.5,
     }
     row.update(over)
@@ -103,6 +107,61 @@ def test_only_a_valid_row_is_remembered():
     assert live["home"] == "Raptors Virtual"
 
 
+def _ago(seconds: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).strftime(
+        "%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def test_stale_line_is_never_republished_as_current():
+    """Operator report 2026-12-09: the slate showed a line the book was not
+    quoting.  A Betual virtual re-quotes its ladder every second, so a line
+    carried forward (or delivered stale on an otherwise fresh row) is a number
+    the book no longer offers.  Past the bound the line and its prices are
+    withdrawn; the market timestamp stays so the age remains explainable."""
+    c, game = _stub()
+    stale = _ago(C.LIVE_SLATE_LINE_MAX_AGE_S + 30)
+
+    # 1. the row's OWN market read is older than the bound -> not published
+    c._remember_live_row(game, _obs(), _row(market_captured_at=stale))
+    live = c._live_rows["31747332"]
+    assert live["live_total_line"] is None
+    assert live["over_price"] is None and live["under_price"] is None
+    assert live["market_captured_at"] == stale
+    assert live["market_age_seconds"] >= C.LIVE_SLATE_LINE_MAX_AGE_S
+
+    # 2. a fresh row with no line must NOT revive the stale one
+    c._remember_live_row(game, _obs(), _row(live_total_line=None,
+                                           over_price=None,
+                                           under_price=None,
+                                           market_captured_at=None))
+    live = c._live_rows["31747332"]
+    assert live["live_total_line"] is None
+    assert live["market_age_seconds"] is None
+
+
+def test_young_line_is_reused_across_a_no_line_tick():
+    """Event-view rotation leaves ticks without a market; a young line is
+    still the book's line, so it is re-used (with its own age, not the
+    observation's)."""
+    c, game = _stub()
+    young = _ago(2)
+    c._remember_live_row(game, _obs(), _row(market_captured_at=young,
+                                            live_total_line=212.5,
+                                            over_price=1.87,
+                                            under_price=1.95))
+    assert c._live_rows["31747332"]["live_total_line"] == 212.5
+
+    c._remember_live_row(game, _obs(), _row(live_total_line=None,
+                                           over_price=None,
+                                           under_price=None,
+                                           market_captured_at=None))
+    live = c._live_rows["31747332"]
+    assert live["live_total_line"] == 212.5
+    assert live["under_price"] == 1.95
+    assert live["market_captured_at"] == young
+    assert 0 <= live["market_age_seconds"] <= C.LIVE_SLATE_LINE_MAX_AGE_S
+
+
 def test_publish_contract(monkeypatch, tmp_path):
     target = tmp_path / "live_slate.json"
     monkeypatch.setattr(C, "LIVE_SLATE_FILE", target)
@@ -118,7 +177,8 @@ def test_publish_contract(monkeypatch, tmp_path):
     for key in ("source_game_id", "captured_at", "classification",
                 "live_total_line", "under_price", "projected_final_total",
                 "progress_pct", "required_pts_per_min", "actual_pts_per_min",
-                "remaining_game_minutes", "market_captured_at", "home", "away"):
+                "remaining_game_minutes", "market_captured_at",
+                "market_age_seconds", "home", "away"):
         assert key in g, key
     # atomic: the temp name never survives a successful write
     assert not target.with_name(target.name + ".tmp").exists()

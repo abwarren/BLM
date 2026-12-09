@@ -609,6 +609,16 @@ LIVE_SLATE_FILE = STATE_DIR / "live_slate.json"
 #: a row older than this is no longer "the live slate" (same shape as the
 #: dashboard's own 120 s lookback, widened for a slow event-view round)
 LIVE_SLATE_WINDOW_S = 600.0
+#: A Betual virtual total re-quotes continuously — the ladder moves roughly a
+#: point per second — so a line read 30 s ago is NOT the line the book is
+#: showing now.  The slate used to carry the last known line forward with no
+#: age limit while the score kept updating, which is why the same row could
+#: pair a 1 s-old score with a 4-minute-old line.  A line (with its own
+#: prices) is published only while its ORIGINAL market_captured_at is this
+#: fresh; past the bound the line is published as absent, never as a number
+#: the book no longer offers.  Display honesty beats a stale figure.
+LIVE_SLATE_LINE_MAX_AGE_S = float(
+    os.environ.get("BLM_LIVE_SLATE_LINE_MAX_AGE_S", "30"))
 
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -2565,6 +2575,7 @@ class PokerBetCollector:
                 "over_price": row.get("over_price"),
                 "under_price": row.get("under_price"),
                 "market_captured_at": row.get("market_captured_at"),
+                "market_age_seconds": None,   # set under the lock below
                 "projected_final_total": row.get("projected_final_total"),
             }
             # INVARIANT: a projected FINAL can never sit below points already
@@ -2595,15 +2606,32 @@ class PokerBetCollector:
                 prev = self._live_rows.get(gid)
                 # Betual market lines are captured intermittently (event-view
                 # rotation), so a fresh VALID observation often has no line.
-                # Carry the last known market fields forward so the slate keeps
-                # showing a line (and the z-score keeps computing) instead of
-                # going blank on every no-line tick.  Progress/pace/clock still
-                # come from the current observation.
+                # The last known market fields are re-used so the slate does
+                # not blank on every no-line tick — but ONLY while that line
+                # is still young (LIVE_SLATE_LINE_MAX_AGE_S): the source keeps
+                # moving the ladder every second, so an old line is a wrong
+                # line.  Progress/pace/clock always come from the current
+                # observation.
                 if (live.get("live_total_line") is None and prev is not None
-                        and prev.get("live_total_line") is not None):
+                        and prev.get("live_total_line") is not None
+                        and _ts_age_s(prev.get("market_captured_at") or "")
+                        <= LIVE_SLATE_LINE_MAX_AGE_S):
                     for _k in ("live_total_line", "over_price", "under_price",
                                "market_captured_at"):
                         live[_k] = prev.get(_k)
+                # The bound applies to the row's OWN line too: a fresh clean
+                # row can still carry a market read minutes earlier.  The line
+                # and its prices are withdrawn (the timestamp stays, so the
+                # age is still explainable) rather than served as current.
+                _line_age = (_ts_age_s(live.get("market_captured_at") or "")
+                             if live.get("live_total_line") is not None
+                             else None)
+                if _line_age is not None and _line_age > LIVE_SLATE_LINE_MAX_AGE_S:
+                    live["live_total_line"] = None
+                    live["over_price"] = None
+                    live["under_price"] = None
+                live["market_age_seconds"] = (
+                    round(_line_age, 1) if _line_age is not None else None)
                 self._live_rows[gid] = live
         except Exception:
             logger.error("live slate row remember failed:\n%s",
