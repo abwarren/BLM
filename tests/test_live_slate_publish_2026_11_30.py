@@ -19,6 +19,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+
 import pytest
 
 from blm_v4 import collector as C
@@ -160,6 +161,100 @@ def test_young_line_is_reused_across_a_no_line_tick():
     assert live["under_price"] == 1.95
     assert live["market_captured_at"] == young
     assert 0 <= live["market_age_seconds"] <= C.LIVE_SLATE_LINE_MAX_AGE_S
+
+
+def test_a_blank_row_takes_the_books_own_full_game_quote():
+    """Operator report 2026-12-09: "why doesn't all my fixtures have a
+    line".  The event view only ever shows the one page in rotation, so most
+    fixtures arrive with no market — while the book feed
+    (`betual_line_observations`, period 'full_game') has every fixture's line
+    every second.  A row that would otherwise publish blank takes that quote,
+    with ITS timestamp and age, so the number is the book's current one."""
+    c, game = _stub()
+    book_ts = _ago(1)
+    c._book_full_game_quote = lambda gid: {
+        "line": 214.5, "over": 1.88, "under": 1.94,
+        "captured_at": book_ts, "age": 1.0,
+    }
+    c._remember_live_row(game, _obs(), _row(live_total_line=None,
+                                           over_price=None, under_price=None,
+                                           market_captured_at=None))
+    live = c._live_rows["31747332"]
+    assert live["live_total_line"] == 214.5
+    assert live["over_price"] == 1.88 and live["under_price"] == 1.94
+    assert live["market_captured_at"] == book_ts
+    assert live["market_age_seconds"] == 1.0
+
+
+def test_the_row_s_own_line_wins_over_the_book_fallback():
+    """The fallback is a fallback: a row that HAS a line is never replaced."""
+    c, game = _stub()
+    c._book_full_game_quote = lambda gid: {
+        "line": 999.5, "over": 1.9, "under": 1.9,
+        "captured_at": _ago(0), "age": 0.0,
+    }
+    c._remember_live_row(game, _obs(), _row(live_total_line=210.0))
+    assert c._live_rows["31747332"]["live_total_line"] == 210.0
+
+
+def test_no_book_quote_leaves_the_row_blank():
+    """No fresh book quote -> no line.  Never an invented number."""
+    c, game = _stub()
+    c._book_full_game_quote = lambda gid: None
+    c._remember_live_row(game, _obs(), _row(live_total_line=None,
+                                           over_price=None, under_price=None,
+                                           market_captured_at=None))
+    live = c._live_rows["31747332"]
+    assert live["live_total_line"] is None
+    assert live["market_age_seconds"] is None
+
+
+def test_book_quote_reader_rejects_a_stale_batch(tmp_path):
+    """The reader applies the same freshness bound as any other slate line,
+    and selects with the project's single price rule — a rung outside the
+    1.80–1.95 band is not picked just because it is newest."""
+    import sqlite3
+
+    db = tmp_path / "book.db"
+    con = sqlite3.connect(db)
+    con.execute("""CREATE TABLE betual_line_observations (
+        source_game_id TEXT, market_id TEXT, period TEXT, line REAL,
+        over_price REAL, under_price REAL, captured_at TEXT)""")
+
+    def _add(market_id, line, over, under, ts):
+        con.execute(
+            "INSERT INTO betual_line_observations "
+            "(source_game_id, market_id, period, line, over_price, "
+            " under_price, captured_at) VALUES (?,?,?,?,?,?,?)",
+            ("31747332", market_id, "full_game", line, over, under, ts))
+        con.commit()
+
+    stale_ts = _ago(C.LIVE_SLATE_LINE_MAX_AGE_S + 60)
+    fresh_ts = _ago(1)
+    _add("m1", 210.5, 1.9, 1.9, stale_ts)
+
+    c, _game = _stub()
+    c.store = SimpleNamespace(db_path=db)
+    assert c._book_full_game_quote("31747332") is None, "a stale quote is no quote"
+
+    _add("m1", 211.5, 1.9, 1.9, fresh_ts)
+    c._book_quote_cache = {}
+    quote = c._book_full_game_quote("31747332")
+    assert quote is not None and quote["line"] == 211.5
+    assert quote["captured_at"] == fresh_ts and quote["age"] < 5
+
+    # a SECOND concurrent market (its own ladder) that is further from the
+    # preferred price must not win on recency alone
+    _add("m2", 219.5, 2.6, 1.35, fresh_ts)
+    c._book_quote_cache = {}
+    assert c._book_full_game_quote("31747332")["line"] == 211.5
+
+    # a market's ladder is one READING, not a window: the line moves every
+    # tick, so only the newest reading of that market is ever selected
+    _add("m1", 213.5, 1.9, 1.9, _ago(0))
+    c._book_quote_cache = {}
+    assert c._book_full_game_quote("31747332")["line"] == 213.5
+    con.close()
 
 
 def test_publish_contract(monkeypatch, tmp_path):

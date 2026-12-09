@@ -59,7 +59,7 @@ import time
 import traceback
 import threading
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Optional
 from urllib.parse import unquote
@@ -111,7 +111,10 @@ from blm_v4.discovery import (
     discover_competitions,
     find_relevant_competitions,
 )
-from blm_v4.event_parser import LADDER_MAX_ROW_GAP, parse_event_view
+from blm_v4.event_parser import (
+    LADDER_MAX_ROW_GAP, PREFERRED_PRICE_BAND, PREFERRED_PRICE_TARGET,
+    parse_event_view, select_total_market,
+)
 from blm_v4.projection import clock_minutes, duration_for
 from blm_v4.models import (
     SOURCE_POKERBET,
@@ -619,11 +622,30 @@ LIVE_SLATE_WINDOW_S = 600.0
 #: the book no longer offers.  Display honesty beats a stale figure.
 LIVE_SLATE_LINE_MAX_AGE_S = float(
     os.environ.get("BLM_LIVE_SLATE_LINE_MAX_AGE_S", "30"))
+#: The event view only ever shows the ONE page the browser is on, so most
+#: fixtures carry no market on a given tick — while the Betual feed records
+#: every fixture's full-game total every second.  The slate reads that row as
+#: its line source, cached this long so one tick never pays for the same game
+#: twice (the fallback is only consulted when the row itself has no line).
+LIVE_SLATE_BOOK_QUOTE_TTL_S = 2.0
+#: How many rungs of one book batch to consider (a Betual virtual quotes its
+#: ladder a dozen rungs wide at once).
+LIVE_SLATE_BOOK_RUNG_LIMIT = 150
 
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 )
+
+
+def _as_float(value) -> Optional[float]:
+    """Coerce to float; None when absent, null or unparseable."""
+    try:
+        if value is None:
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _ts_age_s(iso_ts: str) -> float:
@@ -2542,6 +2564,97 @@ class PokerBetCollector:
     # capture.  The collector already holds the accepted row in its hand at
     # the moment it persists it, so it publishes that row here instead.
 
+    def _book_full_game_quote(self, gid: str) -> Optional[dict]:
+        """The book's own current full-game TOTAL quote for one game.
+
+        ``betual_line_observations`` (period ``full_game``) is written every
+        second for EVERY tracked fixture; the event-view/WS path that fills
+        the clean row's ``live_total_line`` only sees the page in rotation.
+        That is why most fixtures used to show no line: the line's only source
+        was a page that was not open.  This reads the book's own row so the
+        slate can show the number the book is actually offering.
+
+        Read-only, per-game indexed, bounded by the same freshness rule as any
+        other slate line (``LIVE_SLATE_LINE_MAX_AGE_S``) and selected by the
+        project's single price-selection rule (``select_total_market``), so it
+        never invents a line the pipeline would not otherwise choose.  Any
+        failure returns None — no line is always better than a wrong line.
+        """
+        now = time.monotonic()
+        cache = getattr(self, "_book_quote_cache", None)
+        if cache is None:
+            cache = self._book_quote_cache = {}
+        hit = cache.get(gid)
+        if hit is not None and now - hit[0] < LIVE_SLATE_BOOK_QUOTE_TTL_S:
+            return hit[1]
+        quote: Optional[dict] = None
+        try:
+            conn = getattr(self, "_book_quote_conn", None)
+            if conn is None:
+                conn = sqlite3.connect(
+                    f"file:{self.store.db_path}?mode=ro", uri=True, timeout=2.0)
+                conn.execute("PRAGMA query_only = 1")
+                self._book_quote_conn = conn
+            cutoff = (datetime.now(timezone.utc)
+                      - timedelta(seconds=LIVE_SLATE_LINE_MAX_AGE_S))
+            cutoff_iso = cutoff.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            rungs = conn.execute(
+                "SELECT market_id, line, over_price, under_price, captured_at "
+                "FROM betual_line_observations "
+                "WHERE source_game_id = ? AND period = 'full_game' "
+                "  AND captured_at >= ? AND line IS NOT NULL "
+                "ORDER BY captured_at DESC LIMIT ?",
+                (str(gid), cutoff_iso, LIVE_SLATE_BOOK_RUNG_LIMIT)).fetchall()
+            # A Betual virtual quotes SEVERAL concurrent "Total Points"
+            # markets (each its own market_id / its own ladder).  Pooling them
+            # would look like one split ladder and be refused by the stale
+            # opening-line guard, so each market_id is selected on its own
+            # ladder and the best selection among them wins.
+            ladders: dict[str, list[dict]] = {}
+            for mid, line, over, under, ts in rungs:
+                ladders.setdefault(str(mid), []).append(
+                    {"line": _as_float(line), "over": _as_float(over),
+                     "under": _as_float(under), "ts": ts})
+            lo_band, hi_band = PREFERRED_PRICE_BAND
+            best: Optional[tuple] = None
+            for ladder in ladders.values():
+                # Only ONE reading per market: rungs captured at different
+                # seconds are different ladders (the line moves every tick),
+                # and mixing them would look split to the stale-line guard.
+                newest = max(r["ts"] for r in ladder)
+                ladder = [r for r in ladder if r["ts"] == newest]
+                sel = select_total_market(ladder)
+                line = _as_float(sel.get("line"))
+                if line is None:
+                    continue
+                price = _as_float(sel.get("price"))
+                ts = next((r["ts"] for r in ladder if r["line"] == line),
+                          ladder[0]["ts"])
+                # Same ranking as select_total_market, applied ACROSS markets:
+                # in-band before out, closest to 1.85, then lower line.
+                key = (0 if price is not None and lo_band <= price <= hi_band
+                       else 1,
+                       abs((price if price is not None
+                            else PREFERRED_PRICE_TARGET)
+                           - PREFERRED_PRICE_TARGET), line)
+                if best is None or key < best[0]:
+                    best = (key, sel, ts)
+            if best is not None:
+                _key, sel, ts = best
+                age = _ts_age_s(ts)
+                if age <= LIVE_SLATE_LINE_MAX_AGE_S:
+                    quote = {"line": _as_float(sel["line"]),
+                             "over": _as_float(sel["over"]),
+                             "under": _as_float(sel["under"]),
+                             "captured_at": ts,
+                             "age": round(age, 1)}
+        except Exception:
+            logger.debug("book full-game quote unavailable for %s: %s",
+                         gid, traceback.format_exc())
+            quote = None
+        cache[gid] = (now, quote)
+        return quote
+
     def _remember_live_row(self, game: PokerBetGame, obs: MarketObservation,
                            row: Optional[dict]) -> None:
         """Keep the newest VALID clean row for one game (lock-guarded)."""
@@ -2633,9 +2746,30 @@ class PokerBetCollector:
                 live["market_age_seconds"] = (
                     round(_line_age, 1) if _line_age is not None else None)
                 self._live_rows[gid] = live
+            # No line at all?  The event view only ever shows the one page in
+            # rotation, so on most ticks most fixtures carry no market — yet
+            # the book feed has their full-game total the whole time.  Consult
+            # it OUTSIDE the lock (a read must never block the writer) and only
+            # when the row would otherwise publish blank.
+            needs_book = (live.get("live_total_line") is None)
         except Exception:
             logger.error("live slate row remember failed:\n%s",
                          traceback.format_exc())
+            return
+        if needs_book:
+            try:
+                quote = self._book_full_game_quote(gid)
+                if quote is not None:
+                    with self._live_rows_lock:
+                        cur = self._live_rows.get(gid)
+                        if cur is not None and cur.get("live_total_line") is None:
+                            cur["live_total_line"] = quote["line"]
+                            cur["over_price"] = quote["over"]
+                            cur["under_price"] = quote["under"]
+                            cur["market_captured_at"] = quote["captured_at"]
+                            cur["market_age_seconds"] = quote["age"]
+            except Exception:
+                logger.debug("book fallback skipped for %s", gid)
 
     def _write_live_slate(self) -> None:
         """Serialise the in-memory live rows for the dashboard (atomic).
