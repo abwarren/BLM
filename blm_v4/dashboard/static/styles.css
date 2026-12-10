@@ -189,6 +189,20 @@ details > summary::marker { content: ""; }
 .pace-strip .pace-item b { color: var(--text); }
 .pace-strip .pace-item b.pos { color: var(--green); }
 .pace-strip .pace-item b.neg { color: var(--red); }
+.card-z { padding: 0 14px 8px; font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; }
+.card-z b { color: var(--text); }
+
+/* pace metrics — Req / Act / Avg / Req÷Avg (gate) / Act÷Avg / To rung /
+   Gap / P.  Display only; the gate marker colours the Req÷Avg ratio. */
+.pace-metrics {
+  display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: center;
+  padding: 0 14px 8px; font-family: var(--mono); font-size: 11px;
+  color: var(--muted);
+}
+.pace-metrics .pm-item b { color: var(--text); font-weight: 800; }
+.pace-metrics .pm-item.pm-pass b { color: var(--green); }
+.pace-metrics .pm-item.pm-fail b { color: var(--red); }
+.al-row .pace-metrics { justify-content: flex-start; padding: 0; margin: 2px 0 3px; }
 
 /* live market panel (descriptive — observed line + freshness only) */
 .live-market {

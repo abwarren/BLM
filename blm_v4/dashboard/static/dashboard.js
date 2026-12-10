@@ -1162,6 +1162,9 @@ function underAlertValues(g, ua, labels) {
   const actual = ua.actual_pace;
   const required = ua.required_pace;
   const avg = ua.league_average_pace;
+  // sibling rung-position block — server-computed by the ONE canonical
+  // rung rule; null when the live ladder cannot prove a rung size
+  const rung = g.under_alert_rung || null;
   return {
     checkpoint: ua.checkpoint,
     league: (labels && labels[g.competition_slug]) || g.competition_slug || "—",
@@ -1174,6 +1177,10 @@ function underAlertValues(g, ua, labels) {
     league_average_pace: avg,
     league_reference_games: ua.league_reference_games,
     pace_gap: ua.pace_gap,
+    // live UNDER price the gate/profile already consumed (never invented)
+    under_price: ua.under_price,
+    rung_size: rung ? rung.rung_size : null,
+    rungs_moved: rung ? rung.rungs_moved : null,
     required_vs_league_avg_pct: avg ? (required - avg) / avg * 100 : null,
     actual_vs_required_pct: required ? (actual - required) / required * 100 : null,
     progress_pct: (g.projector || {}).progress_pct,
@@ -1599,6 +1606,7 @@ function activeAlertsHTML() {
         <span class="alc-fact">League Avg: <span class="al-num">${num2(a.league_average_pace)}</span></span>
         <span class="alc-fact">Gap: <span class="al-neg">${num2(a.pace_gap)}</span></span>
       </div>
+      ${paceMetricsHTML(a)}
       <div class="al-line">Result: ${alertResultHTML(a)}</div>
       <details class="alc-more"><summary>DETAILS ▸</summary>
         <div class="al-line">League: <span class="al-num">${esc(a.league)}</span> | Market: <span class="al-num">${UNDER_ALERT_MARKET}</span></div>
@@ -1626,6 +1634,55 @@ function marginBand(required, avg) {
   if (m >= 1.20) return "1.20–1.35";
   if (m >= 1.10) return "1.10–1.20";
   return "<1.10";
+}
+
+/* ── PACE METRIC STRIP (operator request 2026-12-10) ──────────────────
+   One compact readout of the numbers the UNDER gate consumes, in the
+   order the operator asked for:
+
+     Req          required pace (pts/min) to reach the live total line
+     Act          actual pace observed
+     Avg          the game's OWN competition average pace
+     Req÷Avg      the gate ratio   (production rule: STRICTLY > 1.04)
+     Act÷Avg      descriptive only — never a gate
+     To rung      live line vs the FROZEN trigger line, in the market's
+                  own rungs; computed SERVER-SIDE by the ONE canonical
+                  rule (betting/rung.py) and consumed verbatim — this
+                  layer never re-derives it.  "–" when unprovable.
+     Gap          pace_gap (actual − required), the server's own field
+     P            the live UNDER decimal price
+
+   Pure display: it decides no alert, no stake and no bet. */
+const REQUIRED_RATIO_GATE = 1.04;
+
+function paceMetricsHTML(v) {
+  const req = v.required_pace != null ? v.required_pace : v.required_pts_per_min;
+  const act = v.actual_pace != null ? v.actual_pace : v.actual_pts_per_min;
+  const avg = v.league_average_pace;
+  const ratio = (req != null && avg != null && avg > 0) ? req / avg : null;
+  const actRatio = (act != null && avg != null && avg > 0) ? act / avg : null;
+  const gateOk = ratio != null ? ratio > REQUIRED_RATIO_GATE : null;
+  const price = v.under_price != null ? v.under_price
+    : (v.under_odds != null ? v.under_odds : null);
+  const rungs = v.rungs_moved;
+  const rungSize = v.rung_size;
+  const signed = (x) => x == null ? "–" : (x > 0 ? "+" : "") + num(x, 2);
+  const item = (label, value, cls, title) =>
+    `<span class="pm-item${cls ? " " + cls : ""}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)} <b>${value}</b></span>`;
+  const rungTxt = rungs == null ? "–"
+    : `${signed(rungs)}${rungSize != null ? ` @${num(rungSize, 2)}` : ""}`;
+  return `<div class="pace-metrics">
+    ${item("Req", num2(req))}
+    ${item("Act", num2(act))}
+    ${item("Avg", num2(avg))}
+    ${item("Req÷Avg", ratio == null ? "–" : num2(ratio),
+      gateOk == null ? "" : (gateOk ? "pm-pass" : "pm-fail"),
+      `Gate: required pace must exceed the competition average × ${REQUIRED_RATIO_GATE}`)}
+    ${item("Act÷Avg", num2(actRatio))}
+    ${item("To rung", rungTxt, "", "Live line vs the frozen trigger line, in the market's own rungs (server-computed by the canonical rung rule)")}
+    ${item("Gap", signed(v.pace_gap))}
+    ${item("P", price == null ? "–" : num(price, 2))}
+  </div>`;
 }
 
 /* The verdict glyph — a NON-COLOUR indication of the SAME verdict the row
@@ -2355,11 +2412,19 @@ function paceStripHTML(g) {
   const gap = p.pace_gap;
   const gapCls = gap > 0 ? "pos" : gap < 0 ? "neg" : "";
   const signed = (v) => v == null ? "–" : (v > 0 ? "+" : "") + num(v, 2);
+  const ua = g.under_alert || {};
+  const rung = g.under_alert_rung || {};
   return `<div class="pace-strip" title="Current scoring pace vs pace required to reach the live total line — observed state">
     <span class="pace-item"><b>PACE ${num(ap, 2)}</b> <span class="muted">pts/min</span></span>
     <span class="pace-item muted">req ${num(rp, 2)}</span>
     <span class="pace-item">gap <b class="${gapCls}">${signed(gap)}</b></span>
-  </div>`;
+  </div>
+  ${paceMetricsHTML({
+    required_pace: rp, actual_pace: ap,
+    league_average_pace: ua.league_average_pace, pace_gap: gap,
+    under_price: ua.under_price,
+    rungs_moved: rung.rungs_moved, rung_size: rung.rung_size,
+  })}`;
 }
 
 // FINAL RESULT — the settled result of an ENDED game, shown on its own card.

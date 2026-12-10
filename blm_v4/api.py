@@ -44,6 +44,7 @@ from blm_v4.classifications import display_betual_team, normalize_betual_team
 from blm_v4.clean_boundary import (CLEAN, CLEAN_DATA_EPOCH, LEGACY,
                                    game_data_quality, is_clean_ts)
 from blm_v4.event_parser import select_total_market
+from blm_v4.betting.rung import infer_rung_size, under_rung_decision
 from blm_v4.live_analytics.league import PROVIDERS
 from blm_v4.live_analytics.historical_context import (
     ANALYTICAL_MIN_REMAINING_MINUTES)
@@ -1196,8 +1197,33 @@ def _analyze_game(game: dict, rows: list[dict], now: datetime,
 
 
 # ────────────────────────────────────────────────────────────────────────
-# DB reads
+# Payload helpers
 # ────────────────────────────────────────────────────────────────────────
+
+def _rung_position_block(market: Optional[dict], trigger_line: Any) -> dict:
+    """Display-only rung position for one game (sibling of ``under_alert``).
+
+    "To rung" = where the CURRENT live line sits against the FROZEN trigger
+    line, in the market's OWN observed rung size.  Both operands are already
+    published by the game payload (``market.total_line``,
+    ``under_alert.trigger_line``) and the arithmetic is the ONE canonical rule
+    in :mod:`blm_v4.betting.rung` (docs/rag/13_AUTOBET_RUNG.md), so no surface
+    re-implements it.  Unprovable inputs report ``None`` (fail closed) — the
+    block never guesses a rung size and never gates an alert or a bet.
+    """
+    try:
+        mkt = market or {}
+        rung_size = infer_rung_size(mkt.get("observed_lines"))
+        rung = under_rung_decision(
+            mkt.get("total_line"), trigger_line, rung_size)
+        return {"rung_size": rung_size,
+                "rungs_moved": rung.get("rungs_moved"),
+                "decision": rung.get("decision"),
+                "reason": rung.get("reason")}
+    except Exception:
+        return {"rung_size": None, "rungs_moved": None,
+                "decision": None, "reason": None}
+
 
 def _pace_projector_for(source_game_id: str) -> Optional[dict]:
     """Latest deterministic trajectory row for a game from the clean
@@ -2295,6 +2321,17 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                 under_price=(g.get("market") or {}).get("under_odds"),
                 market_age_s=proj.get("market_age_seconds"),
                 **trigger)
+            # ── RUNG POSITION (display block, SIBLING of under_alert) ──
+            # "To rung": where the CURRENT live line sits against the FROZEN
+            # trigger line, expressed in the market's OWN observed rung size.
+            # Both operands are the values this payload already publishes
+            # (market.total_line, under_alert.trigger_line) and the arithmetic
+            # is the ONE canonical rule in betting/rung.py
+            # (docs/rag/13_AUTOBET_RUNG.md) — the dashboard never re-implements
+            # it.  Unprovable inputs report null/null (fail closed, no guess).
+            # Descriptive only: this block gates nothing and changes no alert.
+            g["under_alert_rung"] = _rung_position_block(
+                g.get("market"), (g["under_alert"] or {}).get("trigger_line"))
             # ── HISTORICAL UNDER FINGERPRINT LAYER (authorization
             # 2026-09-21; C2 restored 2026-10-04) — the set C1, C2, C3, C5 + R2
             # evaluated as CONTEXT on every UNDER evaluation, NEVER a second alert
@@ -2349,6 +2386,9 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                 None, False, None)
             g["under_alert"] = under_alert_state(
                 None, None, None, eligible=False)
+            # the sibling rung-position block fails closed with its parent
+            g["under_alert_rung"] = {"rung_size": None, "rungs_moved": None,
+                                     "decision": None, "reason": None}
             # Q3 BREAK fails closed identically — an absent block is never
             # served, a present-but-inactive one is.
             g["under_alert_q3_break"] = q3_break_snapshot(
