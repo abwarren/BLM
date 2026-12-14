@@ -1,3 +1,565 @@
+## 2026-12-14 SAST — PACE METRIC STRIP IS NOW ON THE SERVED DASHBOARD (static only)
+
+Operator: "this is not showing on dashboard Avg Ratio (Req÷Avg) · gate
+Act÷Avg · display To rung".
+
+**Cause (deployment, not code).** The strip was built here on 2026-12-10, but
+`blm-server` (MainPID 1892) executes `/home/ubuntu/blm-fix-price-mapping`
+(`70-runtime-tree.conf`). That tree's `dashboard.js` had **0** occurrences of
+`paceMetricsHTML`, and its `api.py` has neither `under_price=` on
+`under_alert_state` nor the `_rung_position_block` / `under_alert_rung`
+block. STATIC files are read from disk per request, so no restart was needed
+for the dashboard half.
+
+**Shipped (live, NOT committed).** Patched only the served tree's two static
+files, with the same code as this repo's strip:
+- `dashboard.js`: added `REQUIRED_RATIO_GATE` + `paceMetricsHTML()` (no call
+  to any helper this tree lacks — `num`, `num2`, `num1`, `esc` already exist
+  at lines 319/495/496), appended it to `paceStripHTML()` (live game cards)
+  and rendered it on each ACTIVE ALERTS row after its fact rail.
+- `styles.css`: added the `.pace-metrics` / `.pm-pass` / `.pm-fail` rules.
+
+**Verified.** `node --check` OK; `GET /static/dashboard.js` returns 200 and
+259,689 B with 3 `paceMetricsHTML` occurrences; `GET /static/styles.css`
+serves `pace-metrics` (5 hits). NOT visually confirmed — I did not open an
+authenticated browser; reload the dashboard to see it.
+
+**API half — DONE with operator authorisation (restart 18:44 SAST).** Patched
+the served `blm_v4/api.py`:
+- import `infer_rung_size` / `under_rung_decision` from
+  `blm_v4.betting.rung` (that file was already present there);
+- new `_rung_position_block(market, trigger_line)` (fail-closed nulls);
+- after the `under_alert_state(...)` call: publish the sibling
+  `g["under_alert_rung"]` and set `g["under_alert"]["under_price"]` from
+  `market.under_odds`. The served `under_alert_state` takes no price, so this
+  post-assignment is DISPLAY ONLY and cannot change a verdict;
+- the payload loop's `except` branch publishes the same null rung shape.
+`blm-server` restarted (new MainPID 3795609), `/healthz` 200, `/api/v4/live`
+401 unauthenticated (route alive). `_rung_position_block` checked directly in
+the served tree: `{total_line 208.5, observed_lines [200.0..201.5], trigger
+205.5}` -> `{'rung_size': 0.5, 'rungs_moved': 6.0, 'decision': 'ALLOW'}`;
+`(None, None)` -> all nulls + `REJECT / rung_market_missing`.
+
+**Live-log check.** The only repeated errors after the restart are the
+PRE-EXISTING torn-`blm_pokerbet.db` failures (`settle_worker`, `scorecard`,
+`/api/v4/status` -> `_db_stats`, `fast_lane`) plus the pre-existing CDP
+warning at `127.0.0.1:9222`; no `KeyError`/`TypeError` and nothing from the
+new block. A direct `_live_payload(None)` call outside the service timed out
+at 180 s on the same DB scan, so the FILLED strip was NOT seen in a browser
+— reload the dashboard while logged in to confirm `To rung` / `P` read
+numbers on a live row.
+
+**Git.** Nothing committed: all three served files already carried other
+agents' uncommitted work before this patch, so staging them would ship that
+work too. Backups: `/tmp/dashboard.js.bak-1797266378`,
+`/tmp/styles.css.bak-1797266378`, `/tmp/api.py.bak-*`.
+
+## 2026-12-12 SAST — RESULTS PANEL: ROWS CARRY A DATE
+
+Operator: "RESULTS of my results i dont see dates".
+
+**Cause.** `fmtTime()` in `blm_v4/dashboard/static/dashboard.js` is
+`toLocaleTimeString("en-GB", {hour12:false})` — time of day only. Both RESULTS
+row renderers (`historyRowHTML`, `q3HistoryRowHTML`) printed `Triggered:` /
+`Ended:` through it, and on the UNDER row those spans live inside the
+collapsed `DETAILS` block. So a RESULTS panel spanning days showed no date
+anywhere, and the short form it did show was LOCAL time while the filter bar
+above it is documented UTC.
+
+**Fix.** New `fmtDateTime(iso)` — full `YYYY-MM-DD HH:MM` in **UTC**, `--`
+for a missing/unparseable stamp (never a fabricated date). Used in three
+places per row: the `.al-ident` line now reads
+`[40%] NBA | Game 12345 · 2026-12-10 21:35 UTC` (visible without expanding),
+and `Triggered:` / `Ended:` in DETAILS now show the full stamp. Display only:
+no store, settlement path, filter predicate or verdict classifier touched.
+`fmtTime` is left as-is (other surfaces depend on its short form).
+
+**Tests.** The two row renderers sit outside the `__ALERT_STORE_BEGIN__`
+slice the node harnesses extract, so `fmtDateTime` needed the same stub the
+harnesses already carry for `fmtTime` — added to 5 harnesses
+(`test_resulted_panel_accordion`, `test_resulted_panel_filters`,
+`test_resulted_alerts_review`, `test_resulted_alerts_out_of_window`,
+`test_resulted_alerts_unprovable_states`).
+`test_resulted_panel_accordion.py` asserted the exact old strings
+(`Triggered: 11:30`); updated to `Triggered: 2026-09-28 11:30 UTC` — the
+intent (each row shows its OWN trigger stamp) is unchanged and now also
+covers the date. `node --check` OK.
+
+**Result: 74 passed, 2 failed.** The 2 failures are PRE-EXISTING and NOT
+from this change: `test_resulted_alerts_review::
+test_active_and_resulted_share_one_sealed_authority` and
+`test_resulted_alerts_out_of_window::
+test_hydration_does_not_touch_active_records_or_the_poll` both die with
+`ReferenceError: num is not defined` raised from `paceMetricsHTML()` — the
+2026-12-10 pace strip calls `num(x, 2)` but neither harness stubs `num`.
+Confirmed pre-existing: `num(x, 2)` and `paceMetricsHTML` are both present at
+HEAD, and neither harness has a `num` stub at HEAD either. NOT fixed here
+(would be masking another agent's strip work); they need a `num` stub in
+those two harnesses.
+
+**NOT LIVE YET.** `blm-server` serves `/home/ubuntu/blm-fix-price-mapping/`,
+whose `dashboard.js` (257,369 B) contains neither `paceMetricsHTML` nor this
+change. Copying this repo's `dashboard.js` over would hand that box another
+agent's UNCOMMITTED in-flight `cardZ` / pace-Z work (also in this working
+tree and deliberately left unstaged), so it was NOT copied. Shipping needs
+either a clean extracted copy or the cardZ work finished first.
+
+## 2026-12-10 23:55 SAST — DASHBOARD: PACE METRIC STRIP (Req / Act / Avg / Req÷Avg / Act÷Avg / To rung / Gap / P)
+
+Operator: "check my blm system, i need these metrics displayed on the dashboard",
+followed by the header row
+`Req  Act  Avg  Ratio (Req÷Avg) · gate  Act÷Avg · display  To rung  Gap  P`.
+
+**Served values.** `blm_v4/api.py` — new `_rung_position_block(market,
+trigger_line)` publishes a SIBLING per-game block `under_alert_rung`
+(`rung_size`, `rungs_moved`, `decision`, `reason`). It is computed by the ONE
+canonical rule in `blm_v4/betting/rung.py` (`infer_rung_size` +
+`under_rung_decision`, docs/rag/13_AUTOBET_RUNG.md) from values the payload
+already publishes (`market.total_line`, `market.observed_lines`,
+`under_alert.trigger_line`), so no surface re-derives rung arithmetic. It
+never raises; unprovable inputs report nulls (fail closed, never a guessed
+0.5). Display-only: it gates nothing and is not part of the `under_alert`
+contract. The `except` branch of the alert block publishes the same null
+shape.
+
+**Dashboard.** `dashboard.js` — `paceMetricsHTML(v)` renders the requested
+columns in that order: Req, Act, Avg, `Req÷Avg` (green/red against the
+production gate `1.04`), `Act÷Avg` (display only), `To rung` (signed rungs,
+with the inferred rung size `@0.50`), Gap, P (live UNDER price). Rendered on
+every ACTIVE ALERTS row (under the fact rail) and in the live card's pace
+area. `underAlertValues()` now carries `under_price`, `rung_size`,
+`rungs_moved` so a stored alert record keeps the numbers that fired it.
+`styles.css` adds `.pace-metrics` (+ pass/fail marker colours).
+
+**Tests.** New `tests/test_under_alert_rung_block_2026_12_10.py` — 10 passed
+(canonical −1 ALLOW / −2 REJECT, upward move ALLOW, ambiguous ladder and
+missing trigger fail closed with nulls, malformed market never raises,
+parity with `under_rung_decision`). `node --check` OK on the staged
+`dashboard.js`. `tests/test_v4_api.py`: 23 passed, **1 failed —
+`test_live_classification_isolation`**, which asserts `"Virtual" not in
+home_team` while the committed `api.py` (`display_betual_team`, line ~1678)
+appends the marker. PRE-EXISTING and unrelated to this change (the marker
+is committed code, not part of this diff); not in the documented 4-failure
+baseline, so treat it as an additional known failure.
+
+**NOT LIVE YET — deployment gap.** `blm-server` (MainPID 895271) runs
+`/home/ubuntu/blm-fix-price-mapping/server.py`, a DIFFERENT checkout. The
+served `/static/dashboard.js` (257,369 B) contains the pace-Z block but not
+this strip. To show it: copy `blm_v4/dashboard/static/dashboard.js` and
+`styles.css` into that tree (static files, no restart needed) and restart
+`blm-server` for the `api.py` rung block (AGENTS §5.2 — NOT done, not
+authorized this session). Until then `To rung` renders `–` on the live box
+because the running API does not serve `under_alert_rung`.
+
+**Git.** Only this session's files were staged: `blm_v4/api.py`, the five
+`dashboard.js` hunks that are mine (the in-progress `cardZ` / pace-Z
+dashboard work by another agent was deliberately left unstaged), `styles.css`
+(its single hunk also carries 2 already-live `.card-z` lines), the new test,
+and this STATUS entry.
+
+## 2026-12-09 09:15 SAST — SLATE: FIXTURES GET THE BOOK'S OWN LINE
+
+Operator: "why doesn't all my fixtures have a line".  Measured: on a 43-game
+slate only 13 carried a line while the book had a <=30 s full-game total for
+**39** of them.
+
+**Cause (data, not inference).** The slate's line had exactly ONE source: the
+clean row's `live_total_line`, i.e. the event-view page parse or the eu-swarm
+WS batch.  The event view shows the ONE page the browser is on (page-capture
+budget ~11.8 s/tick, games rotate), and `market_observations` in the last
+25 min held rows for only the 4 Cyber fixtures (150-250 each) and ZERO for
+every Betual fixture.  So a Betual fixture had a line only during the few
+seconds its own page was open, and none otherwise.  Meanwhile
+`betual_line_observations` (the per-second Betual feed) had every fixture's
+`full_game` total the whole time.
+
+**Fix (`blm_v4/collector.py`).** New `_book_full_game_quote(gid)`: when a row
+would publish blank, the slate reads the book's own `full_game` quote —
+read-only, per-game indexed, 2 s cache, bounded by the SAME
+`LIVE_SLATE_LINE_MAX_AGE_S` freshness rule, chosen by the SAME
+`select_total_market` price rule.  Selection is per `market_id` ladder: a
+Betual virtual quotes several concurrent "Total Points" markets, and pooling
+them would look like a split ladder and be refused by the 2026-11-02
+stale-opening-line guard.  No quote -> still blank; never an invented number.
+The DB read happens OUTSIDE `_live_rows_lock` so it can never block the slate
+writer.  `storage.py` was deliberately not touched (it carries other agents'
+edits).
+
+**Tests.** 4 new cases in `tests/test_live_slate_publish_2026_11_30.py`
+(blank row takes the book quote; the row's own line wins; no quote stays
+blank; the reader rejects a stale batch, prefers the in-band market over a
+newer out-of-band one, and uses only the newest reading of each market).
+30 passed across the three slate suites.
+
+**RUNTIME:** committed `6e045b1`, pushed, then
+`systemctl --user restart blm-collector.service` (new PID 424028,
+errors=0).  First live slate: **26/39 fixtures with a line** (was 13), ages
+min 0.8 / median 22.4 / max 22.8 s, none over the bound.  The 13 blanks are:
+10 finished games (Q4 clock 40:00 — the book itself stopped quoting),
+2 live games whose Betual feed went silent ~3.5 min earlier, 1 Cyber fixture
+with no book rows at all (Cyber lines come only from the WS path).
+
+**OPEN (not changed).** Finished games linger on the slate for up to
+`LIVE_SLATE_WINDOW_S` (600 s) with no line because `mark_ended` has not yet
+flagged them — that is the next cosmetic defect an operator will notice.
+
+## 2026-12-09 08:20 SAST — SLATE: A STALE LINE IS NO LONGER PUBLISHED AS CURRENT
+
+Operator: "why are the numbers in my slate so wrong" → "the line and score
+is sometimes wrong" → "the number in the slate does not correspond with
+book" → "it might be stale yes". Confirmed from the live data.
+
+**Diagnosis (measured, not inferred).** The slate's score is fresh by
+construction (published from the row the tick just accepted), but the LINE
+was carried forward with no age limit: `_remember_live_row` re-used the last
+known `live_total_line`/prices whenever the current clean row had no market
+(events rotate through the event-view, so many ticks legitimately carry no
+market).  On a 39-game slate the published line's own age was: median
+**41.5 s**, 26/39 older than 30 s, oldest **270.7 s**.  A Betual virtual
+re-quotes its ladder continuously, so a 4-minute-old line is a different
+number from the one the book is showing — which is exactly the reported
+symptom.  Cross-check against the book's own feed (`betual_line_observations`,
+`period='full_game'`) at the same instant showed the slate line 0–8 points
+away from the book's current total, tracking line age.
+
+**Fix (`blm_v4/collector.py`, `LIVE_SLATE_LINE_MAX_AGE_S`, default 30 s,
+env-overridable `BLM_LIVE_SLATE_LINE_MAX_AGE_S`).** A line (with its own
+`over_price`/`under_price`) is published only while its ORIGINAL
+`market_captured_at` is inside the bound — both for a carried-forward line
+and for the row's OWN market read (a fresh clean row can carry a market read
+minutes earlier).  Past the bound the line and prices are withdrawn and
+`market_age_seconds` is published, so the board shows "no line" instead of a
+number the book no longer offers.  The timestamp itself stays, so the age
+stays explainable.
+
+**Tests.** `tests/test_live_slate_publish_2026_11_30.py` — fixture's market
+timestamp made fresh (it was a hardcoded 2026-11-30 stamp) plus two new
+cases: a stale line (own or carried) is never republished, a young line is
+re-used with its own age.  26 passed across the slate suite
+(`test_live_slate_publish_2026_11_30`, `test_slate_completeness_2026_12_02`,
+`test_betual_display_marker_2026_12_04`).
+
+**RUNTIME:** restarted by operator authorization at 08:23 SAST via
+`systemctl --user restart blm-collector.service` (it is a USER unit — the
+system instance reports "inactive"; new PID 384592, ticks running, errors=0).
+LIVE VERIFIED on the first published slate: 39/39 rows carry
+`market_age_seconds`; 13 lines published, oldest 21.1 s; 26 rows had a line
+withdrawn (timestamp kept) instead of served stale. Before the restart the
+same file showed median 61.8 s / max 421.6 s.
+
+NOTE: the dashboard API (`blm-server.service`, pid 1964, 127.0.0.1:2262) runs
+from a DIFFERENT checkout, `/home/ubuntu/blm-fix-price-mapping`, which has no
+`blm_v4/state/live_slate.json` of its own — confirm the SLATE tab reads
+`/home/ubuntu/BLM/blm_v4/state/live_slate.json`, or it will not see this fix.
+
+**KNOWN REMAINING (not changed, needs an operator decision).**
+1. The line is still only as fresh as the event-view capture: with a 30 s
+   bound roughly a third of a live slate keeps a line and the rest show
+   none.  The exact fix is to publish the per-second full-game quote the
+   collector already persists in `betual_line_observations` rather than the
+   rotating event-view capture — a pipeline change, not a display one.
+2. **Quarter length is wrong for the Betual NBA virtuals.** Operator ruling
+   2026-12-09: NBA is 12 min/quarter, everything else 10.  `projection.
+   CLASSIFICATION_DURATION` has `BETUAL_NBA = (10, 40)`.  Evidence: the
+   book's own `internal_game_time` on a `2nd Quarter 01:00` DOM frame read
+   **23:41** (= 12 + 11 min, i.e. 12-minute quarters), and Q1 frames start at
+   `12:00`.  Consequence: progress_pct, remaining_game_minutes,
+   actual/required pace, projected_final_total and every checkpoint decile
+   for BETUAL_NBA are computed on a 40-minute game instead of 48 (~20% out).
+   `CYBER_2K26` is left at 12 min — its 1st-quarter clocks also start at
+   `12:00`, so the blanket "everything else 10" conflicts with observed data;
+   needs an explicit ruling before changing.
+3. Lowest-rung selection (operator: "259, 260, 270 → use 259") is NOT
+   implemented — `select_total_market` still picks the price closest to 1.85
+   in the 1.80–1.95 band.  Operator deferred it ("maybe its not necessary to
+   make the big change to lowest rung").
+
+Git: `blm_v4/collector.py` + `tests/test_live_slate_publish_2026_11_30.py`
+committed and pushed; this file stays uncommitted (already carries other
+agents' edits).
+
+## 2026-12-09 06:35 SAST — READ-ONLY: UNDER EDGES GATED ON THE Z-SCORE
+
+Operator asked to "measure against z score" — i.e. redo the priced UNDER
+search with the z-standardised residual instead of raw points, closing the
+gap that the 2026-12-08 z-score doc never compared its bands to a price.
+
+**Result file:** `analysis/under_edges_z_2026-12-09.md`
+**Script:** `scripts/under_edges_z_2026_12_09.py` (read-only; metrics DB
+`mode=ro` + `PRAGMA query_only`; same cached eu-swarm finals).
+**Row cache:** `analysis/under_edges_rows_2026-12-08_14d.json.gz` — the
+88,600 graded rows, so re-runs take ~6 s instead of ~13 min (`--no-cache`
+rebuilds).
+
+Same universe as the price report: 88,600 checkpoint rows over 11,990 games,
+z = (line − our number) standardised per competition x checkpoint. Both
+models run (PACE = trajectory projection, FAIR = fair total).
+
+KEY RESULT — z does rank UNDER, the price already pays most of it:
+- PACE pooled UNDER by band: z<-2 40.1%, −2..−1 47.0%, −1..0 49.1%, 0..1
+  51.6%, 1..2 53.1%, z>2 63.6%; under_price rises 1.982 -> 1.776 across the
+  same bands. EV after price: −20.6%, −8.4%, −6.5%, −4.0%, −3.6%, **+12.9%**.
+- So a blanket gate LOSES: ALL z≥1 keeps 12.8% of rows at EV −1.2%; only
+  the |z|>2 tail (~1.9% of rows) prices positive.
+- FAIR z is flat everywhere (z>2 = 50-52%), i.e. standardising the fair total
+  finds nothing. That contrast is the most important result in the doc.
+
+Actionable (both halves positive AND walk-forward μ/σ from half 1):
+- **KBL** is the one league with a broad gate: PACE z≥0.5 57.9% (n=3073)
+  price 1.809 BE 55.3% EV +4.6%; z≥1 61.0% (n=1276) EV +8.7%; FAIR z 0..1
+  59.8% (n=1011) EV +10.7%. KBL unfiltered UNDER is near break-even, so this
+  is a conditional lift, not margin.
+- **Cyber 2K26** PACE z 0..1 55.9% (n=943) EV +4.8%, both halves positive.
+- **NBA: nothing** (z≥1 EV −0.1%, every band negative in one half).
+  **Euroleague/TBSL**: only the z>2 tail, which is suspect (below).
+
+SUSPECT TAIL (do not trade yet): the spectacular cells — ALL PACE z≥2 at 90%
+95.7% UNDER at 1.790 (EV +71%), at 85% 83.0% (EV +47%) — come with a median
+(live line − final) of **+7.5 / +10.5 points** and 24-30% of rows settling 15+
+below the line, at ordinary 1.80-1.85 prices. A live line that far above the
+final in the last minutes is a quote that did not move with the score; the
+same 90% slice on FAIR z≥2 is 52.4% with median gap +0.5. Treat these as
+UNVERIFIED fill risk. The operator's zero-stake probe is the only way to
+confirm whether such an under_price is actually bettable.
+
+Data notes: 16 rows carry single-row competition labels (`Euroleague`, `CBA`)
+that do not match the `Betual ...` names and drop out of the z groups (n=1
+per checkpoint, immaterial).
+
+Git: commit recorded below; `STATUS.md` stays uncommitted (already carried
+other agents' edits).
+
+## 2026-12-09 04:58 SAST — READ-ONLY: UNDER EDGES MEASURED AGAINST LIVE PRICE
+
+Operator asked to "look for under edges from db results".
+
+**Result file:** `analysis/under_edges_2026-12-09.md`
+**Script:** `scripts/under_edges_2026_12_09.py` (read-only; metrics DB
+`mode=ro` + `PRAGMA query_only`; no network, uses the cached eu-swarm finals
+`analysis/zscore_finals_window_2026-12-08.json`).
+
+Window 2026-11-25..2026-12-08. 88,600 checkpoint rows over 11,990 games;
+>99.9% carried a live `under_price`/`over_price` from the same observation
+row (only 83 rows dropped for missing/absurd prices).
+
+KEY RESULT — the hurdle is the PRICE, not 50%: average break-even
+(1/under_price) is **53.1-53.8%** in every competition (two-way margin ~6%).
+Pooled UNDER hit rate is **50.1-51.2% at every checkpoint**, i.e. EV -4.8% to
+-5.6% per unit. UNDER has NO edge in aggregate; neither does OVER at the same
+prices. The prior z-score doc's headline UNDER% figures are pooled under
+rates and should not be read as break-even comparisons.
+
+A cell is only called an EDGE when EV > 0 overall, its Wilson 95% lower bound
+is > 0, AND EV is > 0 in both halves of the window. 21 cells qualify, all
+"EDGE (weak)"; the largest-n survivors are KBL 85% pace_r -4..0 (n=600,
+56.8%, EV +4.9%), NBA 50% pace_r -20..-16 (n=304, 55.3%, EV +7.6%), ALL 85%
+pace_r +0..+4 (n=485, 56.3%, EV +3.5%), ALL 50% pace_r +8..+12 (n=417, 55.9%,
+EV +1.7%). Note the sign split: positive residual (line above our number)
+behaves as expected, but some strongly NEGATIVE residual cells also run >55%
+UNDER — cells where our projection is on the wrong side.
+
+Caveats recorded in the doc: in-sample selection over ~hundreds of cells,
+price may not fill, checkpoint progress varies within a cell.
+
+Git: commit **f586cd3** (`Measure UNDER edge against the live price, not
+against 50%`), pushed to `origin/fix/persistence-drop-window-2026-11-23`.
+Only the script + analysis are in that commit; `STATUS.md` stays uncommitted
+because it already carried other agents' edits.
+
+## 2026-12-09 04:33 SAST — OPERATOR ACCOUNT CREATED IN PRODUCTION AUTH DB
+
+Operator asked for a BLM dashboard login to use in Opera GX: `-u warren`,
+`-p Gemm@143`.
+
+- Created `warren` (id 5, role `user`, active) in `blm_auth.db` via
+  `AuthStore.create_user` + `hash_password` (bcrypt_sha256, configured
+  rounds). No schema change, no service restart needed (login re-reads the
+  row).
+- A first attempt was made with the flags inverted (`Gemm@143`/`warren`).
+  That row (id 4) had no logins and no sessions, so it was DEACTIVATED, not
+  deleted (no delete API; rows are preserved). It remains inactive.
+- Verified by hash check: `warren` + `Gemm@143` verifies, `warren` as a
+  password does not. Existing accounts (`admin`, `bradblm`, `brad`) untouched.
+- `blm_auth.db` is gitignored; nothing to commit for the DB.
+
+## 2026-12-08 17:20 SAST — READ-ONLY: OLV vs CLV BY LEAGUE (LAST 14 DAYS)
+
+Operator asked for the difference between OLV and CLV per league.
+
+**Result file:** `analysis/olv_vs_clv_by_league_2026-12-08.md`
+**Script:** `scripts/olv_vs_clv_by_league_2026_12_08.py` (read-only;
+metrics DB and pokerbet DB both `mode=ro` + `PRAGMA query_only`).
+
+Neither field is stored in `blm_metrics_clean.db`, so both are derived per the
+repository definitions (`docs/rag/08_MARKET_LINE_SEMANTICS.md`): OLV = first
+verified total line, CLV = last verified total line, from `clean_projections`.
+Finals from the eu-swarm feed cache (same one as the z-score run).
+Window 2026-11-25..2026-12-08, 12,292 games graded, 4,087 finished games
+dropped for a missing line or final.
+
+Derivation validated against the scorecard's own writer: joined to
+`blm_pokerbet.db.market_history` on 2,444 games, OLV identical on 2,434
+(99.6%), CLV within a median 1.0 point (different last-tick selection).
+
+Headline, pooled over 6 leagues (n≥50):
+
+| metric | OLV | CLV | difference |
+|---|---|---|---|
+| typical line | — | — | mean move +0.03, median +0.00, mean \|move\| 8.22 |
+| direction | — | — | up 46.3% / flat 7.3% / down 46.3% |
+| UNDER% | 50.6% | 51.3% | +0.7 pts |
+| MAE vs final | 9.55 | 3.80 | −5.75 pts |
+| CLV closer to final | — | 72.6% of games | — |
+
+Per league, mean move / UNDER%@OLV → @CLV: Betual NBA −0.11 / 51.3→50.4;
+Euroleague +0.12 / 49.6→50.2; TBSL +0.31 / 49.6→51.9; KBL −0.12 / 52.4→53.6;
+CBA +0.26 / 49.7→51.1; Cyber 2K26 −2.03 / 58.1→54.2 (the only league whose
+line drifts materially and the only one where CLV grading lowers UNDER%).
+
+Caveats:
+- OLV is observed at a median 12.5% progress and CLV at 92.5% (Cyber 0%/100%),
+  so this is early-live vs late-live, NOT pregame open vs close. The 8-point
+  typical move is in-play movement carrying the score already on the board.
+- `market_history.outcome_olvc/clv` disagrees with these UNDER rates and
+  cannot be used as a cross-check: it grades against the stale pokerbet
+  `final_total`. Its OLV/CLV columns do agree.
+
+Next actions: (a) if a true pregame open matters, the pregame line needs to be
+captured before tip-off (currently collection starts at ~12% progress);
+(b) rerun the same cut on `checkpoint_market` (frozen per-checkpoint line) to
+distinguish in-play drift from checkpoint-line drift.
+
+---
+
+## 2026-12-08 16:45 SAST — READ-ONLY: % UNDER BY CHECKPOINT × Z-BAND (LAST 14 DAYS)
+
+Operator asked: for the past 14 days, what percentage of finals end UNDER,
+cut by progress checkpoint and z-score band.
+
+**Result file:** `analysis/zscore_checkpoint_under_2026-12-08.md`
+**Script:** `scripts/zscore_checkpoint_under_2026_12_08.py` (read-only;
+both DBs `mode=ro` + `PRAGMA query_only`).
+**Finals cache:** `analysis/zscore_finals_window_2026-12-08.json`
+(eu-swarm `get_result_games`, 17,614 results, 11-24..12-09; NOT tracked in git).
+
+Window 2026-11-25..2026-12-08, 11,990 graded games, 111,763 checkpoint rows
+(pushes excluded). One snapshot per game per checkpoint: first VALID,
+non-terminal projection at/after each progress checkpoint with a live total
+line. `z = (live line − projection)` standardised per competition × checkpoint
+over the same window (in-sample). Results come from the FEED, not
+`game_results`: settlement stopped ~11-14 and stored finals are wrong
+(e.g. 31437385 stored 118, feed says 120).
+
+Headline (PACE z; pooled 75–90% checkpoints):
+
+| group | n (excl. push) | z≥1 | z≥2 | z<-2 | AUC |
+|---|---|---|---|---|---|
+| ALL | 41,625 | 57.5% (4,333) | 80.5% (585) | 40.8% (1,158) | 0.536 |
+| Cyber 2K26 | 1,184 | 56.2% (105) | 84.0% (25) | 45.0% (20) | 0.545 |
+| Betual NBA | 11,624 | 55.9% (1,609) | 72.5% (167) | 45.8% (312) | 0.535 |
+| Betual Euroleague | 10,106 | 54.3% (856) | 89.1% (147) | 29.6% (125) | 0.521 |
+| Betual TBSL | 8,380 | 63.5% (851) | 89.8% (147) | 20.6% (180) | 0.563 |
+| Betual KBL | 5,143 | 67.5% (461) | 84.4% (96) | 34.1% (91) | 0.564 |
+| Betual CBA | 5,163 | 50.2% (653) | 70.5% (88) | 27.4% (113) | 0.530 |
+
+Per-checkpoint z>2 climb (ALL): 70% 62.3% (207) → 75% 73.6% (144) →
+80% 73.4% (128) → 85% 79.5% (151) → 90% 93.2% (162). Symmetric on the
+negative side: z<-2 at 90% is 24.5% UNDER (155), i.e. 75.5% OVER.
+
+Caveats:
+- The extreme tail is not a stale-line artefact: tail rows are 148/168
+  `market_status=LIVE`, median line age 0–14 s vs 0 s in the core band.
+- z is standardised IN-SAMPLE over this window; a live implementation needs
+  cold bucket stats, so the band cut-points are not yet deployable.
+- `fair_total` is unusable in this window — it is the same column as the
+  trajectory projection only after 2026-12-04; earlier it is a different
+  model on a different scale (daily avg 184 vs line 198, 102–108 on 12-02/03).
+  FAIR AUC is 0.50–0.51 everywhere, i.e. no signal.
+- Cyber has only 307 games in 14 days, so its extreme bands are 4–9 rows.
+
+Next actions: (a) recompute with COLD bucket stats (fitted on data before the
+window) to see whether the tail holds out of sample; (b) test the same cut on
+the frozen `trigger_line` used by settlement, not the live line, so the
+percentage matches what a bet would actually be graded against.
+
+---
+
+## 2026-12-05 22:20 SAST — FINALS SIDECAR NOW REFRESHES ON A TIMER; DB REBUILD PREPARED BUT NOT RUN
+
+**Operator instruction:** production must stay up; do not run the rewrite now;
+do not commit/push this session. Excess data belongs on the HDD. The collector
+and real-time stats display must not be degraded.
+
+### Shipped (live, not committed)
+
+- **Scheduled sidecar refresh.** New user units
+  `blm-finals-refresh.{service,timer}` (repo copies in `deploy/`), enabled and
+  verified with a real run: `matched 673/673` in 80 s, sidecar
+  `generated_at=2026-12-05T19:56:32Z`. Fires every 2 h at :20, `Persistent=true`.
+  The script stays read-only against both databases; it writes only
+  `candidate_finals.json` (atomic temp + rename).
+- **One-shot rebuild timer disarmed.** `blm-vacuum-rebuild.timer` was still
+  `enabled/active` from 2026-12-02; it is now `stopped` + `disabled` so nothing
+  can take the collector/server down unattended. Re-arm deliberately.
+- `blm-server` and `blm-collector` are both **active**; `/healthz` 200;
+  collector ticking every ~10 s with `errors=0` and `NRestarts=0`.
+
+### Rebuild readiness (deferred at operator request)
+
+Three defects in the salvage path were found and fixed; all are in
+`scripts/salvage_pokerbet_db.py` / `scripts/rebuild_pokerbet_vacuum.sh`:
+
+1. **Sparse rowids.** `game_results` has 71,969 rows over rowid 1..85,653,506.
+   Bisecting a torn range probed empty ids and reported "200,000 unreadable" for
+   a table with **3,632** unreadable rows. Tables whose span exceeds 20x their
+   row count are now copied by enumerating rowids through a UNIQUE index and
+   fetching each row (`strategy=index`). Real result: **67,578 copied, 3,632
+   lost, 759 stale index entries** (`absent`), delta 0.
+2. **Silent page skips.** A damaged interior page can make a rowid-range scan
+   skip whole leaf pages WITHOUT raising: `snapshots` copied 477,505 of 502,471
+   with a single recorded loss. When a range pass leaves an unexplained gap and
+   the table has a UNIQUE index, the table is recopied by point lookups
+   (`strategy=index-fallback`). Real result: **502,450 copied, 2 lost, 19 absent,
+   delta 0** — 24,965 rows recovered that the first pass would have dropped.
+3. **HDD archive mode.** The root fs has 47 GB free and the DB is 37 GB, so the
+   old in-place swap could never fit. `BLM_VACUUM_ARCHIVE_DIR` (default empty)
+   moves the LIVE file to the archive filesystem before the copy (it doubles as
+   the pre-rebuild forensic copy), builds the replacement beside production,
+   and restores the archive on any failure. It refuses an archive path that
+   resolves to the root filesystem (`/`), i.e. when the HDD is not mounted.
+   `on_exit` now rolls back if the process dies between archive move and swap.
+
+**Tests:** `tests/test_salvage_sparse_rowids_2026_12_05.py` (2),
+`tests/test_rebuild_archive_2026_12_05.py` (2), plus the existing
+`test_salvage_pokerbet_2026_12_02.py` (8) and `test_vacuum_gate_2026_12_01.py`
+(2) = **14 passed**, `BLM_ALLOW_HEAVY_TESTS=1`.
+
+**When the operator authorises the window** (both units stop for ~1.5-2.5 h):
+
+```
+BLM_VACUUM_METHOD=salvage \
+BLM_VACUUM_ARCHIVE_DIR=/mnt/blm-overflow \
+BLM_VACUUM_MAX_LOSS_ROWS=20000 \
+BLM_VACUUM_SALVAGE_BUDGET=100000 \
+BLM_VACUUM_MAX_SECS=14400 \
+scripts/rebuild_pokerbet_vacuum.sh          # add BLM_VACUUM_FORCE=1 outside 23:00-00:59 UTC
+```
+
+Expected loss: 3,632 `game_results` rows (already unreadable) + 2 `snapshots`
+rows, plus whatever other torn pages hold; the gate refuses the swap if the
+report exceeds 20,000 or aborts a table. `game_results` rows from 2026-11-27
+onward are already supplied to the panel by `candidate_finals.json`.
+
+**Still open (pre-existing, NOT caused by this session):** `collection:yellow`
+"snapshots_total flat for 180s" and 115 `DB write deferred (torn DB)` warnings
+per 20 min — the torn database is deferred, so the collector cannot persist
+snapshots. `host:yellow` (47 GB free / high load) persists too. These clear when
+the rebuild is authorised.
+
+**Git:** nothing committed or pushed this session, per operator instruction.
+
+---
+
 ## 2026-12-05 21:00 SAST — PANEL NOW SHOWS A PROVEN RESULT FOR EVERY QUALIFYING GAME
 
 **Symptom:** operator reported the QUALIFYING BETS panel showed no result
