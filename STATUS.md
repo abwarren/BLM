@@ -1,3 +1,39 @@
+## 2026-12-14 20:30 SAST — WHY RESULTS AND QUALIFYING BETS STOPPED MOVING (diagnosis only)
+
+Operator: "why is my results not updating on dashboard", "why is my qualifying
+bets not working", plus the health board (`Data Collection STALE`).
+
+**One cause, pre-existing: the torn `blm_pokerbet.db` (55.8 GB).** Every writer
+now fails on it with `sqlite3.DatabaseError: database disk image is malformed`:
+`settle_worker` (239 failures in 3 h), `result_reconciler` (37),
+`scorecard` (35), `fingerprint_stats` (18), and `/api/v4/status` -> `_db_stats`.
+So no new `game_results` rows are written and the RESULTS panel has nothing new
+to show.
+
+**Collection stopped at 17:23:36Z (19:23 SAST).** Measured read-only:
+`max(snapshots.captured_at) = 2026-12-14T17:23:36.409153Z`,
+`max(market_observations.captured_at) = 2026-12-14T17:19:56.224278Z`. The
+collector keeps ticking (39 games) but `snapshots=0` and logs
+`DB write deferred (torn DB)` — `_safe_upsert_game` cannot insert a `games`
+row, so there is no `game_id` to attach a snapshot to. `blm-collector`
+restarted 4 times since; `blm-data-guard` now refuses (`3 restarts in the last
+hour — this needs a human, not a loop`). This is the documented torn-DB gate,
+not a new defect.
+
+**Qualifying bets:** the panel data path is healthy — `candidate_finals.json`
+refreshed 2026-12-14T17:22:12Z, `matched 673/673`, and
+`/api/v4/betting/candidate-finals` answers 401 unauthenticated (route alive).
+The ledger therefore still shows the 673 games captured before the tail tore.
+New games cannot be added or graded while `games`/`game_results` writes fail.
+
+**Host:** `/` 91 % used (21 GB free), load 16, `host:red` open since
+2026-12-14T00:34:40Z. Not the cause of the write failures.
+
+**Fix (operator-gated, unchanged):** the salvage rebuild in the 2026-12-05
+entry. The HDD archive is mounted `rw` at `/mnt/blm-overflow` (281 GB free) so
+the documented commands fit. Both services stop for ~1.5-2.5 h. NOT run — it
+needs explicit authorisation (AGENTS §5.2).
+
 ## 2026-12-14 SAST — PACE METRIC STRIP IS NOW ON THE SERVED DASHBOARD (static only)
 
 Operator: "this is not showing on dashboard Avg Ratio (Req÷Avg) · gate
