@@ -1,3 +1,22 @@
+## 2026-12-17 SAST — EC2 UPGRADE DISCOVERY (PHASE 1, NO CHANGES)
+
+**Trigger:** operator directive "BLM EC2 INSTANCE UPGRADE — CPU, RAM AND STORAGE".
+
+**Discovery complete (read-only).** Two EC2 instances in af-south-1:
+- `i-0d6c4d01114f52bf4` `blm-stage-cpt` t3.2xlarge (8 vCPU, 32 GB), 200 GB gp3 EBS (29 GB root 93% used; 170 GB data partition 4% used), IAM role S3-only + SSM, SG ports 22/8090 (operator IP) + 80/443. Hosts Ollama + `blm-expert` 7B 24/7.
+- `i-08829344dcbd17e0c` `blm-windows-t3-medium` t3.medium (2 vCPU, 4 GB), 50 GB gp3, DeleteOnTermination=true, no IAM profile. Legacy Windows EC2 — NOT terminated.
+Production BLM runs on the local `portable-ubuntu` machine (8 vCPU, 23 GB, 233 GB disk 99% full), not on EC2.
+
+**7B 24/7:** staging EC2 has `blm-expert` (BLM-tuned) 24/7 (verified). Production has generic `qwen2.5:7b` 24/7 (system unit enabled, Restart=always), no `blm-expert`.
+
+**Candidate targets (verified available in all 3 AZs of af-south-1):** m7i.4xlarge (16 vCPU, 64 GB, ~USD 1.0668/hr ≈ 779/mo), m6i.4xlarge (16 vCPU, 64 GB, ~742/mo), r6i.4xlarge (16 vCPU, 128 GB, ~981/mo). Recommend m7i.4xlarge per directive.
+
+**AWS permissions:** operator profile `capetown` can describe/provision EC2; the `default` profile has invalid credentials. Instance role is S3-only.
+
+**No provisioning performed.** Blockers: (1) cost authorization (~USD 779/mo); (2) production runs on a local machine, so EC2 migration is a data+service migration, not a resize; (3) backup/restore gate not yet passed; (4) production disk 99%; (5) torn `blm_pokerbet.db`. Ready-to-run provisioning command recorded in `docs/analysis/EC2_UPGRADE_DISCOVERY_2026-12-17.md` for operator execution after authorization.
+
+**Next actions:** operator to (a) authorize cost + migration scope, (b) run the provisioning command, (c) run backup/restore test, (d) execute migration checklist. No milestone advanced; P1 remains IN_PROGRESS.
+
 ## 2026-12-17 SAST — REPO RECOVERY + PLAN ADOPTION + 7B 24/7 VERIFICATION
 
 **Trigger:** operator asked to read the repo, follow the published BLM Expert Plan to the letter, and ensure the 7B model works 24/7.
