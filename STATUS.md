@@ -1,3 +1,17 @@
+## 2026-12-17 SAST — STORAGE/QUOTA RECOVERY CYCLE (NO DESTRUCTIVE ACTION)
+
+**Trigger:** operator directive "QUOTA, STORAGE RECOVERY AND PROVISIONING".
+
+**Priority 1 (protect production):** satisfied — no writes to /mnt/blm-overflow, no vacuum/rebuild, no backup deletion, malformed DB preserved, disk inspected read-only only.
+
+**Priority 2 (storage):** /mnt/blm-overflow is NOT mounted (findmnt empty); it resolves to the root filesystem (99% full, 2.3 GB free). HDD read test: 512 bytes in 5.39 s (degraded); dmesg shows ATA bus errors. SMART unavailable (smartctl not installed, disk full). HDD is unreliable — do not trust. Safe reclaimable space identified (read-only, not deleted): /var/log 4.7 GB (journal 3.5 GB), /tmp 2.1 GB, apt cache 875 MB → ~6.7 GB total, still short of the 60 GB salvage need. Full details: `docs/analysis/STORAGE_QUOTA_RECOVERY_2026-12-17.md`.
+
+**Priority 3 (quota):** request `98f46ca161554b3baab81f7970a2b141cZKf18eM` status CASE_OPENED (pending). m7i.4xlarge still available in all 3 AZs. No duplicate request submitted.
+
+**Priorities 4-5:** blocked on quota approval + storage fix. Staging and Windows instances untouched. Local production retained as rollback.
+
+**Next actions:** (a) wait for AWS quota approval; (b) replace/reseat HDD or use the new instance's 250 GB data volume as the salvage archive target; (c) if authorized, reclaim ~6.7 GB via journal vacuum + apt clean (still insufficient for salvage alone); (d) do not run the salvage rebuild until reliable >=60 GB archive space exists.
+
 ## 2026-12-17 SAST — PROVISIONING BLOCKED: vCPU QUOTA + HDD FAILURE
 
 **Trigger:** operator directive steps 1-10 (cost authorised on-demand).
