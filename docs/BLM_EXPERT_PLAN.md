@@ -439,7 +439,9 @@ A failed or unavailable path is:
 
 or
 
-`QA_UNAVAILABLE → BLOCKED_AWAITING_QA`
+`QA_UNAVAILABLE → AWAITING_QA`
+
+`AWAITING_QA` is the exact required state whenever a submitted artefact is waiting for independent review. It is not COMPLETE or ACCEPTED. While one item is AWAITING_QA, Qwen may work on independent, dependency-safe tasks in an isolated branch and DeepSeek may continue processing other ready QA items. Dependent work remains BLOCKED_BY_DEPENDENCY. The waiting item stays visible and retains its exact submitted SHA/version until reviewed.
 
 Only the project owner may authorize the final production-release state after all required milestones and QA gates pass:
 
@@ -547,6 +549,36 @@ The agent must not rely on prose instructions alone. As an early Phase 0/Phase 7
 - least-privilege credentials so Qwen cannot bypass release controls or self-approve required checks
 
 If repository settings or credentials prevent technical enforcement, the agent must report the limitation as a BLOCKER and provide the exact manual control required. It must not claim that a rule is enforced when it is only documented. Do not grant broad administrator access to solve this.
+
+### 8A.10 Historical-first entry-timing research and continuous learning
+
+The central model objective is to investigate optimal timing for OVER and UNDER candidate entries by forecasting the future peak, running minimum, troughs and reversals of explicitly defined game-total and market-line time series. This must be tested on historical data first.
+
+The detailed mandatory protocol is [BLM Continuous Learning Protocol](BLM_CONTINUOUS_LEARNING_PROTOCOL.md). It is part of this master plan and is not optional.
+
+Execution order:
+1. Inventory and validate historical data, prices, timestamps, market identity and settlement rules.
+2. Reconstruct event-time replay datasets.
+3. Establish simple baselines before complex ML or LLM work.
+4. Define versioned future-peak, future-minimum, reversal and entry-outcome labels.
+5. Run causal historical backtests using only information available at each decision timestamp.
+6. Evaluate OVER, UNDER and NO BET with realistic historical prices and execution assumptions.
+7. Analyse errors by league, game phase, market age, sample quality and price.
+8. Improve Qwen/model features or training only against documented error categories.
+9. Submit the exact code/data/model versions and evidence to DeepSeek.
+10. Remediate and repeat independent QA until PASS.
+11. Distil only validated, provenance-backed findings into the specialist's knowledge/training pipeline.
+12. Run regression tests and begin the next versioned cycle.
+
+Do not confuse accumulated game score, projected final total, market total line, odds or residuals. Define each series and the meaning of "peak" and "running minimum" before training. Retrospective extrema may use future data as labels only; all live features and predictions must remain causal. The line charts must show the market line, actual game total, projected total/uncertainty, predicted extrema windows, retrospective extrema labels, candidate entry points and price/market-age information where available. Charts are diagnostics; all results must be numerically reproducible.
+
+### 8A.11 Continuous loop and programme restart
+
+After Phase 9, the programme does not stop. It returns to a new versioned cycle beginning with data and system audit, then replays, baselines, labels, backtests, error analysis, model improvement, independent QA, distillation and regression. The cycle must preserve the prior champion, all failed experiments, datasets, reports, QA findings and promotion decisions.
+
+No model self-modifies or deploys itself. Every improvement is a separately versioned candidate. The final holdout must remain protected from training and tuning. DeepSeek QA feedback may inform new training examples only when the correction is supported by evidence and the example has provenance. The evaluation set must not leak into training.
+
+While an artefact is AWAITING_QA, the independent QA agent should continue reviewing other ready, dependency-safe work. Qwen may also continue independent work in an isolated workspace. Neither activity changes the waiting artefact's state or authorizes its dependent milestones.
 
 ### 8A.9 Programme dashboard
 
