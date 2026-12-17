@@ -369,6 +369,208 @@ Keep this master plan strategic. Detailed implementation belongs in focused docu
 
 ---
 
+## 8A. Mandatory sequential execution programme and independent QA authority
+
+**This section is a hard execution contract for every AI agent, developer, reviewer and deployment process working on BLM. It is not optional guidance.** No agent may skip, combine, silently waive or self-certify a milestone. A milestone is not complete because code exists, a model responds, a task appears successful, or an agent says it is done. Completion requires the evidence and independent approvals defined below.
+
+### 8A.1 Authority and model responsibilities
+
+**Qwen — implementation and specialist model**
+- Qwen may research, plan, write code, build datasets, run experiments, prepare documentation and continue permitted work.
+- Qwen must submit its outputs, test evidence, assumptions, known limitations and exact version/commit to independent QA.
+- Qwen may run its own unit tests and perform self-review as an engineering aid, but self-review is never independent QA and cannot approve a milestone.
+- Qwen cannot approve its own model quality, training data quality, evaluation results, safety, release readiness or deployment.
+
+**DeepSeek — independent QA and feedback authority**
+- DeepSeek is the designated independent QA reviewer for Qwen-produced work and Qwen model releases.
+- DeepSeek must review the actual artefacts and evidence: source diffs, tests, data samples/lineage, evaluation reports, model outputs, prompts, retrieval results and relevant logs. It must not approve based only on Qwen's summary.
+- DeepSeek must challenge assumptions, attempt to reproduce results, identify defects and leakage, test edge cases, assess regressions and return a written verdict with evidence.
+- DeepSeek is not an unquestionable oracle. Its QA findings must be evidence-based, reproducible where possible and checked against deterministic tests, source data and repository policy.
+- DeepSeek must not modify and approve the same change without an independent review boundary. Where DeepSeek proposes a correction, Qwen or a separate implementer applies it; DeepSeek then retests it.
+
+**Human/project owner — release authorization**
+- Independent QA approval is necessary but not sufficient for a production release.
+- Production deployment, changes to production betting logic, stake logic, live decision thresholds, model promotion and destructive infrastructure actions require explicit project-owner authorization in addition to all technical gates.
+- Neither Qwen nor DeepSeek can grant this authorization on the owner's behalf.
+
+### 8A.2 Mandatory feedback loop
+
+Every milestone deliverable follows this loop:
+
+`QWEN IMPLEMENTS → EVIDENCE PACKAGE → DEEPSEEK QA → WRITTEN FINDINGS → QWEN REMEDIATES → DEEPSEEK RETESTS`
+
+Repeat until DeepSeek records **PASS** against every acceptance criterion and there are no unresolved critical/high-severity defects. The final QA record must identify the exact commit, model version, dataset version and test/evaluation run it approves.
+
+Each QA cycle must produce:
+1. QA review ID and timestamp.
+2. Exact artefact identifiers: repository, branch, commit SHA, file/model/dataset versions.
+3. Scope reviewed and acceptance criteria.
+4. Tests independently executed or reproduced, with commands and results.
+5. Findings classified as BLOCKER, CRITICAL, HIGH, MEDIUM or LOW.
+6. Required remediation, owner and due/next action.
+7. Final verdict: PASS, FAIL or BLOCKED.
+8. Explicit statement of residual risks and what was not tested.
+
+A PASS applies only to the exact artefacts and versions reviewed. Any material code, prompt, model, dataset, feature, configuration or dependency change invalidates the relevant approval and requires impact assessment and, where affected, a new QA cycle.
+
+### 8A.3 If DeepSeek or independent QA is unavailable
+
+- Qwen may continue non-release work in an isolated working branch, experiment branch, sandbox or draft workspace, provided it does not endanger production or corrupt shared data.
+- Qwen must label the work **UNREVIEWED — NOT APPROVED** and preserve its evidence package for later review.
+- Qwen may not merge the work into the protected release branch, tag it as release-ready, promote a model, change production configuration, deploy it, activate live decisions or represent it as QA-approved.
+- The milestone status must remain **BLOCKED — AWAITING INDEPENDENT QA**.
+- If DeepSeek is unavailable, the project owner may explicitly appoint a different independent QA model, human reviewer or external test process. The substitute must be independent of the implementation being reviewed and must use the same acceptance criteria and evidence requirements.
+- Qwen cannot nominate itself, simulate DeepSeek's approval, write a fabricated QA verdict or convert a timeout/no-response into PASS.
+- No QA response is not a pass. Silence, partial review, unavailable tools or inconclusive results mean BLOCKED.
+
+### 8A.4 Required milestone state machine
+
+Every milestone must have exactly one authoritative state:
+
+`NOT_STARTED → IN_PROGRESS → READY_FOR_QA → QA_IN_PROGRESS → CHANGES_REQUESTED → IN_REMEDIATION → READY_FOR_QA`
+
+A successful path is:
+
+`READY_FOR_QA → QA_IN_PROGRESS → QA_PASS → MILESTONE_ACCEPTED`
+
+A failed or unavailable path is:
+
+`QA_FAIL → IN_REMEDIATION`
+
+or
+
+`QA_UNAVAILABLE → BLOCKED_AWAITING_QA`
+
+Only the project owner may authorize the final production-release state after all required milestones and QA gates pass:
+
+`MILESTONE_ACCEPTED → RELEASE_CANDIDATE → OWNER_AUTHORIZED → DEPLOYED`
+
+Forbidden transitions:
+- IN_PROGRESS directly to MILESTONE_ACCEPTED.
+- READY_FOR_QA directly to MILESTONE_ACCEPTED.
+- QA_FAIL or BLOCKED directly to RELEASE_CANDIDATE.
+- Qwen self-approval to QA_PASS.
+- QA approval for one SHA/version being reused for a different artefact without documented impact review.
+- Any deployment while an applicable QA gate is pending, failed or blocked.
+
+### 8A.5 Milestone completion contract
+
+For each milestone, the execution agent must create or update a tracked milestone record in the repository containing:
+
+- milestone ID, title, objective and dependencies
+- status and accountable implementer
+- exact scope and exclusions
+- acceptance criteria written before implementation
+- changed files and commit SHA
+- data/model/configuration versions where applicable
+- commands and complete relevant test results
+- performance, security, leakage and regression evidence as applicable
+- QA review ID, DeepSeek verdict and findings
+- remediation commits and retest evidence
+- owner authorization where required
+- final completion date and next milestone
+
+A milestone cannot be marked COMPLETE unless:
+1. Every required deliverable exists.
+2. Every acceptance criterion has objective evidence.
+3. Required tests pass.
+4. Independent QA has returned PASS for the exact artefacts.
+5. All BLOCKER, CRITICAL and HIGH findings are resolved and retested.
+6. No prohibited production or research-gate change occurred.
+7. The milestone record is committed to the repository.
+8. Dependencies are formally accepted.
+
+If a criterion cannot be tested, it must be marked NOT VERIFIED; it cannot be treated as passed. If a dependency fails, all dependent milestones remain blocked.
+
+### 8A.6 Programme order and no-skipping rule
+
+The programme phases in Section 9 must be completed in dependency order. Agents may do isolated research or prepare later-phase drafts in parallel, but they must not claim a later phase complete, promote its outputs or use it to bypass an earlier gate.
+
+The controlling rules are:
+- Complete Phase 0 and obtain independent QA acceptance before declaring the programme operational.
+- Complete infrastructure safety and verified backup/restore gates before high-volume processing or migration.
+- Complete data integrity and temporal provenance gates before training or trusting derived features.
+- Complete league profiles and sample-quality checks before league-specific model claims.
+- Preserve the frozen PLAN-005 prospective protocol; no agent may weaken or retune it to obtain a pass.
+- Complete quantitative validation before any AI-assisted interpretation is treated as decision evidence.
+- Complete specialist-model evaluation and independent DeepSeek QA before considering a Qwen model release.
+- Complete shadow-mode and owner authorization gates before any live decision-support or production betting change.
+- Production deployment remains blocked until all applicable gates pass, independent QA is current, and the project owner authorizes release.
+
+A blocked milestone must not be hidden by changing its name, splitting it into cosmetic subtasks, marking it "mostly complete", or moving its deliverables into another phase.
+
+### 8A.7 Mandatory QA test domains
+
+DeepSeek's review must select tests appropriate to the milestone and explicitly record not-applicable areas. The programme must cover:
+
+**Software and engineering**
+- correctness, edge cases, error handling and regression
+- code quality, maintainability and architecture boundaries
+- security, secrets handling, permissions and dependency risks
+- reproducibility, observability and failure recovery
+
+**Data and research**
+- source provenance, row counts and transformation lineage
+- duplicate, missing, stale and out-of-order records
+- temporal leakage and post-settlement contamination
+- game-level split integrity and competition isolation
+- statistical validity, sample sizes, uncertainty and baseline comparison
+- reproducibility of reported findings
+
+**Qwen and AI quality**
+- factual accuracy against repository/data evidence
+- hallucination and unsupported-claim rate
+- correct use of BLM definitions and terminology
+- tool-use correctness and permission boundaries
+- prompt injection and untrusted-data handling
+- retrieval relevance, citation/provenance correctness and stale knowledge
+- consistency across repeated and adversarial prompts
+- calibration of uncertainty and appropriate refusal/abstention
+- regression against a frozen domain evaluation set
+
+**Release readiness**
+- exact artefact/version identity
+- compatibility, resource use and latency
+- monitoring, rollback and incident handling
+- all applicable research, production and owner-authorization gates
+
+### 8A.8 Technical enforcement requirements
+
+The agent must not rely on prose instructions alone. As an early Phase 0/Phase 7 deliverable, it must inspect the repository's available CI and deployment mechanisms and implement appropriate enforceable controls, subject to owner authorization:
+
+- protected release branch with required independent QA and CI checks
+- required status check that verifies a passing QA record matches the exact commit SHA
+- deployment workflow that refuses to run if QA status is missing, stale, failed or for a different SHA
+- model registry states that distinguish EXPERIMENTAL, UNREVIEWED, QA_APPROVED, RELEASE_CANDIDATE and PRODUCTION
+- immutable evaluation reports and model/dataset version references
+- audit log for QA verdicts, owner approvals, promotions and deployments
+- least-privilege credentials so Qwen cannot bypass release controls or self-approve required checks
+
+If repository settings or credentials prevent technical enforcement, the agent must report the limitation as a BLOCKER and provide the exact manual control required. It must not claim that a rule is enforced when it is only documented. Do not grant broad administrator access to solve this.
+
+### 8A.9 Programme dashboard
+
+Maintain a single milestone register, preferably `docs/BLM_MILESTONE_REGISTER.md`, with one row per phase/milestone:
+
+| ID | Milestone | Dependencies | Implementer | QA reviewer | State | Evidence/commit | QA verdict |
+|---|---|---|---|---|---|---|---|
+| P0 | Repository recovery and controls | None | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P1 | Production safety and infrastructure | P0 | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P2 | Data integrity and canonical datasets | P1 | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P3 | League profiles | P2 | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P4 | Market and trajectory research | P2, P3; PLAN-005 governs | Qwen/research agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P5 | Predictive modelling research | P4 exit gates | Qwen/research agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P6 | Similarity and RAG | P2, P3 | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P7 | BLM Expert AI models | P2, P6 | Qwen | DeepSeek | NOT_STARTED | Pending | Pending |
+| P8 | Decision support and shadow evaluation | P4, P5, P7 | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P9 | Continuous operations | P1–P8 applicable gates | Qwen/agent | DeepSeek | NOT_STARTED | Pending | Pending |
+
+The register must be updated whenever state changes. Do not pre-mark work complete based on chat history or unverified reports. First inspect the repository and gather evidence.
+
+---
+
+---
+
 ## 9. Phased execution roadmap
 
 Phases are ordered by dependency and risk. Work may proceed in parallel only when dependencies and data/production isolation are explicit.
