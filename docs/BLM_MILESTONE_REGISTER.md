@@ -1,0 +1,68 @@
+# BLM Expert Plan — Milestone Register
+
+**Authority:** `docs/BLM_EXPERT_PLAN.md` Section 8A  
+**Rule:** No milestone is complete without objective evidence and independent QA PASS for the exact artefacts.  
+**Default QA reviewer:** DeepSeek, independent of Qwen implementation.  
+**Release rule:** QA pending, unavailable, failed or stale = deployment blocked. Qwen may continue isolated, unreviewed work.
+
+## Current register
+
+| ID | Milestone | Dependencies | Implementer | Independent QA | State | Evidence / commit | QA verdict |
+|---|---|---|---|---|---|---|---|
+| P0 | Repository recovery and enforcement controls | None | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P1 | Production safety and infrastructure | P0 | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P2 | Data integrity and canonical datasets | P1 | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P3 | League profiles and descriptive intelligence | P2 | Qwen / research agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P4 | Market and trajectory research | P2, P3; frozen PLAN-005 governs | Qwen / research agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P5 | Predictive modelling research | P4 exit gates | Qwen / research agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P6 | Historical similarity and RAG | P2, P3 | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P7 | BLM Expert AI models | P2, P6 | Qwen | DeepSeek | NOT_STARTED | Pending | Pending |
+| P8 | Decision support and shadow evaluation | P4, P5, P7 | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+| P9 | Continuous improvement and operations | Applicable P1–P8 gates | Qwen / execution agent | DeepSeek | NOT_STARTED | Pending | Pending |
+
+## State definitions
+
+- `NOT_STARTED`: no implementation work accepted.
+- `IN_PROGRESS`: work is underway; no completion claim permitted.
+- `READY_FOR_QA`: deliverables and evidence package are frozen for review.
+- `QA_IN_PROGRESS`: independent reviewer is actively testing.
+- `CHANGES_REQUESTED`: reviewer found issues; acceptance is withheld.
+- `IN_REMEDIATION`: implementer is correcting findings.
+- `AWAITING_QA`: artefact submitted; independent QA has not yet returned a verdict. This exact state must remain visible until review completes.
+- `BLOCKED_BY_DEPENDENCY`: a task cannot proceed because a required upstream milestone is not accepted.
+- `BLOCKED_AWAITING_QA`: legacy alias only; new records must use `AWAITING_QA`.
+- `QA_PASS`: independent reviewer passed the exact artefacts and commit.
+- `MILESTONE_ACCEPTED`: all exit criteria and QA requirements met; evidence recorded.
+- `RELEASE_CANDIDATE`: all relevant milestones accepted; awaiting owner authorization.
+- `OWNER_AUTHORIZED`: explicit project-owner release authorization recorded.
+- `DEPLOYED`: deployed and post-deployment checks passed.
+- `QA_FAIL`: review failed; remediation required.
+
+## Update protocol
+
+For every state change, add a dated entry below containing the milestone ID, previous/new state, implementer, reviewer, exact commit SHA, evidence links, findings and next action. Never delete prior entries; append corrections with explanation.
+
+## QA cycle log
+
+_No QA cycles recorded yet._
+
+## Continuous learning cycle register
+
+| Cycle | Dataset snapshot | Candidate model/version | Backtest report | DeepSeek QA | Distillation status | Decision | State |
+|---|---|---|---|---|---|---|---|
+| C0001 | Pending historical audit | Pending | Pending | AWAITING_QA | Not started | No promotion | NOT_STARTED |
+
+Each cycle must preserve prior champion and holdout integrity. A failed candidate is retained as a failed experiment; it is not silently overwritten. The next cycle begins with a fresh data audit and reproducible replay.
+
+## Milestone decisions
+
+_No milestones accepted yet._
+
+
+## Operational rule for parallel work
+
+An item in `AWAITING_QA` stays in that state until the independent reviewer records PASS, FAIL or a request for changes against its exact SHA/version. Qwen may continue independent tasks in isolation. DeepSeek may continue reviewing other ready, dependency-safe items. Dependent milestones remain `BLOCKED_BY_DEPENDENCY`. No pending item can be treated as approved or deployed.
+
+## Phase 0 update log (appended 2026-12-17)
+
+- P0: NOT_STARTED -> IN_PROGRESS (repo recovery + plan adoption). Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `docs/analysis/REPO_RECOVERY_AND_REAUDIT_2026-12-17.md`, this register, `STATUS.md` entry 2026-12-17. QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA for any submitted artefact). No milestone accepted. Dependent milestones P1..P9 remain BLOCKED_BY_DEPENDENCY until P0 accepted.

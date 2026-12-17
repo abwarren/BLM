@@ -1,5 +1,7 @@
 # BLM — Roadmap
 
+Strategic roadmap and milestone tracking: `docs/BLM_EXPERT_PLAN.md` and `docs/BLM_MILESTONE_REGISTER.md`. Historical backtesting protocol: `docs/BLM_CONTINUOUS_LEARNING_PROTOCOL.md`.
+
 | Phase | TB | Description | Slice | Status |
 |-------|----|-------------|-------|--------|
 | 1 | 001 | V1 Foundation — Collector, SQLite, Flask API, Research Console | 1 | DONE |

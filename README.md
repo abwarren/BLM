@@ -151,6 +151,10 @@ blm/
 - Dependency injection for testability.
 - Strong typing throughout.
 
+## Strategic plan
+
+The consolidated roadmap is `docs/BLM_EXPERT_PLAN.md`, with the milestone register at `docs/BLM_MILESTONE_REGISTER.md` and the historical backtesting/continuous-learning protocol at `docs/BLM_CONTINUOUS_LEARNING_PROTOCOL.md`. Milestones P0..P9 are tracked there; none is complete yet.
+
 ## License
 
 Proprietary — Red Cape Technologies (Pty) Ltd

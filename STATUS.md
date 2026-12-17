@@ -1,3 +1,87 @@
+## 2026-12-17 SAST — REPO RECOVERY + PLAN ADOPTION + 7B 24/7 VERIFICATION
+
+**Trigger:** operator asked to read the repo, follow the published BLM Expert Plan to the letter, and ensure the 7B model works 24/7.
+
+**Plan adopted.** Fetched and added to `docs/`: `BLM_EXPERT_PLAN.md`, `BLM_MILESTONE_REGISTER.md`, `BLM_CONTINUOUS_LEARNING_PROTOCOL.md` (were absent from the local checkout; now present). Milestones P0..P9 remain NOT_STARTED; Phase 0 repo recovery is IN PROGRESS. No milestone marked complete.
+
+**7B 24/7 (EC2 staging, blm-stage-cpt):** Ollama systemd unit has `Restart=always`, enabled and active. Models: `blm-expert` (4.7 GB), `qwen2.5-coder:7b` (4.7 GB). Inference verified this session (`ollama run blm-expert` returned a correct BLM description). EC2 disk 93% (2.1 GB free) — monitor before large pulls. Production host (portable-ubuntu) does not run Ollama; using the 7B there is an operator decision (disk insufficient locally).
+
+**Read-only re-audit (production):** disk 99% (2.7 GB free) — blocker. Pokerbet: games 74,598, snapshots 617,363, market_observations 1,408,271, game_results 71,969 (count OK, column scans raise "database disk image is malformed" — torn DB). Competition slugs readable; `classification` column scan blocked. Metrics-clean counts not re-measured (I/O too slow). New evidence file: `docs/analysis/REPO_RECOVERY_AND_REAUDIT_2026-12-17.md`. No writes to production DBs, no service restarts, no deploys.
+
+**Migration:** AWS role is S3-only; 16-vCPU Linux provisioning is a manual operator task (runbook: `docs/analysis/MIGRATION_PREP_2026-12-17.md`). Not done.
+
+**QA:** DeepSeek unavailable this session. Any artefact is UNREVIEWED — NOT APPROVED; stays AWAITING_QA. Dependent milestones BLOCKED_BY_DEPENDENCY.
+
+**Next actions:** (1) operator to authorise pokerbet salvage rebuild (disk/DB blocker) and 16-vCPU provisioning; (2) continue Phase 0 repo recovery (reconcile plans, link plan from README/roadmap subject to governance); (3) only after P1 exit, start Phase 2 data-integrity work packages. Do not begin LLM fine-tuning or automated betting (plan §11).
+
+## 2026-12-14 20:55 SAST — SLATE: WHY THE METRICS WERE BLANK, AND "NO LINE" LABEL
+
+Operator: paste of the LIVE SLATE rows (all TBSL/CBA virtuals) with Line, z,
+Req, Avg, Ratio, Act÷Avg, To rung and Gap reading `–`, and *"metrics are
+missing"*.
+
+**Measured on the live box (read-only), not guessed.**
+`blm_v4.betting.slate.build_slate()` run against the production data root
+(`BLM_DATA_ROOT=/home/ubuntu/BLM`) for 40 live games: `required_pace` and
+`avg_pace` were `None` on **every** row, `line`/`z`/`actual_pace`/`price`
+populated. Two independent causes:
+
+1. **Avg (and every ratio) is blank because the league pace reference is
+   EMPTY.** `competition_pace_reference()` returned `{}` for every slug
+   (`betual-tbsl`, `betual-cba`, `betual-nba`). It reads
+   `game_results JOIN games` in `blm_pokerbet.db`; that read raises
+   `sqlite3.DatabaseError: database disk image is malformed` (a column scan
+   fails while `COUNT(*)` on the same table still works). The module swallows
+   the error and returns `{}`, so the denominator of Ratio is simply absent.
+   This is the SAME torn 55.8 GB `blm_pokerbet.db` the 20:30 entry describes.
+   The fix is that entry's salvage rebuild — operator-gated, NOT run.
+2. **Req (and To rung/Gap) is blank on most ticks because most clean rows
+   carry no market line.** In the newest 20 001 `clean_observations` only
+   4 012 rows have `live_total_line` and 2 320 have `required_pts_per_min`
+   (Betual event-view rotation, `MARKET_REFRESH_S = 240`; the slate re-uses a
+   line only while it is < 30 s old). When the collector's book-quote
+   fallback supplies the line, `required_pts_per_min` is NOT re-derived, so
+   the row shows a Line and a Price but no Req.
+
+**Verdict text was the real defect.** `exec_alert_reason(None, avg, pct)`
+fails closed with `PACE_BELOW`, so a row with NO line read
+`REFUSED pace: pace below execution threshold` while its Ratio was `–`. A
+missing input was being reported as a failed gate.
+
+**Shipped (served tree only, static, no restart needed).**
+`/home/ubuntu/blm-fix-price-mapping/blm_v4/dashboard/static/slate.html`:
+- `verdict()`: in-band row with `required_pace == null` now reads
+  `NO LINE · no market line on this tick — Req, Ratio and To rung need one`
+  instead of the false pace refusal. Rows that DO have a required pace keep
+  the old refusal text exactly.
+- `Avg` cell carries a title when empty: no readable league average for this
+  competition, because it is built from settled results.
+Backup `/tmp/slate.html.bak-1797274485`.
+
+**Verified.** `node --check` on the extracted script OK. `verdict()` run under
+node with four payload shapes: no-required → `NO LINE`; required present →
+`CLOSE`/old text unchanged; `armed` → `ARMED`; below band → unchanged
+`BELOW BAND in 11.0 min · pace – / needs 1.08`. Served file checked over HTTP:
+`GET /static/slate.html` → 200, 23 751 B, contains `NO LINE`. NOT viewed in a
+browser (no authenticated session opened).
+
+**Not fixed, by design.** Restoring Avg needs the torn-DB salvage. Deriving
+Req from the published quote line was REJECTED for now: the fast lane skips
+rows whose stored `required_pts_per_min` is NULL (`fast_lane` SQL), so the
+board would print a gate ratio that auto-bet never evaluates — the opposite
+of the board/gate parity the slate claims. That is a betting-safety decision
+for the operator.
+
+**Files.** served tree only: `blm_v4/dashboard/static/slate.html` (+10/−1,
+uncommitted; that checkout carries 53 other agents' uncommitted files). The
+BLM checkout has no `slate.html` / `betting/slate.py` on its branch, so there
+is nothing to mirror here.
+
+**Next actions.** (a) operator-authorised `blm_pokerbet.db` salvage → Avg,
+Ratio, Act÷Avg, To rung, Gap return; (b) operator decision on whether the
+gate should evaluate carried-forward/book-quote lines (would fill Req);
+(c) reload the dashboard to see the `NO LINE` label.
+
 ## 2026-12-14 20:30 SAST — WHY RESULTS AND QUALIFYING BETS STOPPED MOVING (diagnosis only)
 
 Operator: "why is my results not updating on dashboard", "why is my qualifying
