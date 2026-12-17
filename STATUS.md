@@ -1,3 +1,34 @@
+## 2026-12-17 SAST — PROVISIONING BLOCKED: vCPU QUOTA + HDD FAILURE
+
+**Trigger:** operator directive steps 1-10 (cost authorised on-demand).
+
+**Step 1 (cost authorisation):** OBTAINED — operator authorised ~USD 779/month on-demand m7i.4xlarge.
+
+**Step 2 (provision):** BLOCKED. `aws ec2 run-instances` returned `VcpuLimitExceeded`: account standard-instance vCPU quota is 16; currently used 10 (t3.2xlarge 8 + t3.medium 2); m7i.4xlarge needs 16. Submitted `request-service-quota-increase` (ec2 / L-1216C47A) from 16 to 48 vCPUs; status PENDING (id 98f46ca161554b3baab81f7970a2b141cZKf18eM). Awaiting AWS approval before provisioning.
+
+**Step 3 (keep staging running):** SATISFIED — staging `i-0d6c4d01114f52bf4` untouched.
+
+**Step 4 (do not terminate Windows):** SATISFIED — `i-08829344dcbd17e0c` untouched.
+
+**Step 5 (expand storage / headroom):** BLOCKED. Production root is 99% full (2.3 GB free). The designated overflow HDD (`/dev/sda1`, 931 GB, in /etc/fstab at /mnt/blm-overflow) is NOT mounted and fails to mount: dmesg shows repeated ATA bus errors (`Emask 0x10 (ATA bus error)`, hard reset). The HDD is unreliable. `/mnt/blm-overflow` currently resolves to the root filesystem. Do not use it for the salvage archive.
+
+**Step 6 (resolve malformed DB + verify backup):** BLOCKED. Salvage rebuild needs ~60 GB of reliable archive space; the HDD is failing and root is full. Backup inventory: `/home/ubuntu/blm-backups/` holds landing backups (Nov 2026); `candidate_finals.json` (229 KB) present. No verified full-DB restore test exists yet. The salvage script (`scripts/salvage_pokerbet_db.py`, `scripts/rebuild_pokerbet_vacuum.sh`) is present and was hardened on 2026-12-05.
+
+**Steps 7-10:** depend on provisioning (quota pending) + storage fix.
+
+**New blockers found this cycle:**
+1. vCPU quota 16 → need ≥32 (requested 48); AWS approval pending.
+2. Overflow HDD (`/dev/sda1`) failing — ATA bus errors; cannot be used for salvage archive. Hardware attention or alternative storage needed.
+3. Production disk 99% full with no reliable overflow.
+
+**Recommended next actions:**
+- Wait for AWS quota approval (usually minutes–hours), then provision m7i.4xlarge.
+- Address the failing HDD: either replace/reseat it or use the EC2 instance's 250 GB data volume (after provisioning) as the salvage archive target via network.
+- Do not run the salvage rebuild until reliable ≥60 GB archive space exists.
+- Retain local production as rollback (already the case).
+
+**No provisioning, no service restarts, no DB writes performed this cycle.**
+
 ## 2026-12-17 SAST — EC2 UPGRADE DISCOVERY (PHASE 1, NO CHANGES)
 
 **Trigger:** operator directive "BLM EC2 INSTANCE UPGRADE — CPU, RAM AND STORAGE".
