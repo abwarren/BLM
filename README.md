@@ -142,6 +142,10 @@ The latest freeze audit reported:
 - historical/prospective separation verified
 - deterministic confirmation report verified
 
+## Master Development Plan
+
+- [BLM Expert Plan](docs/BLM_EXPERT_PLAN.md) — consolidated strategic plan for infrastructure, data integrity, league intelligence, market research, predictive modelling, AI specialists, agent governance and phased execution.
+
 ## Repository Documentation
 
 - [`docs/PLAN-005-RESEARCH-GATES-AND-PROSPECTIVE-CONFIRMATION.md`](docs/PLAN-005-RESEARCH-GATES-AND-PROSPECTIVE-CONFIRMATION.md) — current phase and frozen prospective protocol
