@@ -28,7 +28,9 @@
 - `QA_IN_PROGRESS`: independent reviewer is actively testing.
 - `CHANGES_REQUESTED`: reviewer found issues; acceptance is withheld.
 - `IN_REMEDIATION`: implementer is correcting findings.
-- `BLOCKED_AWAITING_QA`: independent QA is unavailable or has not responded.
+- `AWAITING_QA`: artefact submitted; independent QA has not yet returned a verdict. This exact state must remain visible until review completes.
+- `BLOCKED_BY_DEPENDENCY`: a task cannot proceed because a required upstream milestone is not accepted.
+- `BLOCKED_AWAITING_QA`: legacy alias only; new records must use `AWAITING_QA`.
 - `QA_PASS`: independent reviewer passed the exact artefacts and commit.
 - `MILESTONE_ACCEPTED`: all exit criteria and QA requirements met; evidence recorded.
 - `RELEASE_CANDIDATE`: all relevant milestones accepted; awaiting owner authorization.
@@ -44,7 +46,19 @@ For every state change, add a dated entry below containing the milestone ID, pre
 
 _No QA cycles recorded yet._
 
+## Continuous learning cycle register
+
+| Cycle | Dataset snapshot | Candidate model/version | Backtest report | DeepSeek QA | Distillation status | Decision | State |
+|---|---|---|---|---|---|---|---|
+| C0001 | Pending historical audit | Pending | Pending | AWAITING_QA | Not started | No promotion | NOT_STARTED |
+
+Each cycle must preserve prior champion and holdout integrity. A failed candidate is retained as a failed experiment; it is not silently overwritten. The next cycle begins with a fresh data audit and reproducible replay.
+
 ## Milestone decisions
 
 _No milestones accepted yet._
 
+
+## Operational rule for parallel work
+
+An item in `AWAITING_QA` stays in that state until the independent reviewer records PASS, FAIL or a request for changes against its exact SHA/version. Qwen may continue independent tasks in isolation. DeepSeek may continue reviewing other ready, dependency-safe items. Dependent milestones remain `BLOCKED_BY_DEPENDENCY`. No pending item can be treated as approved or deployed.
