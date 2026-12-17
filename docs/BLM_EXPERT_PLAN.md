@@ -550,7 +550,7 @@ If repository settings or credentials prevent technical enforcement, the agent m
 
 ### 8A.9 Programme dashboard
 
-Maintain a single milestone register, preferably `docs/BLM_MILESTONE_REGISTER.md`, with one row per phase/milestone:
+The live milestone register is [`BLM_MILESTONE_REGISTER.md`](BLM_MILESTONE_REGISTER.md). It is the authoritative status ledger and must be updated on every state transition. Maintain one row per phase/milestone:
 
 | ID | Milestone | Dependencies | Implementer | QA reviewer | State | Evidence/commit | QA verdict |
 |---|---|---|---|---|---|---|---|
