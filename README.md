@@ -146,6 +146,8 @@ The latest freeze audit reported:
 
 - [BLM Expert Plan](docs/BLM_EXPERT_PLAN.md) — consolidated strategic plan for infrastructure, data integrity, league intelligence, market research, predictive modelling, AI specialists, agent governance and phased execution.
 
+- [BLM milestone register](docs/BLM_MILESTONE_REGISTER.md) — mandatory sequential milestone states and independent DeepSeek QA records.
+
 ## Repository Documentation
 
 - [`docs/PLAN-005-RESEARCH-GATES-AND-PROSPECTIVE-CONFIRMATION.md`](docs/PLAN-005-RESEARCH-GATES-AND-PROSPECTIVE-CONFIRMATION.md) — current phase and frozen prospective protocol
