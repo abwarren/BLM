@@ -75,3 +75,13 @@ An item in `AWAITING_QA` stays in that state until the independent reviewer reco
 ## Continuous learning update log (appended 2026-12-18, v2)
 
 - C0002: NOT_STARTED -> AWAITING_QA. Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `scripts/peak_runmin_research_v2.py`, `tests/test_peak_runmin_research_v2_2026_12_18.py` (14 passed), `docs/analysis/PEAK_RUNMIN_RESEARCH_V2_2026-12-18.md`, `ml/models/peak_runmin_v2/` (11 model files + metadata + model card). Target series: market total line (`live_total_line`); labels `peak-runmin-v2` (v1 preserved); chronological game-level split; per-competition metrics; simple baselines; value-band decile edges from training split; movement bands (PLAN-005-style edges); magnitude regression with residual uncertainty intervals; price-aware entry research (OVER/UNDER/NO BET). QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA). Decision: no promotion; not wired into decision logic. C0001 remains AWAITING_QA and is not superseded.
+
+
+## Autonomous local AI workstream (proposed, 2026-12-18)
+
+- Architecture and phased execution plan: `docs/architecture/BLM_AUTONOMOUS_AI_ARCHITECTURE.md`.
+- Scope supports P7 (BLM Expert AI models), P8 (decision support and shadow evaluation) and P9 (continuous improvement and operations).
+- State: PROPOSED / DOCUMENTED ONLY. No implementation or milestone acceptance is claimed.
+- Execution must respect P0–P6 dependencies. Existing C0001 and C0002 remain AWAITING_QA.
+- Governance: local research, retraining and challenger evaluation may be automated; production model promotion remains owner-approval-gated until separately authorised and independently validated.
+- Next action: read-only audit of actual execution host, local model inventory/runtime, resources, prediction record lineage and database/backup integrity. No production writes, model changes, provisioning or spend without explicit approval.
