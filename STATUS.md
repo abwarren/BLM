@@ -33,7 +33,7 @@
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (to be filled after commit)
+Commit: bd9dbb14196ab8e9d7ec8e4396382228ae6e9431 (implementation)
 Remote: git@github.com:abwarren/BLM.git
 Push status: PENDING
 Working tree: other agents' uncommitted files remain untouched
