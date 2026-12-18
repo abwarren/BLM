@@ -8848,3 +8848,20 @@ malformed-DB check (returns 22 zero-filled keys). Collector restarted
 
 Remaining: torn `game_results`/`stats` pages still need the 01:00 vacuum rebuild;
 settle_worker/result_reconciler remain fail-soft until then.
+
+
+## 2026-12-18 SAST — AUTONOMOUS LOCAL AI / CONTINUOUS LEARNING ARCHITECTURE (PROPOSED)
+
+**Trigger:** operator directive to establish a locally hosted BLM model that operates 24/7, evaluates prediction outcomes, learns from errors and self-corrects under controlled validation.
+
+**Documentation added:** `docs/architecture/BLM_AUTONOMOUS_AI_ARCHITECTURE.md`.
+
+**Scope:** local model/runtime audit; immutable prediction memory; verified settlement and feedback metrics; local research agent; leakage-safe challenger training; champion/challenger validation; supervised 24/7 orchestration; dashboard and governance; phased execution checklist.
+
+**Governance:** research, training and validation may be automated. Production model promotion remains owner-approval-gated. No unrestricted self-modification, unverified labels, future-data leakage, destructive DB operations or unapproved infrastructure spend.
+
+**Existing environment facts:** previous STATUS audits documented generic Qwen 2.5 7B on `portable-ubuntu`, and Ollama with `blm-expert` 7B plus `qwen2.5-coder:7b` on staging `blm-stage-cpt`. These are historical observations and must be reverified before implementation; this documentation change did not inspect live hosts or change services/models.
+
+**Implementation state:** DOCUMENTATION ONLY — no model installed, no training/feedback services implemented, no production database or service changed, no infrastructure provisioned. P7/P8/P9 remain subject to existing dependencies and independent QA. C0001/C0002 remain AWAITING_QA.
+
+**Next action:** execute the architecture phases in order, beginning with a read-only repository, environment and local-model audit. Preserve other agents' work and obtain approval before production changes.
