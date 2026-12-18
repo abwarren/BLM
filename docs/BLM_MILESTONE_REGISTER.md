@@ -51,6 +51,7 @@ _No QA cycles recorded yet._
 | Cycle | Dataset snapshot | Candidate model/version | Backtest report | DeepSeek QA | Distillation status | Decision | State |
 |---|---|---|---|---|---|---|---|
 | C0001 | clean_projections sample: 11,251 games / 84,725 examples, seed 42, label `peak-runmin-v1` | `peak-runmin-logreg-v1` | `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md` | AWAITING_QA (DeepSeek unavailable) | Not started | No promotion | AWAITING_QA |
+| C0002 | clean_projections sample: 3,774 games / 28,176 examples, seed 42, label `peak-runmin-v2` | `peak-runmin-logreg-v2` | `docs/analysis/PEAK_RUNMIN_RESEARCH_V2_2026-12-18.md` | AWAITING_QA (DeepSeek unavailable) | Not started | No promotion | AWAITING_QA |
 
 Each cycle must preserve prior champion and holdout integrity. A failed candidate is retained as a failed experiment; it is not silently overwritten. The next cycle begins with a fresh data audit and reproducible replay.
 
@@ -70,3 +71,7 @@ An item in `AWAITING_QA` stays in that state until the independent reviewer reco
 ## Continuous learning update log (appended 2026-12-18)
 
 - C0001: NOT_STARTED -> AWAITING_QA. Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `scripts/peak_runmin_research.py`, `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md`, `ml/models/peak_runmin_v1/` (4 models + metadata + model card), `tests/test_peak_runmin_research_2026_12_18.py` (9 passed). Target series: market total line (`live_total_line`); labels `peak_runmin_v1`; chronological game-level split; per-competition metrics; simple baselines. QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA). Decision: no promotion; not wired into decision logic. P4/P5 remain NOT_STARTED / BLOCKED_BY_DEPENDENCY (P0/P1 unresolved). Prior untracked draft (`ml/models/peak_done_logreg.json` etc., `blm_v4/peak_model.py`, uncommitted `api.py` wiring) is superseded and left uncommitted/unapproved.
+
+## Continuous learning update log (appended 2026-12-18, v2)
+
+- C0002: NOT_STARTED -> AWAITING_QA. Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `scripts/peak_runmin_research_v2.py`, `tests/test_peak_runmin_research_v2_2026_12_18.py` (14 passed), `docs/analysis/PEAK_RUNMIN_RESEARCH_V2_2026-12-18.md`, `ml/models/peak_runmin_v2/` (11 model files + metadata + model card). Target series: market total line (`live_total_line`); labels `peak-runmin-v2` (v1 preserved); chronological game-level split; per-competition metrics; simple baselines; value-band decile edges from training split; movement bands (PLAN-005-style edges); magnitude regression with residual uncertainty intervals; price-aware entry research (OVER/UNDER/NO BET). QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA). Decision: no promotion; not wired into decision logic. C0001 remains AWAITING_QA and is not superseded.

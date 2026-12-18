@@ -1,3 +1,46 @@
+## 2026-12-18 SAST — PEAK / RUNNING-MINIMUM v2: NUMERICAL VALUE + MAGNITUDE + ENTRY RESEARCH (AWAITING_QA)
+
+**Trigger:** operator directive — C0001 continuation and extrema target validation (resolve timing vs numerical value targets).
+
+**What was done (read-only research; no production logic changed):**
+- New `scripts/peak_runmin_research_v2.py` (v1 preserved untouched). Labels `peak-runmin-v2` on the same market total line `live_total_line`:
+  - inherited v1 timing labels (`peak_done`, `runmin_done`, `peak_band`, `runmin_band`);
+  - NEW game-wide numerical value bands (`game_peak_value_band`, `game_min_value_band`);
+  - NEW forward (decision row -> end) numerical value bands (`future_peak_value_band`, `future_min_value_band`);
+  - NEW movement-magnitude bands (`future_peak_delta_band`, `future_runmin_delta_band`) using PLAN-005-style edges [0,2.5,5,10,20,+inf];
+  - NEW signed magnitude regression (`future_peak_delta`, `future_min_delta`) with residual-quantile uncertainty intervals;
+  - NEW price-aware entry research (OVER / UNDER / NO BET) on eligible rows.
+- Value-band edges are deciles computed from the TRAINING split only (no leakage), saved in metadata/model cards.
+- Chronological game-level split (70/15/15 by first timestamp); per-competition reporting; simple baselines (majority + progress-only).
+- Sample: 4,000 games scanned -> 3,774 used, 28,176 examples; split games 2,641 / 566 / 567; rows 19,177 / 4,362 / 4,637.
+- Held-out test results (selected):
+  - value bands (10-class): `future_peak_value_band` acc 0.5387, within-1 0.9336; `future_min_value_band` acc 0.5197, within-1 0.9271.
+  - movement bands (5-class): `future_peak_delta_band` acc 0.4309, within-1 0.6828; `future_runmin_delta_band` acc 0.4276, within-1 0.6862.
+  - magnitude regression: `future_peak_delta` MAE 4.048, RMSE 5.194, corr 0.4289, 80% coverage 0.7887; `future_min_delta` MAE 3.865, RMSE 5.062, corr 0.4233, coverage 0.7861.
+  - Entry research: 4,637 eligible rows, 100% feasible @<=30s; OVER candidates (top 20%) mean favourable movement 8.44 vs adverse 7.98 (n=927, settlement n=182, win rate 0.467); UNDER candidates mean favourable 8.15 vs adverse 8.23 (n=927, settlement n=179, win rate 0.525).
+- Artefacts: `ml/models/peak_runmin_v2/` (11 model files + metadata + MODEL_CARD), report `docs/analysis/PEAK_RUNMIN_RESEARCH_V2_2026-12-18.md`. Register cycle C0002 added as AWAITING_QA.
+- C0001 remains AWAITING_QA and is NOT superseded; v1 labels/artefacts preserved.
+
+**Tests:** `BLM_ALLOW_HEAVY_TESTS=1 python3 -m pytest tests/test_peak_runmin_research_2026_12_18.py tests/test_peak_runmin_research_v2_2026_12_18.py -q` -> **23 passed** (9 v1 + 14 v2).
+
+**QA:** DeepSeek unavailable -> all artefacts UNREVIEWED — NOT APPROVED, cycle C0002 state AWAITING_QA. No milestone accepted; P4/P5 remain NOT_STARTED / BLOCKED_BY_DEPENDENCY.
+
+**Risks/limitations:** bounded sample (not full population); settlement coverage sparse (final totals for ~162 games only; settlement metrics on overlapping subset only); band models moderate; no EV/profitability claim; storage at 98% (6.1 GB free); torn `blm_pokerbet.db`.
+
+**Files changed:** `scripts/peak_runmin_research_v2.py` (new), `tests/test_peak_runmin_research_v2_2026_12_18.py` (new), `ml/models/peak_runmin_v2/*` (new), `docs/analysis/PEAK_RUNMIN_RESEARCH_V2_2026-12-18.md` (new), `docs/BLM_MILESTONE_REGISTER.md`, `STATUS.md`.
+
+**Next actions:** (a) independent QA (H7) of v2 labels/split/metrics/entry research; (b) full-population rerun once storage/DB safe; (c) H5 deeper price-aware evaluation using calibrated probabilities and reliable prices; (d) decide disposition of prior unreviewed draft.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (to be filled after commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: PENDING
+Working tree: other agents' uncommitted files remain untouched
+Uncommitted files: prior draft peak_model.py / train_*peak* / ml/models/*.json / api.py wiring (not ours, left as-is)
+Next agent should start from: cycle C0002 AWAITING_QA — do not promote; run H7 QA or H5 price-aware entry-timing research.
+
+
 ## 2026-12-18 SAST — PEAK / RUNNING-MINIMUM v1 RESEARCH PIPELINE (AWAITING_QA)
 
 **Trigger:** operator directive — peak & running-minimum predictive modelling (BLM Expert Plan §8A.10 / Continuous Learning Protocol).
