@@ -50,7 +50,7 @@ _No QA cycles recorded yet._
 
 | Cycle | Dataset snapshot | Candidate model/version | Backtest report | DeepSeek QA | Distillation status | Decision | State |
 |---|---|---|---|---|---|---|---|
-| C0001 | Pending historical audit | Pending | Pending | AWAITING_QA | Not started | No promotion | NOT_STARTED |
+| C0001 | clean_projections sample: 11,251 games / 84,725 examples, seed 42, label `peak-runmin-v1` | `peak-runmin-logreg-v1` | `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md` | AWAITING_QA (DeepSeek unavailable) | Not started | No promotion | AWAITING_QA |
 
 Each cycle must preserve prior champion and holdout integrity. A failed candidate is retained as a failed experiment; it is not silently overwritten. The next cycle begins with a fresh data audit and reproducible replay.
 
@@ -66,3 +66,7 @@ An item in `AWAITING_QA` stays in that state until the independent reviewer reco
 ## Phase 0 update log (appended 2026-12-17)
 
 - P0: NOT_STARTED -> IN_PROGRESS (repo recovery + plan adoption). Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `docs/analysis/REPO_RECOVERY_AND_REAUDIT_2026-12-17.md`, this register, `STATUS.md` entry 2026-12-17. QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA for any submitted artefact). No milestone accepted. Dependent milestones P1..P9 remain BLOCKED_BY_DEPENDENCY until P0 accepted.
+
+## Continuous learning update log (appended 2026-12-18)
+
+- C0001: NOT_STARTED -> AWAITING_QA. Implementer: execution agent. Reviewer: DeepSeek (unavailable). Branch: `fix/persistence-drop-window-2026-11-23`. Evidence: `scripts/peak_runmin_research.py`, `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md`, `ml/models/peak_runmin_v1/` (4 models + metadata + model card), `tests/test_peak_runmin_research_2026_12_18.py` (9 passed). Target series: market total line (`live_total_line`); labels `peak_runmin_v1`; chronological game-level split; per-competition metrics; simple baselines. QA verdict: Pending (DeepSeek unavailable -> AWAITING_QA). Decision: no promotion; not wired into decision logic. P4/P5 remain NOT_STARTED / BLOCKED_BY_DEPENDENCY (P0/P1 unresolved). Prior untracked draft (`ml/models/peak_done_logreg.json` etc., `blm_v4/peak_model.py`, uncommitted `api.py` wiring) is superseded and left uncommitted/unapproved.
