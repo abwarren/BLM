@@ -1,3 +1,40 @@
+## 2026-12-18 SAST — PEAK / RUNNING-MINIMUM v1 RESEARCH PIPELINE (AWAITING_QA)
+
+**Trigger:** operator directive — peak & running-minimum predictive modelling (BLM Expert Plan §8A.10 / Continuous Learning Protocol).
+
+**What was done (read-only research; no production logic changed):**
+- New `scripts/peak_runmin_research.py` — event-time replay pipeline over `blm_metrics_clean.db` (`mode=ro` + `PRAGMA query_only`), deterministic sample (seed 42, 12,000 games scanned → 11,251 used, 84,725 decision-checkpoint examples).
+- Explicit versioned labels `peak-runmin-v1` on the **market total line** `live_total_line` (not score, not projected total): game-wide peak / running minimum (ties keep earliest row); `peak_band` / `runmin_band` = progress decile 0..9; `peak_done` / `runmin_done` = no future row strictly extends the running extremum. Checkpoints = first valid row at/after progress 10..90; features use only rows up to that row; terminal / NULL-line rows excluded.
+- Chronological game-level split (70/15/15 by first timestamp): games train 7,875 / val 1,687 / test 1,689; rows 57,970 / 12,816 / 13,939. Simple baselines: majority and progress-only logistic.
+- **Held-out test results (model vs progress-only baseline):**
+  - `peak_done`: AUC 0.8465 / acc 0.7635 / Brier 0.1597 vs AUC 0.7688 / acc 0.6966 / Brier 0.1957.
+  - `runmin_done`: AUC 0.8325 / acc 0.7550 / Brier 0.1658 vs AUC 0.7657 / acc 0.6945 / Brier 0.1969.
+  - `peak_band`: acc 0.1726 / within-1 0.5050 vs 0.1123 / 0.3423 (weak in absolute terms).
+  - `runmin_band`: acc 0.1827 / within-1 0.4985 vs 0.1123 / 0.3310 (weak in absolute terms).
+  - Per-competition: BETUAL_NBA n=13,691; CYBER_2K26 n=248 (small).
+- Artefacts: `ml/models/peak_runmin_v1/` (4 models, metadata, MODEL_CARD), report `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md`. Register cycle C0001 updated in `docs/BLM_MILESTONE_REGISTER.md` to `AWAITING_QA`.
+- **Data finding:** `clean_games.final_total` is populated for only 162 of ~87,800 games (settlement stalled / torn pokerbet DB). Peak/runmin labels do NOT need final results; the prior draft's `final_total IS NOT NULL` filter was wrong and restricted training to ~160 games. Removed in v1.
+- **Prior unreviewed draft left untouched/uncommitted:** `blm_v4/peak_model.py`, `scripts/train_*peak*`, 4 `ml/models/*.json`, and the uncommitted `api.py` prediction wiring. It uses a random split and has no baselines/tests; it is superseded by v1 and is NOT approved. It remains a known uncommitted risk in the working tree.
+
+**Tests:** `BLM_ALLOW_HEAVY_TESTS=1 python3 -m pytest tests/test_peak_runmin_research_2026_12_18.py -q` → **9 passed** (label tie/clamp, causal no-future-leakage, terminal/NULL exclusion, chronological split, metrics). Full suite NOT run this session.
+
+**QA:** DeepSeek unavailable → all artefacts are **UNREVIEWED — NOT APPROVED**, cycle C0001 state `AWAITING_QA`. No milestone accepted; P4/P5 remain NOT_STARTED / BLOCKED_BY_DEPENDENCY.
+
+**Risks:** bounded sample not full population; band models weak; no price/odds/EV evaluation; storage at 98% (6.3 GB free); torn `blm_pokerbet.db`.
+
+**Next actions:** (a) independent QA (H7) of v1 labels/split/metrics; (b) full-population rerun once storage/DB safe; (c) H5 price-aware entry-timing evaluation (OVER/UNDER/NO BET) using live line + odds; (d) decide disposition of the prior draft wiring.
+
+**Files changed:** `scripts/peak_runmin_research.py` (new), `tests/test_peak_runmin_research_2026_12_18.py` (new), `ml/models/peak_runmin_v1/*` (new), `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md` (new), `docs/BLM_MILESTONE_REGISTER.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: a2eba4d (implementation) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED (see terminal)
+Working tree: other agents' uncommitted files remain untouched (api.py, collector.py, storage.py, dashboard.js, tests, etc.)
+Uncommitted files: prior draft peak_model.py / train_*peak* / ml/models/*.json / api.py wiring (not ours, left as-is)
+Next agent should start from: cycle C0001 AWAITING_QA — do not promote; run H7 QA or H5 price-aware entry-timing research.
+
 ## 2026-12-17 SAST — STORAGE/QUOTA RECOVERY CYCLE (NO DESTRUCTIVE ACTION)
 
 **Trigger:** operator directive "QUOTA, STORAGE RECOVERY AND PROVISIONING".
