@@ -65,9 +65,18 @@ A verified copy of the two small databases was made this session
 finish in 20 minutes at 30 MB/s. Evidence:
 `docs/analysis/EC2_EXECUTION_AUDIT_ADDENDUM1_2026-12-20.md`.
 
-**Next actions:** (a) operator decision on B1/B2; (b) finish disk attribution
-and record a second addendum; (c) restore collector/server only with operator
-authorization; (d) C0001/C0002 remain AWAITING_QA — no promotion.
+**Addendum 2 (05:30 SAST) — disk attribution complete:** 167.0 GB in 153 files
+≥100 MB. Non-BLM space is other applications on this shared laptop: Thunderbird
+mail ≈26 GB (duplicated across two snap revisions), ISOs 12.7 GB, VirtualBox
+8.1 GB, Ollama models + CUDA libs ≈7 GB, `.hermes` 4.7 GB, Waydroid 2.9 GB.
+Plus 12 GB root swap files. Safe reclaim candidates ≈25–35 GB (owner decision;
+nothing deleted). Evidence:
+`docs/analysis/EC2_EXECUTION_AUDIT_ADDENDUM2_2026-12-20.md`.
+
+**Next actions:** (a) operator decision on B1/B2 and on the reclaim candidates;
+(b) verified backup + repair of `blm_pokerbet.db` once ≥80 GB is free;
+(c) restore collector/server only with operator authorization;
+(d) C0001/C0002 remain AWAITING_QA — no promotion.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
