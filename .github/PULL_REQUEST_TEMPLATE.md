@@ -3,6 +3,7 @@
 - [ ] I followed the repository root AGENTS.md and docs/AGENT_OPERATING_STANDARD.md.
 - [ ] I inspected branch, starting commit and working-tree state; unrelated work was preserved.
 - [ ] I added a dated report under docs/agent-reports/.
+- [ ] I followed docs/QUANTITATIVE_PREDICTION_AND_LEARNING_STANDARD.md for prediction, evaluation, RAG and model-improvement work.
 
 ## Data integrity and research transparency
 
@@ -12,6 +13,10 @@
 - [ ] I used point-in-time features and chronological walk-forward validation; no future information leaked into predictions.
 - [ ] I identify dataset snapshots, code/config versions and reproducible commands.
 - [ ] I separate forecasting accuracy from betting profitability.
+- [ ] Official numerical forecasts come from the approved quantitative model, not LLM-generated opinions.
+- [ ] Predictions are immutable, timestamped and scored by an independent evaluator.
+- [ ] Peak, trough, trajectory, OVER and UNDER results are reported separately.
+- [ ] Champion/challenger improvements use chronological out-of-sample tests and independent QA.
 
 ## Evidence
 
