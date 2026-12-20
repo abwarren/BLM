@@ -42,11 +42,13 @@ jobs:
             exit 1
           fi
           test -s "$report" || { echo 'FAIL: report is empty'; exit 1; }
+          test -s docs/QUANTITATIVE_PREDICTION_AND_LEARNING_STANDARD.md || { echo 'FAIL: quantitative prediction standard is missing'; exit 1; }
           required=(
             'Objective and acceptance criteria'
             'Repository and workspace state'
             'Data inventory and coverage'
             'Data quality controls'
+            'Prediction authority, ledger and task-specific evaluation'
             'Research and model results'
             'Tests and validation'
             'Independent QA and release state'
@@ -65,3 +67,4 @@ jobs:
         run: |
           echo 'Reminder: this structural check does not prove scientific integrity.'
           echo 'Reviewers must verify dataset coverage, exclusion reasons, point-in-time features, chronological splits, negative results and reproducibility.'
+          echo 'For prediction work, reviewers must verify quantitative forecast provenance, immutable prediction records, independent scoring and separate task scoreboards.'
