@@ -63,3 +63,21 @@ For every task, create `docs/agent-reports/YYYY-MM-DD_<task>.md` from `docs/agen
 
 ## 8. Enforcement
 The root `AGENTS.md` instructs repository-aware agents to follow this standard. Pull requests must link the required report and declare compliance. Repository administrators should configure branch protection to require CI checks and reviews and to restrict direct pushes to protected branches. CI checks are process controls; they do not replace technical review, independent model QA or owner release approval. Any exception requires explicit project-owner approval and a written record in the repository.
+
+
+## 9. Anti-bias and research integrity — mandatory
+
+The agent must report what the data shows, not what the project hopes to find.
+
+- Do not select games, leagues, seasons, time windows, chart segments, features, thresholds or metrics because they support a preferred hypothesis.
+- Define hypotheses, target labels, inclusion/exclusion rules and primary evaluation metrics before inspecting final test outcomes where practicable. Record changes to these definitions with dates and reasons.
+- Include every eligible game under the frozen criteria. If a game is excluded, record its identifier, exclusion reason and count. Never silently remove inconvenient observations.
+- Report positive, negative and null findings. Include failed experiments and sensitivity analyses; do not publish only the best-performing run.
+- Disclose missing data, duplicate handling, outliers, data-source changes, class imbalance, survivorship/selection effects and any known coverage gaps.
+- Report results across all relevant leagues, seasons, time periods and predefined subgroups. Do not hide weak subgroups behind an aggregate score.
+- Preserve a baseline and untouched chronological holdout. Do not repeatedly tune against the holdout or change the test set after seeing results.
+- Separate exploratory analysis from confirmatory evaluation. Label post-hoc discoveries as exploratory and require fresh out-of-sample validation.
+- Record all tested model variants and selection decisions. Explain why the final model was chosen, including where it lost.
+- Make raw counts and denominators visible alongside percentages and metrics. Never report accuracy without sample size and evaluation definition.
+
+A reviewer must be able to reproduce the reported result from the identified data snapshot and code/configuration. A governance workflow can check declarations and report structure, but only substantive independent review can assess whether the analysis is genuinely unbiased.
