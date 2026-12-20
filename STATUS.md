@@ -1,3 +1,46 @@
+## 2026-12-20 (latest) — LOCAL/EC2 REPOSITORY RECONCILIATION AUDIT
+
+**Trigger:** operator directive — reconcile local and EC2 repositories without losing work.
+
+**Report:** `docs/agent-reports/BLM_LOCAL_EC2_REPOSITORY_RECONCILIATION.md` (new, 597 lines).
+
+**Key findings:**
+- Local: `/home/ubuntu/BLM`, branch `fix/persistence-drop-window-2026-11-23`, HEAD `268636a`,
+  87 uncommitted entries.
+- EC2: `/home/ubuntu/blm`, branch `wip/ledger-step1`, HEAD `a57c0a8`, 117 uncommitted entries
+  (56 modified, 15 deleted, 46 untracked).
+- Common ancestor with `origin/main`: `03b242eafdd4b6af65f25a4ae2eed89b2b942dcb`.
+- EC2 HEAD contains `origin/wip/prod-tree-2026-11-23` and `origin/main`, but not
+  `origin/wip/collector-tree-2026-11-23`. Local does not contain prod-tree.
+- EC2 branch `wip/ledger-step1` is local-only; it is not in the remote branch list.
+- Running service `blm-stage.service` uses `/home/ubuntu/blm/server.py` (dashboard/API only;
+  collector disabled; betting dry run).
+- EC2 has substantial ledger, betting, analytics, tests, docs, and RAG work.
+- Peak/Running-Minimum research, tests, and model artefacts exist locally, not on EC2.
+  EC2 has only `ml/peak_runmin_directive.md`.
+- EC2 working tree backed up to `/home/ubuntu/ec2-reconciliation-backup-2026-12-20/`
+  (status, patches, source-tree snapshot, checksums). No EC2 file was modified.
+
+**Actions taken:** read-only audit, backup creation, report writing. No merge, deployment,
+reset, clean, or force-push.
+
+**Files changed:** `docs/agent-reports/BLM_LOCAL_EC2_REPOSITORY_RECONCILIATION.md` (new), `STATUS.md`.
+
+**Next actions:** operator approval of reconciliation strategy; then use a bundle-based fetch
+and integration branch as documented in report section 8.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (reconciliation report) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: prior-session draft peak_model.py / train_*peak* / ml/models/*.json /
+api.py wiring (not ours; superseded, not staged)
+Next agent should start from: read the reconciliation report; do not merge or deploy without approval.
+
+---
+
 ## 2026-12-20 (later) — EC2 MODEL / GENERATION SPEED BENCHMARK
 
 **Trigger:** operator directive §8 — establish what runs on EC2, find a model that can
