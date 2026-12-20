@@ -8956,3 +8956,15 @@ settle_worker/result_reconciler remain fail-soft until then.
 **Implementation state:** DOCUMENTATION ONLY — no model installed, no training/feedback services implemented, no production database or service changed, no infrastructure provisioned. P7/P8/P9 remain subject to existing dependencies and independent QA. C0001/C0002 remain AWAITING_QA.
 
 **Next action:** execute the architecture phases in order, beginning with a read-only repository, environment and local-model audit. Preserve other agents' work and obtain approval before production changes.
+
+
+## 2026-12-20 — PEAK DISTRIBUTION / CROSS-LEAGUE RESEARCH STANDARD ADDED
+
+- Added `docs/analysis/PEAK_DISTRIBUTION_CROSS_LEAGUE_RESEARCH_STANDARD.md`.
+- Commit: `bedfc564e286c72af7ee0320d77be2ba79abfb99` (file creation on `fix/persistence-drop-window-2026-11-23`).
+- Verified the committed file can be fetched from that branch; blob SHA `1656381043b7a3e957c2a18ddd928d63ee2e3557`.
+- Scope: canonical observed-live-peak vs actual-final-score definitions; peak-to-final distributions; per-league/developer profiling; cross-league similarity and transfer tests; causal peak forecasting; separate UNDER-entry evaluation; Edge Registry; anti-bias and QA requirements.
+- No data was processed, no model was trained, no accuracy claim was validated, and no betting/production behaviour was changed by this documentation commit.
+- Existing v1/v2 peak-runmin research remains `AWAITING_QA`; this standard does not approve or promote it.
+- Next: DeepSeek must inspect the standard and existing research, implement/reconcile only after auditing current schemas and working-tree state, and report exact coverage/results/tests in a dated repository report. Update the milestone register and preserve `AWAITING_QA` until independent review.
+- Environment caveat from the current audit: the latest STATUS audit reports that workspace `2424` was not present on the inspected host. Agent must verify the designated workspace before execution; do not claim work occurred there if unavailable.
