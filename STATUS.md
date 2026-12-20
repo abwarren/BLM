@@ -1,3 +1,64 @@
+## 2026-12-20 (evening) — PEAK / RUNNING-MINIMUM STATUS AND PRODUCTION READINESS ASSESSMENT
+
+**Trigger:** operator directive — assess Peak / Running-Minimum feature status, local model,
+infrastructure, and readiness before any further implementation.
+
+**Deliverable:** `docs/agent-reports/BLM_PEAK_RUNMIN_STATUS_AND_READINESS_2026-12-20.md`
+(assessment only; no implementation cycle started, no production change).
+
+**Key findings (read-only, 2026-12-20):**
+- **Feature far from production.** v1 (`a2eba4d`) and v2 (`bd9dbb1`) research pipelines,
+  artefacts and reports exist on bounded samples; 23 targeted tests pass in 0.75 s.
+  C0001/C0002 remain **AWAITING_QA**. No production code uses them; no prediction
+  log, settlement feedback or retraining loop exists. Uncommitted `blm_v4/peak_model.py`
+  + `api.py` wiring is the superseded untested draft and was left untouched.
+- **Counts (from 2026-12-18 reports; fresh COUNT timed out at 90 s under I/O load):**
+  clean_games 87,872; final_total populated for only 162; BETUAL_NBA 84,397,
+  CYBER_2K26 3,475. v1 sample 11,251 games / 84,725 examples; v2 sample 3,774 games /
+  28,176 examples. v2 entry screening (n=182/179 settled) is below break-even; no EV claim.
+- **Scores (explicit unweighted checklists):** MVP gates 0/12 complete (5 partial;
+  20.8% partial credit); research standard 2/10 complete (50% partial credit);
+  infrastructure 2/8 (25%); model development 2/8 (25%). Estimate: 6–8 weeks after
+  blockers clear, including 2–4 weeks shadow.
+- **Local host is not EC2:** bare-metal HP EliteBook 820 G2, 4 logical CPUs, 15 GiB RAM,
+  6.3 GB free (98%), no usable GPU; hostname `portable-ubuntu`; no `2424` workspace
+  (repo `/home/ubuntu/BLM`); no IMDS. Ollama 0.40.23 active; models `qwen2.5:7b`
+  (7.6B, Q4_K_M, 4.68 GB, ctx 32768) and `qwen2.5:0.5b` (494M, Q4_K_M, 0.4 GB); no
+  model loaded; earlier measured 0.79 tok/s generation; no LLM-to-repo/dataset access
+  configured. `blm-expert` is staging-only.
+- **AWS EC2 (verified via CLI + SSM):** only `i-0d6c4d01114f52bf4` `blm-stage-cpt`
+  (t3.2xlarge, 8 vCPU, ~30 GiB, running, Ubuntu 24.04.5, root 85% used, `/srv/blm/data`
+  167 GB 4% used, encrypted 200 GB gp3, `ollama` + `blm-stage` active, models
+  `blm-expert`/`qwen2.5-coder:7b`/`qwen2.5:0.5b`) and legacy Windows
+  `i-08829344dcbd17e0c` (t3.medium, 50 GB gp3). No CloudWatch alarms; no AWS Backup
+  plans; quota request `CASE_OPENED` (target 16-vCPU host absent).
+- **Production services still down:** `blm-server`/`blm-collector` user units disabled
+  and inactive; port 2262 not listening; latest pokerbet snapshot 2026-12-18T09:42:39Z.
+
+**Tests run:** `BLM_ALLOW_HEAVY_TESTS=1 python3 -m pytest tests/test_peak_runmin_research_2026_12_18.py tests/test_peak_runmin_research_v2_2026_12_18.py -q`
+→ **23 passed in 0.75 s**. Full suite not run (host I/O + pre-existing baseline).
+
+**Files changed:** `docs/agent-reports/BLM_PEAK_RUNMIN_STATUS_AND_READINESS_2026-12-20.md`
+(new), `docs/BLM_MILESTONE_REGISTER.md` (appended assessment entry), `STATUS.md`.
+No DB, service, boot, model or code change.
+
+**Next actions:** operator decisions on B1 storage, B2 service restore, B3 DB repair;
+resolve B4 settlement coverage, B5 independent QA, B6 target compute; then full-population
+coverage audit and cross-league validation per standard. Do not promote C0001/C0002.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: 672a80c (assessment report + register) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED (see git log)
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: prior-session draft peak_model.py / train_*peak* / ml/models/*.json /
+api.py wiring (not ours; superseded, not staged)
+Next agent should start from: read the readiness report, then unblock B1/B2/B3 before any
+heavy analytics; C0001/C0002 remain AWAITING_QA.
+
+---
+
 ## 2026-12-20 (later) — RECLAIM PLAN, SERVICE RUNBOOK, FRESHNESS ANOMALY SOLVED, DUAL-BOOT AUDIT
 
 Four new dated reports, all read-only. **No file deleted, no unit started or
