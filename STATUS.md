@@ -1,3 +1,42 @@
+## 2026-12-20 (later) — EC2 MODEL / GENERATION SPEED BENCHMARK
+
+**Trigger:** operator directive §8 — establish what runs on EC2, find a model that can
+reach at least 20 tokens per second, benchmark actual generation, compare hardware.
+
+**Report:** `docs/agent-reports/BLM_PEAK_RUNMIN_PROGRESS_BREAKDOWN.md` (section 8 added).
+
+**Findings:**
+- Active EC2: `i-0d6c4d01114f52bf4` (`blm-stage-cpt`), af-south-1a, running,
+t3.2xlarge, 8 vCPU Xeon Platinum 8259CL, 30 GiB RAM, **no GPU**, Ubuntu 24.04.5.
+- Ollama 0.40.23 active/enabled. Models installed: `blm-expert:latest` 7.6B Q4_K_M
+4.68 GB; `qwen2.5-coder:7b` 7.6B Q4_K_M 4.68 GB; `qwen2.5:0.5b` 494M Q4_K_M 0.4 GB.
+- No model was loaded at rest (`api/ps` empty before benchmark); models run on EC2 when
+requested. Local laptop is separate and slower (0.79 tok/s for 7B).
+- Measured throughput on t3.2xlarge CPU: `blm-expert` 5.1 tok/s, `qwen2.5-coder:7b`
+5.6 tok/s (both 7.6B Q4_K_M, 4k-8k ctx, 5.1-5.5 GB RAM, 0 GB VRAM).
+`qwen2.5:0.5b` 46.1 tok/s, but too weak for serious work.
+- `g4dn.xlarge` is offered in af-south-1: 4 vCPU, 16 GiB RAM, 1x NVIDIA T4 16 GB VRAM,
+125 GB NVMe, $0.698/hr ≈ $510/mo. Recommended smallest practical upgrade for a 7B
+Q4_K_M model at >=20 tok/s. GPU speed is an estimate (not measured; no GPU present).
+- No provisioning, resize, install or benchmark on GPU was performed.
+
+**Tests:** no code changed; report-only update. Targeted tests remain 23 passed.
+
+**Files changed:** `docs/agent-reports/BLM_PEAK_RUNMIN_PROGRESS_BREAKDOWN.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: da9fbc2 (report) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: prior-session draft peak_model.py / train_*peak* / ml/models/*.json /
+api.py wiring (not ours; superseded, not staged)
+Next agent should start from: read report section 8; get owner approval before any EC2
+resize/provisioning or model install.
+
+---
+
 ## 2026-12-20 (late night) — PEAK / RUNNING-MINIMUM PROGRESS BREAKDOWN
 
 **Trigger:** operator directive — detailed, honest progress breakdown in simple English
