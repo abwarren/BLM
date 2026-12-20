@@ -1,3 +1,43 @@
+## 2026-12-20 (late night) — PEAK / RUNNING-MINIMUM PROGRESS BREAKDOWN
+
+**Trigger:** operator directive — detailed, honest progress breakdown in simple English
+(what was done, what remains, AI model, infrastructure, completion, closeness).
+
+**Report:** `docs/agent-reports/BLM_PEAK_RUNMIN_PROGRESS_BREAKDOWN.md` (new).
+Assessment only; no development cycle started; no code, model, DB, service or boot change.
+
+**Summary of report:** v1/v2 research scripts, 23 passing tests, model artefacts and
+reports exist on bounded samples (11,251 games / 84,725 examples v1; 3,774 games /
+28,176 examples v2); both cycles remain **AWAITING_QA** and unused in production.
+Outstanding essential work: disk space, torn `blm_pokerbet.db`, restore collector/server,
+results/settlement coverage, full-population audit, per-competition walk-forward research,
+committed prediction endpoint + immutable log + reconciliation, independent QA, shadow run.
+Local host is the HP EliteBook laptop (4 threads, 15 GiB RAM, 6.3 GB free, no GPU);
+staging EC2 `i-0d6c4d01114f52bf4` t3.2xlarge running with `blm-expert`; quota request
+`CASE_OPENED`; no CloudWatch alarms or AWS Backup plans; Ollama active locally with
+`qwen2.5:7b` / `qwen2.5:0.5b`, no model loaded; continuous learning/self-correction not
+implemented.
+
+**Tests:** 23 passed in 0.75 s re-confirmed earlier this day; no code changed this session.
+
+**Files changed:** `docs/agent-reports/BLM_PEAK_RUNMIN_PROGRESS_BREAKDOWN.md` (new), `STATUS.md`.
+
+**Next actions:** unchanged — owner decisions on storage, service restore, DB repair, QA
+and compute before further implementation.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: 47aebb3 (progress breakdown report) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED (see git log)
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: prior-session draft peak_model.py / train_*peak* / ml/models/*.json /
+api.py wiring (not ours; superseded, not staged)
+Next agent should start from: read the progress breakdown; resolve blockers before any
+further development; C0001/C0002 stay AWAITING_QA.
+
+---
+
 ## 2026-12-20 (night) — PEAK / RUNNING-MINIMUM ALIGNMENT AND OUTSTANDING-WORK ASSESSMENT
 
 **Trigger:** operator directive — confirm alignment on Peak / Running-Minimum: what has
