@@ -71,9 +71,9 @@ authorization; (d) C0001/C0002 remain AWAITING_QA — no promotion.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: see final handoff below
+Commit: 89c6d8f (audit) + b4e51e3 (addendum) + this STATUS commit
 Remote: git@github.com:abwarren/BLM.git
-Push status: see final handoff below
+Push status: VERIFIED (see git log for the final SHA)
 Working tree: other agents' uncommitted files remain untouched
 Uncommitted files: prior-session draft peak model + analysis artefacts (not ours)
 Next agent should start from: run `python3 scripts/host_audit.py` first, then
