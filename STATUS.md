@@ -1,6 +1,6 @@
 ## 2026-12-20 (later) — RECLAIM PLAN, SERVICE RUNBOOK, FRESHNESS ANOMALY SOLVED, DUAL-BOOT AUDIT
 
-Three new dated reports, all read-only. **No file deleted, no unit started or
+Four new dated reports, all read-only. **No file deleted, no unit started or
 stopped, no database written, no partition or boot entry changed.**
 
 1. `docs/analysis/EC2_RECLAIM_PLAN_2026-12-20.md` — reclaim plan with exact
