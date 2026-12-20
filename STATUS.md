@@ -52,10 +52,22 @@ needs free space); B4 no 16-vCPU EC2 (AWS permissions); B5 DeepSeek QA
 unavailable; B6 local 7B unusable; B7 unexplained `clean_observations`
 freshness.
 
-**Next actions:** (a) operator decision on B1/B2; (b) attribute the ~138 GiB of
-disk usage not held by the two main databases (bounded read-only scan started
-this session); (c) restore collector/server only with operator authorization;
-(d) C0001/C0002 remain AWAITING_QA — no promotion.
+**Addendum (05:30 SAST) — P1 backup inventory:** no recent restorable backup of
+`blm_pokerbet.db` (61.6 GiB) or `blm_metrics_clean.db` (15.6 GiB) exists on
+this host. `backups/` holds only ≤0.5 GB copies from Sep 2026;
+`/home/ubuntu/blm-backups/landing-*` is code only; the backup scripts target
+`/mnt/sda-archive` and `/mnt/blm-nvme`, which are **empty and unmounted**.
+A verified copy of the two small databases was made this session
+(`backups/backup_2026-12-20/`, `PRAGMA integrity_check` = ok for both;
+`*.db` is gitignored). Partial disk attribution: 105.8 GB identified in files
+≥1 GB (databases 77.2 GB, ISOs 12.7 GB, VirtualBox 8.1 GB, `.hermes/state.db`
+3.7 GB, waydroid 2.4 GB); ≈109 GB still unattributed and the full scan did not
+finish in 20 minutes at 30 MB/s. Evidence:
+`docs/analysis/EC2_EXECUTION_AUDIT_ADDENDUM1_2026-12-20.md`.
+
+**Next actions:** (a) operator decision on B1/B2; (b) finish disk attribution
+and record a second addendum; (c) restore collector/server only with operator
+authorization; (d) C0001/C0002 remain AWAITING_QA — no promotion.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
