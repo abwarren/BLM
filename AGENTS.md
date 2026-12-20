@@ -3,7 +3,7 @@
 These rules apply to every human and automated agent working in this repository, on every task and branch.
 
 ## Read and inspect before acting
-1. Read `docs/AGENT_OPERATING_STANDARD.md` before making changes.
+1. Read `docs/AGENT_OPERATING_STANDARD.md` and `docs/QUANTITATIVE_PREDICTION_AND_LEARNING_STANDARD.md` before making changes. The latter is mandatory for all prediction, RAG, evaluation, training and model-promotion work.
 2. Inspect the repository, remote, branch, HEAD SHA and `git status --short`.
 3. Read `STATUS.md`, the relevant milestone entry and the task's existing research/design documents.
 4. For trajectory research, read `docs/analysis/PEAK_RUNMIN_RESEARCH_2026-12-18.md` if present on the active branch. If missing, locate the correct branch/ref and report the discrepancy; do not recreate it from memory.
