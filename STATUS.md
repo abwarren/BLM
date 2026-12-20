@@ -31,7 +31,7 @@ and integration branch as documented in report section 8.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (reconciliation report) + this STATUS commit
+Commit: 4b8110c (reconciliation report + STATUS)
 Remote: git@github.com:abwarren/BLM.git
 Push status: VERIFIED
 Working tree: other agents' uncommitted files untouched
