@@ -1,3 +1,55 @@
+## 2026-12-20 (night) — PEAK / RUNNING-MINIMUM ALIGNMENT AND OUTSTANDING-WORK ASSESSMENT
+
+**Trigger:** operator directive — confirm alignment on Peak / Running-Minimum: what has
+been done (C0001/C0002), what remains, plain-English model understanding, cloud/local
+model facts, agent responsibilities, success definition, and final assessment.
+
+**Deliverable:** `docs/agent-reports/BLM_PEAK_RUNMIN_ALIGNMENT_2026-12-20.md`
+(new). Assessment only; no implementation cycle started; no code, model, DB, service or
+boot change.
+
+**Key points recorded:**
+- C0001 (`a2eba4d` + STATUS `ea42953`): v1 timing pipeline, 9 tests, 11,251 games /
+  84,725 examples, artefacts `ml/models/peak_runmin_v1/`.
+- C0002 (`bd9dbb1` + STATUS `9579026`): v2 value/magnitude/entry research, 14 tests,
+  3,774 games / 28,176 examples, 10 files in `ml/models/peak_runmin_v2/`.
+- Tests re-confirmed this session: **23 passed in 0.75 s**. Both cycles remain
+  **AWAITING_QA**; P0–P9 not accepted. Uncommitted draft wiring left untouched.
+- Plain-English definitions, measurable success criteria (proposed thresholds for owner
+  agreement), execution sequence, and role note: repo plan §8A.1 assigns independent QA
+  to DeepSeek while this directive assigns DeepSeek research/development; a separate
+  independent reviewer is required — no self-approval.
+- Infrastructure/local facts re-verified: laptop not EC2 (4 logical CPUs, 15 GiB RAM,
+  6.3 GB free, no GPU); Ollama active with `qwen2.5:7b` / `qwen2.5:0.5b`; staging
+  `i-0d6c4d01114f52bf4` t3.2xlarge running + legacy Windows t3.medium; quota request
+  `CASE_OPENED`; no CloudWatch alarms / AWS Backup plans; collector/server inactive.
+- Blocks remain: storage, torn `blm_pokerbet.db`, settlement scarcity (162 final
+  totals), independent QA, target compute, local 7B speed, missing production wiring,
+  unpublished cross-league standard work.
+
+**Tests run:** `BLM_ALLOW_HEAVY_TESTS=1 python3 -m pytest tests/test_peak_runmin_research_2026_12_18.py tests/test_peak_runmin_research_v2_2026_12_18.py -q`
+→ **23 passed in 0.75 s**. Full suite not run.
+
+**Files changed:** `docs/agent-reports/BLM_PEAK_RUNMIN_ALIGNMENT_2026-12-20.md` (new),
+`STATUS.md`. No milestone state changed; no model promoted.
+
+**Next actions:** owner decisions on B1/B2/B3 (storage, service restore, DB repair),
+B5 (appoint independent QA or provide access), B6 (compute/quota); then full-population
+coverage audit and cross-league validation per the research standard.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: a0497c5 (alignment report) + this STATUS commit
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED (see git log)
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: prior-session draft peak_model.py / train_*peak* / ml/models/*.json /
+api.py wiring (not ours; superseded, not staged)
+Next agent should start from: read the alignment report; no implementation until B1/B2/B3
+and QA/compute are addressed; C0001/C0002 stay AWAITING_QA.
+
+---
+
 ## 2026-12-20 (evening) — PEAK / RUNNING-MINIMUM STATUS AND PRODUCTION READINESS ASSESSMENT
 
 **Trigger:** operator directive — assess Peak / Running-Minimum feature status, local model,
