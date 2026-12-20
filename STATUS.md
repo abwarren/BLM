@@ -1,3 +1,54 @@
+## 2026-12-20 (later) — RECLAIM PLAN, SERVICE RUNBOOK, FRESHNESS ANOMALY SOLVED, DUAL-BOOT AUDIT
+
+Three new dated reports, all read-only. **No file deleted, no unit started or
+stopped, no database written, no partition or boot entry changed.**
+
+1. `docs/analysis/EC2_RECLAIM_PLAN_2026-12-20.md` — reclaim plan with exact
+   paths, measured sizes, risk and rollback. Tier A (low risk) **16.7 GB**:
+   Thunderbird snap rev 1346 (14 G, superseded by 1359, all mail is IMAP and
+   local folders are 3.1 KB), Hermes `tmp_pack_*` (901 MB, dated 2026-08-22),
+   Hermes pre-update snapshot (1007 MB), FreeCAD AppImage (783 MB). Tier B
+   (medium) **16.9 GB**: installer ISOs 12.8 G, Ollama models 5.1 G, HF cache
+   1.9 G, MOSS model+env 3.5 G, `BLM_corrupt_backup` 942 MB. Tier C (do not
+   touch): `blm-brad` VM 8.1 G (registered), Waydroid 9.1 G (service active,
+   `vendor.img` on loop17), `.hermes/state.db` 4.0 G (live), `BLM` 79 G.
+2. `docs/analysis/CLEAN_OBSERVATIONS_FRESHNESS_2026-12-20.md` — **anomaly
+   solved.** A hand-started collector ran 22:11:54Z–22:17Z on 2026-12-19,
+   wrote 68 clean observations for 2 games, and its raw `snapshots` insert was
+   deferred by the torn DB (`DB write deferred (torn DB)`,
+   `sqlite3.DatabaseError: database disk image is malformed`). `games` has 0
+   rows for game 31963992; raw snapshots after 2026-12-18T09:42:39Z = 0. The
+   68 clean rows have **no raw parent** — flag them in any study.
+3. `docs/analysis/EC2_SERVICE_RECREATE_RUNBOOK_2026-12-20.md` — operator-gated
+   runbook, **not executed**. Correction to the audit: the units DO exist, but
+   as **user** units (`~/.config/systemd/user/`, both `disabled`,
+   `Linger=yes`), not system units. `deploy/*.service` are stale (`User=gdi`
+   does not exist, `/home/gdi/BLM`). Effective config: collector
+   `/usr/bin/python3 -m blm_v4.collector --tick 10` from `/home/ubuntu/BLM`;
+   server `/usr/bin/python3 /home/ubuntu/blm-fix-price-mapping/server.py` with
+   33 drop-ins. **Money gate:** `auto_betting_enabled=true`
+   (2026-11-24) + `BETTING_DRY_RUN=false` + `BETTING_BROWSER_SUBMIT=true` →
+   starting the server arms live betting.
+4. `docs/analysis/DUAL_BOOT_AUDIT_2026-12-20.md` — operator request (boot
+   reliability). **Only one disk exists and it is USB-attached** (JMicron
+   152d:a581, 238.5 G): `sda1` 2 M no filesystem, `sda2` 1 G ESP,
+   `sda3` 237.5 G ext4 `/`. **No NTFS partition anywhere.** `BootOrder: 0000`
+   (USB device) only; Ubuntu entry `Boot0003` exists but is unused. Windows
+   entries `0004`/`0005` point at PARTUUIDs that are not attached. Windows
+   recovery error explained: `bootmgfw.efi` + BCD are on this ESP (BCD written
+   2026-12-18 05:58) but the Windows system volume is absent. GRUB already
+   boots Ubuntu first (`GRUB_DEFAULT=0`, 3 s, hidden) and has **no** Windows
+   entry.
+
+**Tests:** no code changed this session — narrative reports only. No test run
+needed. Earlier `tests/test_host_audit_2026_12_20.py` (9 passed) still stands.
+
+**Blockers unchanged:** B1 storage 6.7 G free, B3 torn `blm_pokerbet.db`,
+B5 no independent QA. The freshness anomaly is now **closed as understood**,
+but its cause stays B3.
+
+---
+
 ## 2026-12-20 SAST — EC2 EXECUTION AUDIT: HOST IS NOT THE DIRECTED ENVIRONMENT (P0/P1 EVIDENCE, AWAITING_QA)
 
 **Trigger:** operator directive — EC2 autonomous execution, workspace `2424`,
