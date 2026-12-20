@@ -81,3 +81,8 @@ The agent must report what the data shows, not what the project hopes to find.
 - Make raw counts and denominators visible alongside percentages and metrics. Never report accuracy without sample size and evaluation definition.
 
 A reviewer must be able to reproduce the reported result from the identified data snapshot and code/configuration. A governance workflow can check declarations and report structure, but only substantive independent review can assess whether the analysis is genuinely unbiased.
+
+
+## 10. Quantitative prediction authority and continuous improvement — mandatory
+
+Follow `docs/QUANTITATIVE_PREDICTION_AND_LEARNING_STANDARD.md` for the complete architecture and acceptance gates. Quantitative models alone issue authoritative numerical forecasts. RAG/LLM agents are restricted to retrieval, research, hypothesis generation and review. Forecasts must be timestamped and immutable; peak, trough, trajectory, OVER and UNDER tasks must have separate scoreboards; evaluation must be independent; and champion/challenger improvements require chronological out-of-sample evidence, independent QA and project-owner authorisation. These are technical controls to implement, not merely prompt conventions.
