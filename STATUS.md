@@ -1,3 +1,73 @@
+## 2026-12-20 SAST — EC2 EXECUTION AUDIT: HOST IS NOT THE DIRECTED ENVIRONMENT (P0/P1 EVIDENCE, AWAITING_QA)
+
+**Trigger:** operator directive — EC2 autonomous execution, workspace `2424`,
+continue implementation from the existing repository.
+
+**Key finding — the premise does not hold.** The repository lives at
+`/home/ubuntu/BLM` on a **bare-metal HP EliteBook 820 G2 laptop**, not on a
+16-vCPU/32-GB EC2 instance: 4 logical CPUs (2 cores, i7-5600U), 15.5 GiB RAM,
+no GPU, `systemd-detect-virt` = `none`, AWS metadata endpoint silent. No `2424`
+workspace directory exists.
+
+**Measured state (2026-12-20, read-only):**
+- Disk: 232.7 GiB root, 215 GiB used, **6.7 GiB free (97.1%) — CRITICAL**;
+  write throughput 30 MB/s; load average 16.9 on 4 CPUs.
+- Services: `blm-server.service` and `blm-collector.service` have **no unit
+  files** and no running processes (only dangling `multi-user.target.wants`
+  entries). Port 2262 not listening. No BLM timers active. Earlier STATUS
+  entries that describe the collector as running are stale.
+- Data: last pokerbet `snapshots` row 2026-12-18T09:42:39Z; last
+  `clean_observations` row 2026-12-19T22:16:52Z (newer than the collector's
+  last snapshot with no writer process — unexplained, follow up).
+- Ollama: `qwen2.5:7b` + `qwen2.5:0.5b` present; 7B benchmarked on this host:
+  cold load 184 s, prompt 1.53 tok/s, **generation 0.79 tok/s** (214 s for a
+  4-token reply). Unusable for research; P7 stays blocked.
+- Databases unchanged: `blm_pokerbet.db` 61.6 GiB (still torn),
+  `blm_metrics_clean.db` 15.6 GiB.
+
+**What was done:**
+- New `scripts/host_audit.py` — read-only (no DB writes, no service actions)
+  host/service/DB-freshness audit with `--json`; detects live processes by
+  reading `/proc`, so the audit cannot match its own command line.
+- New `tests/test_host_audit_2026_12_20.py` — 9 tests.
+- New `docs/EC2_EXECUTION_AUDIT_2026-12-20.md` — required audit deliverable:
+  host, repo recovery, service/model inventory, suitability, blockers,
+  phased checklist.
+- `docs/BLM_MILESTONE_REGISTER.md` — appended 2026-12-20 Phase 0/1 evidence
+  entry (states unchanged; nothing promoted).
+- Nothing was staged or altered from other agents' uncommitted work (17
+  modified tracked files + untracked analysis artefacts remain untouched).
+
+**Tests:** `python3 -m pytest tests/test_host_audit_2026_12_20.py -q` ->
+**9 passed in 2.29 s**. Full suite NOT run: host CPU/I/O saturated and storage
+critical (AGENTS §5.3 baseline stands at 4 pre-existing failures).
+
+**Production impact:** none. No service started/stopped/deployed, no database
+written, no betting rule, stake limit or signal changed.
+**Rollback:** delete the three new files and revert this STATUS entry.
+
+**Blockers:** B1 storage critical (6.7 GiB); B2 production collector/server
+units missing (restore is operator-gated); B3 torn `blm_pokerbet.db` (rebuild
+needs free space); B4 no 16-vCPU EC2 (AWS permissions); B5 DeepSeek QA
+unavailable; B6 local 7B unusable; B7 unexplained `clean_observations`
+freshness.
+
+**Next actions:** (a) operator decision on B1/B2; (b) attribute the ~138 GiB of
+disk usage not held by the two main databases (bounded read-only scan started
+this session); (c) restore collector/server only with operator authorization;
+(d) C0001/C0002 remain AWAITING_QA — no promotion.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: see final handoff below
+Remote: git@github.com:abwarren/BLM.git
+Push status: see final handoff below
+Working tree: other agents' uncommitted files remain untouched
+Uncommitted files: prior-session draft peak model + analysis artefacts (not ours)
+Next agent should start from: run `python3 scripts/host_audit.py` first, then
+B1 storage attribution; do not start services or heavy analytics.
+
+
 ## 2026-12-18 SAST — PEAK / RUNNING-MINIMUM v2: NUMERICAL VALUE + MAGNITUDE + ENTRY RESEARCH (AWAITING_QA)
 
 **Trigger:** operator directive — C0001 continuation and extrema target validation (resolve timing vs numerical value targets).
