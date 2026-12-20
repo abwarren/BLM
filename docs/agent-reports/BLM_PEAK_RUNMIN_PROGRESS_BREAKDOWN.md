@@ -439,6 +439,112 @@ modelling should start before the data, service, QA and compute blockers are res
 
 ---
 
+## 8. EC2 model and generation speed (measured 2026-12-20)
+
+### 8.1 What is actually running
+
+**Active AWS EC2 instance:** yes.
+
+| Item | Fact |
+|---|---|
+| Instance | `i-0d6c4d01114f52bf4` (`blm-stage-cpt`), af-south-1a, running |
+| Type | t3.2xlarge |
+| CPU | 8 vCPU, Intel Xeon Platinum 8259CL @ 2.50 GHz |
+| RAM | 30 GiB usable (32 GiB nominal); 29 GiB available before benchmark |
+| GPU / VRAM | **None** (`nvidia-smi` not present) |
+| OS | Ubuntu 24.04.5 LTS |
+| Storage | 200 GB gp3 encrypted; root 29 GB, 85% used, 4.3 GB free; `/srv/blm/data` 167 GB, 5.6 GB used, 160 GB free |
+| Ollama | **Installed and running** — version 0.40.23, systemd service active/enabled |
+| Installed models | `blm-expert:latest` — 7.6B, **Q4_K_M**, 4.68 GB; `qwen2.5-coder:7b` — 7.6B, **Q4_K_M**, 4.68 GB; `qwen2.5:0.5b` — 494.03M, **Q4_K_M**, 0.4 GB |
+| Model running at rest? | Before the benchmark `api/ps` was **empty** — no model was loaded. Models are served on EC2 when a request arrives. The benchmark requests were sent to EC2's local Ollama API over SSM and executed on EC2. After the benchmark two models were held loaded (keep-alive). |
+| Legacy instance | `i-08829344dcbd17e0c` (`blm-windows-t3-medium`) t3.2xlarge? No — t3.medium, 2 vCPU, 4 GB RAM, Windows, running; no BLM Ollama observed |
+
+**Local laptop is separate:** `portable-ubuntu` (HP EliteBook 820 G2, 4 threads, 15 GiB RAM, no GPU)
+has Ollama active with `qwen2.5:7b` and `qwen2.5:0.5b`. Earlier measurement: cold load
+184.1 s, prompt 1.53 tok/s, generation **0.79 tok/s**. It is not the EC2 host.
+
+**No model is continuously busy on EC2.** Ollama is running 24/7 and the models are
+installed, but the machine only runs inference when called.
+
+### 8.2 Actual benchmark — method
+
+- Hardware: staging EC2 t3.2xlarge (8 vCPU Xeon Platinum 8259CL, 30 GiB RAM, **no GPU**),
+  Ollama 0.40.23.
+- Method: direct `POST http://127.0.0.1:11434/api/generate` with `stream=false`,
+  `temperature=0`, `num_ctx` 4096 or 8192, and `num_predict` 32–220. Metrics are taken
+  from Ollama's own `eval_count` / `eval_duration`, `prompt_eval_count` /
+  `prompt_eval_duration`, `load_duration` and `total_duration`.
+- Date: 2026-12-20, via AWS SSM read-only shell command.
+
+| Model (quant) | Prompt / task | Ctx | Prompt tokens | Prompt speed | Generated tokens | Generation speed | Wall time | Notes |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `blm-expert:latest` (7.6B, Q4_K_M) | short Python function | 4096 | 344 | 26.35 tok/s | 16 | **6.07 tok/s** | 23.09 s | cold; load 7.39 s |
+| `blm-expert:latest` (same) | same prompt, warm | 4096 | 344 | 1980 tok/s | 16 | **5.06 tok/s** | 3.34 s | load ~0 |
+| `blm-expert:latest` (same) | 180-word explanation | 8192 | 364 | 22.45 tok/s | 220 | **5.09 tok/s** | 67.06 s | load 7.59 s |
+| `qwen2.5-coder:7b` (7.6B, Q4_K_M) | short Python function | 4096 | 44 | 15.62 tok/s | 16 | **5.60 tok/s** | 5.77 s | load 0.07 s |
+| `qwen2.5:0.5b` (494M, Q4_K_M) | short Python function | 4096 | 44 | 122.22 tok/s | 128 | **46.07 tok/s** | 6.03 s | load 2.89 s |
+
+**Memory:** during/after generation Ollama reported `blm-expert:latest` using about
+**5.07–5.47 GB system RAM** and **0 GB VRAM** (CPU-only); `qwen2.5:0.5b` about 0.49 GB
+RAM. There is no GPU memory on the host.
+
+**Can it sustain 20 tokens per second?**
+- `blm-expert` 7B: **No** — ~5.1 tok/s, consistently below 20.
+- `qwen2.5-coder:7b`: **No** — ~5.6 tok/s.
+- `qwen2.5:0.5b`: **Yes** — 46.1 tok/s, but 494M parameters is far too small for
+  serious coding/research work.
+- Local laptop: **No** — 0.79 tok/s.
+
+### 8.3 Model and hardware comparison for ≥20 tokens per second
+
+Estimated requirements assume Q4_K_M weights plus KV cache/context overhead. Only the
+t3.2xlarge CPU numbers are measured; GPU speeds and non-installed models are **estimates**
+and must be verified on the chosen host before relying on them.
+
+| Option | Params / quant | Weights | Est. RAM / VRAM | Est. speed | Hardware | EC2 cost (af-south-1 on-demand) | Verdict |
+|---|---|---:|---|---|---|---|---|
+| `qwen2.5:0.5b` | 494M Q4_K_M | 0.4 GB | ~0.5–1 GB RAM | **46 tok/s measured** (t3.2xlarge CPU) | current t3.2xlarge | $0.4339/hr ≈ **$317/mo** | Meets speed, too weak for coding/research |
+| Small coder 1.5B Q4_K_M (e.g. Qwen2.5-Coder-1.5B) | 1.5B Q4_K_M | ~1.0 GB | ~1–2 GB RAM/VRAM | est. 15–25 tok/s on 8 CPU cores | current t3.2xlarge | existing | Maybe ~20 tok/s on CPU; limited capability; **not installed or measured** |
+| `qwen2.5-coder:7b` | 7.6B Q4_K_M | 4.68 GB | ~6–8 GB RAM/VRAM at 4k–16k ctx | **5.6 tok/s measured** on t3.2xlarge CPU; est. 35–50+ tok/s on T4 GPU (unverified) | current t3.2xlarge / suggested g4dn.xlarge | $0.4339/hr now; g4dn.xlarge $0.698/hr ≈ **$510/mo** | Best practical coding assistant; needs GPU for 20+ tok/s |
+| `blm-expert:latest` | 7.6B Q4_K_M | 4.68 GB | ~5.5 GB RAM measured CPU; ~6–8 GB VRAM | **5.1 tok/s measured** CPU; est. 35–50 tok/s on T4 GPU (unverified) | current t3.2xlarge / suggested g4dn.xlarge | same as above | Best BLM-domain assistant; needs GPU for 20+ tok/s |
+| 14B coder/chat Q4_K_M (e.g. Qwen2.5-Coder-14B) | 14B Q4_K_M | ~9 GB | ~10–12 GB VRAM | est. 15–25 tok/s on T4 16 GB (unverified) | g4dn.xlarge (16 GB VRAM) | ~$510/mo | Better quality but tighter VRAM and speed not guaranteed; not installed |
+
+**Hardware configurations (all af-south-1 on-demand prices fetched from AWS Price List today):**
+
+| Instance | vCPU / RAM | GPU / VRAM | Storage | Hourly | Monthly (730 h) | 7B Q4 speed |
+|---|---|---|---|---:|---:|---|
+| t3.2xlarge (current staging) | 8 / 32 GiB | none | 200 GB gp3 (current) | $0.4339 | **$316.75** | **5.1–5.6 tok/s measured** |
+| m7i.4xlarge | 16 / 64 GiB | none | EBS extra | $1.0668 | $778.76 | est. ~10–11 tok/s CPU scaling; below 20 |
+| c7i.8xlarge | 32 / 64 GiB | none | EBS extra | $1.9152 | $1,398.10 | est. ~15–22 tok/s; uncertain, not measured |
+| **g4dn.xlarge (recommended)** | 4 / 16 GiB | 1× NVIDIA T4, **16 GB VRAM** | 125 GB local NVMe + EBS optional | $0.6980 | **$509.54** | est. ≥35–50 tok/s for 7B Q4; **needs post-provision benchmark** |
+| g4dn.2xlarge | 8 / 32 GiB | 1× NVIDIA T4, 16 GB VRAM | 225 GB local NVMe | $0.9980 | $728.54 | Same GPU as xlarge; extra CPU/RAM headroom |
+
+- **g4dn.xlarge is offered in af-south-1** (verified with `describe-instance-type-offerings`).
+- Storage for the model is ~5 GB for 7B Q4; the base 125 GB NVMe on g4dn.xlarge is enough
+  for model weights and logs, and an EBS volume can be added for data.
+- **Cheaper CPU route does not reliably meet 20 tok/s.** m7i.4xlarge has twice the vCPU
+  of staging but still costs more and likely reaches only ~10 tok/s for 7B Q4.
+- **Smallest practical upgrade to reach ≥20 tok/s with a good 7B coding/BLM model:**
+  **g4dn.xlarge in af-south-1** (1× T4 16 GB VRAM, 4 vCPU, 16 GiB RAM, ~$0.698/hr ≈
+  $510/month on-demand) running `qwen2.5-coder:7b` and/or `blm-expert` (Q4_K_M, ~4.7 GB)
+  with Ollama supervised by systemd. Increment over current staging is about $193/month.
+  The GPU speed claim is an estimate; no GPU instance currently exists to measure it.
+- **24/7 reliability:** the existing staging host already runs Ollama as an enabled
+  systemd service with automatic restart. A GPU host must be configured the same way.
+  Keeping a 7B Q4 model resident needs ~6–8 GB VRAM, well inside the 16 GB T4.
+- **What is not done:** no instance was provisioned or resized; no model was installed;
+  no GPU benchmark was run. Provisioning spend needs explicit owner approval.
+
+**Recommendation:** approve **one g4dn.xlarge** (af-south-1) for 24/7 Ollama serving with
+`qwen2.5-coder:7b` (coding) and `blm-expert` (BLM domain). Benchmark it immediately after
+first boot with the same `/api/generate` script; accept it only if generation is ≥20
+tok/s at context 8192. If VRAM or speed is insufficient, the next step is g4dn.2xlarge
+(same GPU, more CPU/RAM) or a g5/A10G-class GPU if offered in-region. Keep the current
+t3.2xlarge as fallback. For a strict 20 tok/s on CPU only, `qwen2.5:0.5b` is proven but
+not capable enough for serious development.
+
+---
+
 ## Evidence index
 
 - Commits: `a2eba4d` + `ea42953` (C0001); `bd9dbb1` + `9579026` (C0002); prior reports
