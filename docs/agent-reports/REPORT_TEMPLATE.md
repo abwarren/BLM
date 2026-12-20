@@ -33,6 +33,15 @@
 - Exclusion rules and counts:
 - Known data limitations:
 
+## Prediction authority, ledger and task-specific evaluation
+- Authoritative quantitative model and version:
+- Prediction ledger/table, immutability and timestamp controls:
+- RAG/LLM role and permissions (confirm they do not issue or alter official forecasts):
+- Separate peak, trough, trajectory, OVER and UNDER scoreboards:
+- Prediction counts, abstentions and matured evaluation counts:
+- Independent evaluator and forecast/outcome separation:
+- Champion/challenger decision and promotion gate:
+
 ## Research and model results
 - Peak/trough definitions:
 - Prediction horizons:
