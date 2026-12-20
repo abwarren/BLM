@@ -89,3 +89,12 @@ An item in `AWAITING_QA` stays in that state until the independent reviewer reco
 - Execution must respect P0–P6 dependencies. Existing C0001 and C0002 remain AWAITING_QA.
 - Governance: local research, retraining and challenger evaluation may be automated; production model promotion remains owner-approval-gated until separately authorised and independently validated.
 - Next action: read-only audit of actual execution host, local model inventory/runtime, resources, prediction record lineage and database/backup integrity. No production writes, model changes, provisioning or spend without explicit approval.
+
+## Status and readiness assessment (appended 2026-12-20)
+
+- Read-only assessment delivered: `docs/agent-reports/BLM_PEAK_RUNMIN_STATUS_AND_READINESS_2026-12-20.md`.
+- States unchanged: P0 IN_PROGRESS; P1–P9 NOT_STARTED (no acceptance); C0001 and C0002 remain AWAITING_QA; no model promoted; no production wiring.
+- Evidence: v1 commit `a2eba4d`, v2 commit `bd9dbb1`; targeted tests **23 passed in 0.75 s** (2026-12-20); EC2 verified via AWS CLI + SSM; host verified as bare-metal HP EliteBook (`portable-ubuntu`, not EC2).
+- Scores (unweighted, scope stated in report): MVP gates 0/12 complete (5 partial, 20.8% partial credit); research standard 2/10 complete (50% partial credit); infrastructure 2/8 (25%); model development 2/8 (25%). Estimated earliest MVP: 6–8 weeks after B1–B6 clear, including 2–4 weeks shadow.
+- Blockers: B1 storage 6.3 GB free; B2 collector/server inactive; B3 torn `blm_pokerbet.db` (62 GB); B4 final_total only 162/87,872; B5 DeepSeek QA unavailable; B6 no 16-vCPU target (quota CASE_OPENED); B7 local 7B unusable; B8 no committed production wiring/logging/feedback; B9 cross-league standard not executed.
+- Decision: no state change; assessment only. Next: operator unblocks storage/service/DB and QA/compute, then full-population coverage audit and cross-league validation.
