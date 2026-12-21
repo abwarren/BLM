@@ -63,9 +63,9 @@ healthy pokerbet DB, env path re-point, EC2 backup/restore drill, dry-run API+co
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 752f906 (Phase 7 docs/tooling/verification; this entry recorded in the follow-up commit)
 Remote: git@github.com:abwarren/BLM.git
-Push status: PENDING
+Push status: VERIFIED (both commits pushed to origin/fix/persistence-drop-window-2026-11-23)
 Working tree: other agents' uncommitted files untouched
 Uncommitted files: pre-existing 17 modified + untracked artefacts (not ours, not staged)
 Next agent should start from: `docs/migration/BLM_MIGRATION_VERIFICATION.md` §7 and
