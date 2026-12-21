@@ -1,3 +1,66 @@
+## 2026-12-21 (latest) — PEAK/RUNMIN COVERAGE AUDIT + LABEL RECONCILIATION (research only)
+
+**Trigger:** operator — pivot to BLM peak and minrun model.
+
+**Status:** RESEARCH ONLY. No production code, DB, service, betting rule or model
+promotion changed. C0001/C0002 remain AWAITING_QA. No model promoted.
+
+**Done this session:**
+- New read-only coverage audit script `scripts/peak_runmin_coverage_audit.py`
+  (mode=ro + PRAGMA query_only). Iterates `clean_games`, per-game indexed lookup
+  of `clean_projections`. Computes per-game coverage (raw/valid/terminal/null
+  line counts, progress range, distinct progress bands, adequacy flag, game-wide
+  peak/run-min, peak progress band, peak-to-final diff `D_g` and below-peak
+  indicator `B_g` where final_total present), eligibility reason, and
+  per-classification aggregation (raw/with-proj/no-proj/adequate/excluded/
+  with-final/below-peak) plus a descriptive peak profile (peak/runmin progress
+  mean/median, peak-to-final diff mean/median, share below peak, progress-band
+  histogram). Preregistered adequacy threshold MIN_VALID_LINE_ROWS = 3.
+- New tests `tests/test_peak_runmin_coverage_audit_2026_12_21.py` — 11 passed.
+- Ran on 2,000-game sample (seed 42): BETUAL_NBA 1,912 raw / 1,819 adequate /
+  0 with final_total; CYBER_2K26 88 raw / 82 adequate / 4 with final_total /
+  3 below peak. Report written to
+  `docs/analysis/PEAK_RUNMIN_COVERAGE_AUDIT_2026-12-21.md` and artefacts to
+  `ml/models/peak_runmin_coverage_v1/` (coverage_audit.json, per_game.json).
+- New reconciliation note `docs/analysis/PEAK_RUNMIN_LABEL_RECONCILIATION_2026-12-21.md`
+  (deliverable 2): maps v1/v2 labels to canonical definitions; documents
+  incompatibilities (D_g/B_g not computable due to sparse final_total (162 total),
+  movement-magnitude edges exploratory, bounded samples, prior draft superseded).
+  No relabelling performed; v1/v2 preserved.
+
+**Tests / checks run:**
+- `python3 -m pytest tests/test_peak_runmin_coverage_audit_2026_12_21.py -q` -> 11 passed.
+- Script run on 2,000-game sample completed in 29.0s; output verified.
+- v1/v2 tests not re-run this session (unchanged; last known 23 passed).
+
+**Known gaps / next actions:**
+- Full-population coverage audit pending (88,021 games; ~20-40 min at current I/O).
+- Cross-league statistical comparison (standard section 5.2) pending.
+- League-specific / pooled / hierarchical model benchmark (deliverable 5) pending.
+- Full-population walk-forward rerun (deliverable 6) pending.
+- Entry-policy evaluation on full settled subset (deliverable 7) pending.
+- Independent DeepSeek QA (deliverable 10) pending; C0001/C0002 stay AWAITING_QA.
+- Operator's '>95% below peak' hypothesis still unverified (final_total sparse).
+
+**Files changed:** `scripts/peak_runmin_coverage_audit.py` (new),
+`tests/test_peak_runmin_coverage_audit_2026_12_21.py` (new),
+`docs/analysis/PEAK_RUNMIN_COVERAGE_AUDIT_2026-12-21.md` (new),
+`docs/analysis/PEAK_RUNMIN_LABEL_RECONCILIATION_2026-12-21.md` (new),
+`ml/models/peak_runmin_coverage_v1/*` (new), `STATUS.md`.
+No production code, DB, service, betting rule or model promotion changed.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: ca7eda1 (coverage audit + label reconciliation + tests, research only)
+Remote: git@github.com:abwarren/BLM.git
+Push status: not pushed this session (no explicit push instruction)
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: pre-existing 17 modified + untracked artefacts (not ours)
+Next agent should start from: `docs/analysis/PEAK_RUNMIN_COVERAGE_AUDIT_2026-12-21.md`
+and `PEAK_RUNMIN_LABEL_RECONCILIATION_2026-12-21.md`; continue deliverables 4-7.
+
+---
+
 ## 2026-12-21 (latest) — WINDOWS 11 INSTALLED ON SECOND SSD (sdb)
 
 **Trigger:** operator — attach second SSD, partition/install Windows 11 on it.

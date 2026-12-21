@@ -1,0 +1,121 @@
+{
+  "label_version": "peak-runmin-coverage-v1",
+  "generated_at": "2026-12-21T06:18:52.590608+00:00",
+  "git_sha": "7b728c865ee9be56897cd91fbf38e73b5e51d73c",
+  "db": "/home/ubuntu/BLM/blm_metrics_clean.db",
+  "limit": 2000,
+  "seed": 42,
+  "games_scanned": 2000,
+  "games_audited": 2000,
+  "min_valid_line_rows": 3,
+  "aggregate": {
+    "BETUAL_NBA": {
+      "raw_games": 1912,
+      "games_with_projections": 1907,
+      "games_with_no_projections": 5,
+      "adequate_games": 1819,
+      "excluded_games": 93,
+      "exclusion_reasons": {
+        "insufficient_valid_line_rows": 93
+      },
+      "games_with_final_total": 0,
+      "games_below_peak": 0,
+      "games_equal_peak": 0,
+      "games_above_peak": 0
+    },
+    "CYBER_2K26": {
+      "raw_games": 88,
+      "games_with_projections": 88,
+      "games_with_no_projections": 0,
+      "adequate_games": 82,
+      "excluded_games": 6,
+      "exclusion_reasons": {
+        "insufficient_valid_line_rows": 6
+      },
+      "games_with_final_total": 4,
+      "games_below_peak": 3,
+      "games_equal_peak": 0,
+      "games_above_peak": 1
+    }
+  },
+  "descriptive_profile": {
+    "BETUAL_NBA": {
+      "n_games": 1819,
+      "n_with_final_total": 0,
+      "peak_progress_mean": 49.72374931280923,
+      "peak_progress_median": 50.0,
+      "runmin_progress_mean": 49.431349642660805,
+      "runmin_progress_median": 50.0,
+      "peak_line_mean": 194.53628367234745,
+      "runmin_line_mean": 178.9458493677845,
+      "peak_to_final_diff_mean": null,
+      "peak_to_final_diff_median": null,
+      "n_below_peak": 0,
+      "share_below_peak": null,
+      "peak_progress_band_histogram": [
+        104,
+        205,
+        248,
+        168,
+        160,
+        183,
+        196,
+        180,
+        188,
+        187
+      ]
+    },
+    "CYBER_2K26": {
+      "n_games": 82,
+      "n_with_final_total": 4,
+      "peak_progress_mean": 45.437753658536586,
+      "peak_progress_median": 47.15625,
+      "runmin_progress_mean": 43.35238780487805,
+      "runmin_progress_median": 43.833349999999996,
+      "peak_line_mean": 231.5,
+      "runmin_line_mean": 208.3780487804878,
+      "peak_to_final_diff_mean": 12.5,
+      "peak_to_final_diff_median": 13.5,
+      "n_below_peak": 3,
+      "share_below_peak": 0.75,
+      "peak_progress_band_histogram": [
+        15,
+        7,
+        5,
+        9,
+        8,
+        11,
+        5,
+        6,
+        8,
+        8
+      ]
+    }
+  },
+  "peak_progress_histogram": {
+    "BETUAL_NBA": [
+      104,
+      205,
+      248,
+      168,
+      160,
+      183,
+      196,
+      180,
+      188,
+      187
+    ],
+    "CYBER_2K26": [
+      15,
+      7,
+      5,
+      9,
+      8,
+      11,
+      5,
+      6,
+      8,
+      8
+    ]
+  }
+}
