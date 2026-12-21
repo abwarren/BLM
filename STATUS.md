@@ -45,7 +45,7 @@ wiring. No model promoted.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: a632b7d
+Commit: 374cd1b
 Remote: git@github.com:abwarren/BLM.git
 Push status: not pushed this session
 Working tree: other agents' uncommitted files untouched
