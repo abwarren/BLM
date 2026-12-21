@@ -1,3 +1,58 @@
+## 2026-12-21 (latest) — PEAK 70-80 BAND RECOGNITION MODEL V1 (IMPLEMENTED + EVALUATED)
+
+**Trigger:** operator — read `BLM_PEAK_70_80_BAND_RECOGNITION_MODEL_V1.md` and implement.
+
+**Status:** IMPLEMENTED — VERIFICATION COMPLETE. Experimental model. Low predictive
+ability confirmed (F1=0.099, ROC-AUC=0.545 on 1000 test games). No production
+wiring. No model promoted.
+
+**Done this session:**
+- Data-readiness audit: `docs/analysis/PEAK_70_80_V1_DATA_READINESS_2026-12-21.md`
+  - 88,021 total games; 82,888 adequate; 8,879 positive (band 7); 74,009 negative.
+  - All readiness gates pass.
+- Phase 1 (collect): `scripts/peak_70_80_collect.py` — 100 pos + 100 neg train,
+  100 pos + 100 neg val, 1000 test. Chronological separation enforced.
+  Manifests in `data/peak_70_80_v1/training/` and `data/peak_70_80_v1/test/`.
+- Phase 2 (prepare): `scripts/peak_70_80_prepare.py` — 31 engineered features
+  from first-half data. Parquet files in `data/peak_70_80_v1/prepared/`.
+- Phase 4 (train): `scripts/peak_70_80_train.py` — LightGBM (F1=0.679 val) vs
+  TCN/MLP (F1=0.654). LightGBM selected. ONNX export successful.
+  Models in `data/peak_70_80_v1/models/`.
+- Phase 6 (predict): `scripts/peak_70_80_predict.py` — 1000 blind predictions
+  locked with SHA-256 hash before outcome reveal.
+- Phase 7-8 (evaluate): `scripts/peak_70_80_evaluate.py` — confusion matrix:
+  TP=6, FP=21, FN=88, TN=885. Precision=0.222, Recall=0.064, F1=0.099,
+  Accuracy=0.891, ROC-AUC=0.545.
+- Final report: `docs/analysis/PEAK_70_80_V1_REPORT.md`
+
+**Tests / checks run:**
+- Prepare: 200 train + 200 val + 1000 test games processed successfully.
+- Training: LightGBM early stopping at iteration 15; TCN 100 epochs.
+- Prediction: 1000 predictions in <1s; hash verified.
+- Evaluation: confusion matrix computed; per-classification breakdown.
+
+**Known limitations:**
+- Low predictive ability (F1=0.099). Small training set (100 pos + 100 neg).
+- TCN implemented as MLP proxy (no raw time-series).
+- INT8 quantization not performed (FP32 preserved).
+- No production wiring. No model promoted.
+
+**Files changed:** `scripts/peak_70_80_collect.py`, `scripts/peak_70_80_prepare.py`,
+`scripts/peak_70_80_train.py`, `scripts/peak_70_80_predict.py`,
+`scripts/peak_70_80_evaluate.py` (new), `docs/analysis/PEAK_70_80_V1_DATA_READINESS_2026-12-21.md`,
+`docs/analysis/PEAK_70_80_V1_REPORT.md` (new), `data/peak_70_80_v1/*` (new artefacts),
+`STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: a632b7d
+Remote: git@github.com:abwarren/BLM.git
+Push status: not pushed this session
+Working tree: other agents' uncommitted files untouched
+Next agent should start from: `docs/analysis/PEAK_70_80_V1_REPORT.md`
+
+---
+
 ## 2026-12-21 (latest) — PEAK/RUNMIN COVERAGE AUDIT + LABEL RECONCILIATION (research only)
 
 **Trigger:** operator — pivot to BLM peak and minrun model.
