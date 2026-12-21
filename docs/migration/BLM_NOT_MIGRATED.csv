@@ -1,0 +1,14 @@
+path,classification,reason
+blm_metrics.db,obsolete,0-byte empty file (2026-10-07); not a database.
+*.db-shm,transient_sqlite_file,SQLite shared-memory sidecar is rebuilt automatically on open; not transferred.
+test_env/*,test_fixture,Test databases/fixtures; not production data.
+blm.db?mode=ro&immutable=1,stray_file,Filesystem artifact from a misquoted sqlite URI; not a database.
+blm_historical.db?mode=ro&immutable=1,stray_file,Filesystem artifact from a misquoted sqlite URI; not a database.
+blm_metrics_clean.db?mode=ro&immutable=1,stray_file,Filesystem artifact from a misquoted sqlite URI; not a database.
+venv/,rebuildable,Local Python environment; rebuilt on EC2.
+__pycache__/,rebuildable,Compiled bytecode; regenerated.
+betslip_dump.html,debug_artifact,62 MB debug HTML dump; obsolete.
+/home/ubuntu/BLM_corrupt_backup,corrupt_backup_outside_repo,944 MB historical corrupt-DB backup tree on the laptop; kept local; not required on EC2.
+/home/ubuntu/BLM-* (test checkouts),obsolete_checkout,Old test checkouts (gameid/sqlite/ui/audit/analysis); code is in Git; kept local.
+/home/ubuntu/blm-* (old working trees),obsolete_checkout,Historical working trees (runtime/landing/parked/exec-gx etc.); code in Git; kept local.
+/home/ubuntu/blm_mail_extraction,unrelated_artifact,Mail extraction output (457 MB); not BLM operational data.

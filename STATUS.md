@@ -1,4 +1,79 @@
-## 2026-12-20 (latest) — LOCAL/EC2 REPOSITORY RECONCILIATION AUDIT
+## 2026-12-21 (latest) — PHASE 7: LOCAL-TO-EC2 DATA MIGRATION (DATA VERIFIED, CUTOVER NOT DONE)
+
+**Trigger:** operator directive — PHASE 7 complete local-to-EC2 data migration (7.1–7.7).
+
+**Status:** **DATA MIGRATION VERIFIED — CUTOVER NOT DONE.** EC2 is not the primary host.
+Local laptop data untouched; no local service started/stopped; no EC2 service restarted.
+
+**Done this session:**
+- Finished the 7 remaining S3 chunks (pokerbet chunks 55–61) and fixed the resume-skip bug in
+  `upload_large.sh` (`grep "^$i "` failed on tab-separated state; changed to awk on field 1;
+  deduped state and regenerated `blm_metrics_clean.db.expected.sha256`).
+  S3: metrics_clean 16/16 chunks, pokerbet 62/62 chunks, small payload 191 files.
+- Restored on EC2 (`ec2_restore.sh`): fixed `PIPESTATUS` unbound bug (piped status copied into
+  an array before assignments), added resumable `.part` chunk resume, removed the unverified
+  partial file, re-ran restore from scratch → `ALL DONE` at 02:53:17Z.
+- Verified read-only: `phase7_reconcile.py` → **193/193 manifest rows OK** (size + SHA-256 for
+  files <= 64 MiB), 0 bad. `phase7_verify.py` → all 8 healthy DBs <= 2 GiB pass `PRAGMA
+  quick_check(3)` on BOTH sides and ALL table row counts are equal. Large DBs
+  (`blm_metrics_clean.db` 16.7 GB, torn `blm_pokerbet.db` 66.1 GB): chunk-level SHA-256
+  verified (16/16, 62/62), final sizes exact, schema + page_count equal; full page-walk
+  quick_check stopped — gp3 ~3.5 MB/s (≈3,000 IOPS on 4 KiB pages) would take hours.
+- Quarantined torn `blm_pokerbet.db` byte-identical at
+  `/srv/blm/data/quarantine/pokerbet-2026-12-21/`; not repaired, not healthy.
+- Backups checked on EC2: pre-noedge, pre-signal-noedge quick_check ok;
+  `backups/local/db_trim_2026-09-20/blm_pokerbet.db` has a hot journal; checked on a temp
+  copy after SQLite rollback recovery → ok (0 tables); original untouched.
+- Wrote all Phase 7 deliverables, tooling and evidence; copied upload/restore/verify/reconcile
+  scripts into `scripts/migration/` (no secrets; `.env` not in repo).
+
+**EC2 state:** `/srv/blm/data` 86 GiB used / 81 GiB free (52 %). Root 79 % used, no datasets.
+`blm-stage.service` still points `BLM_POKERBET_DB=/srv/blm/data/blm_pokerbet.db` (old
+pre-migration top-level file) — cutover must re-point env to the migrated paths.
+EC2 checkout `/home/ubuntu/blm` = branch `wip/ledger-step1` HEAD `a57c0a8`, 117 dirty entries —
+NOT the local branch; application migration (7.4) not done.
+
+**Deliverables:**
+- `docs/migration/BLM_LOCAL_DATA_INVENTORY.md`
+- `docs/migration/BLM_EC2_STORAGE_ARCHITECTURE.md`
+- `docs/migration/BLM_MIGRATION_MANIFEST.csv` (193 rows, all status=VERIFIED)
+- `docs/migration/BLM_MIGRATION_VERIFICATION.md`
+- `docs/migration/BLM_EC2_CUTOVER_RUNBOOK.md`
+- `docs/migration/BLM_ROLLBACK_RUNBOOK.md`
+- `docs/migration/BLM_NOT_MIGRATED.csv` + `docs/migration/evidence/*`
+- `scripts/migration/{phase7_inventory.py,phase7_transfer.sh,upload_small.sh,upload_large.sh,ec2_restore.sh,phase7_verify.py,phase7_reconcile.py}`
+
+**Tests / checks run:** manifest reconcile on EC2 (193/193 OK); small SHA-256 verify (191 OK);
+chunk SHA-256 verify (16/16 + 62/62); SQLite quick_check + row counts on source and EC2 for 8
+healthy DBs (equal); backup DB quick_check on EC2; restore from S3 verified.
+
+**Known failures / gaps:**
+- 7.4 application deployment and 7.5 cutover NOT done (operator-gated; branch divergence;
+  torn pokerbet DB blocks collection/settlement).
+- Full quick_check of the two >2 GiB DBs not run (storage speed); byte identity proven by chunks.
+- Migration payload still in S3 bucket incl. `.env` object — delete only after owner approval.
+- blm-stage.service showed restart at 02:48 UTC with Playwright "Event loop is closed" shutdown
+  log (pre-existing service behaviour; service not touched by this work).
+
+**Files changed:** `docs/migration/*` (new), `scripts/migration/*` (new), `STATUS.md`.
+No production code, service, DB, partition or boot config changed.
+
+**Next actions:** owner approval; then cutover runbook gates (app deploy from verified commit,
+healthy pokerbet DB, env path re-point, EC2 backup/restore drill, dry-run API+collector tests).
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: PENDING
+Working tree: other agents' uncommitted files untouched
+Uncommitted files: pre-existing 17 modified + untracked artefacts (not ours, not staged)
+Next agent should start from: `docs/migration/BLM_MIGRATION_VERIFICATION.md` §7 and
+`BLM_EC2_CUTOVER_RUNBOOK.md` §0; do not declare cutover without owner approval.
+
+---
+
+## 2026-12-20 — LOCAL/EC2 REPOSITORY RECONCILIATION AUDIT
 
 **Trigger:** operator directive — reconcile local and EC2 repositories without losing work.
 

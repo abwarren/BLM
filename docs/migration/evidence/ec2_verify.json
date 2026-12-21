@@ -1,0 +1,177 @@
+[
+  {
+    "path": "/srv/blm/data/live/blm_metrics_clean.db.live_analytics.db",
+    "size_bytes": 12460032,
+    "integrity": "ok",
+    "page_count": 3042,
+    "tables": {
+      "competition_ledger": 74619,
+      "historical_context_cache": 150,
+      "pace_benchmark_cache": 19180
+    },
+    "elapsed_s": 1.6,
+    "label": "live/blm_metrics_clean.db.live_analytics.db"
+  },
+  {
+    "path": "/srv/blm/data/live/blm_betting.db",
+    "size_bytes": 2957312,
+    "integrity": "ok",
+    "page_count": 722,
+    "tables": {
+      "bet_audit": 4090,
+      "bet_candidates": 1573,
+      "bet_class_ledger": 0,
+      "bet_executions": 1758,
+      "bet_game_claims": 0,
+      "bet_manual_authorizations": 0,
+      "betting_config": 20,
+      "betting_game_controls": 1,
+      "cohort_perf": 17
+    },
+    "elapsed_s": 0.4,
+    "label": "live/blm_betting.db"
+  },
+  {
+    "path": "/srv/blm/data/live/blm_auth.db",
+    "size_bytes": 540672,
+    "integrity": "ok",
+    "page_count": 132,
+    "tables": {
+      "auth_audit": 597,
+      "sessions": 505,
+      "users": 5
+    },
+    "elapsed_s": 0.1,
+    "label": "live/blm_auth.db"
+  },
+  {
+    "path": "/srv/blm/data/live/blm_historical.db",
+    "size_bytes": 143360,
+    "integrity": "ok",
+    "page_count": 35,
+    "tables": {
+      "comparative_queries": 0,
+      "games": 0,
+      "market_events": 0,
+      "ml_exports": 0,
+      "predictions": 0,
+      "signals": 0,
+      "snapshots": 0
+    },
+    "elapsed_s": 0.0,
+    "label": "live/blm_historical.db"
+  },
+  {
+    "path": "/srv/blm/data/history/blm.db",
+    "size_bytes": 210505728,
+    "integrity": "ok",
+    "page_count": 51393,
+    "tables": {
+      "alerts": 0,
+      "games": 746,
+      "snapshots": 614180
+    },
+    "elapsed_s": 30.3,
+    "label": "history/blm.db"
+  },
+  {
+    "path": "/srv/blm/data/history/blm_ts.db",
+    "size_bytes": 590487552,
+    "integrity": "ok",
+    "page_count": 144162,
+    "tables": {
+      "line_analysis": 90112,
+      "snapshots_v2": 90249
+    },
+    "elapsed_s": 87.7,
+    "label": "history/blm_ts.db"
+  },
+  {
+    "path": "/srv/blm/data/history/blm_v2.db",
+    "size_bytes": 24576,
+    "integrity": "ok",
+    "page_count": 6,
+    "tables": {
+      "alerts": 0,
+      "games": 0
+    },
+    "elapsed_s": 0.0,
+    "label": "history/blm_v2.db"
+  },
+  {
+    "path": "/srv/blm/data/rag/blm_context.db",
+    "size_bytes": 77672448,
+    "integrity": "ok",
+    "page_count": 18963,
+    "tables": {
+      "chunks": 21404,
+      "chunks_fts": 21404,
+      "chunks_fts_config": 1,
+      "chunks_fts_content": 21404,
+      "chunks_fts_data": 3183,
+      "chunks_fts_docsize": 21404,
+      "chunks_fts_idx": 2829,
+      "commits": 115,
+      "files": 456,
+      "meta": 1,
+      "schemas": 53
+    },
+    "elapsed_s": 9.3,
+    "label": "rag/blm_context.db"
+  },
+  {
+    "path": "/srv/blm/data/live/blm_metrics_clean.db",
+    "size_bytes": 16700657664,
+    "integrity": "SKIPPED_LARGE: full quick_check not run on this storage (content verified by chunk-level SHA-256 at transfer)",
+    "page_count": 4077309,
+    "tables": {
+      "clean_games": "not_counted_large_db",
+      "clean_market_observations": "not_counted_large_db",
+      "clean_meta": "not_counted_large_db",
+      "clean_observations": "not_counted_large_db",
+      "clean_projections": "not_counted_large_db",
+      "clean_snapshots": "not_counted_large_db",
+      "deviation_residuals": "not_counted_large_db"
+    },
+    "elapsed_s": 0.0,
+    "label": "live/blm_metrics_clean.db"
+  },
+  {
+    "path": "/srv/blm/data/quarantine/pokerbet-2026-12-21/blm_pokerbet.db",
+    "size_bytes": 66117574656,
+    "integrity": "SKIPPED_LARGE: full quick_check not run on this storage (content verified by chunk-level SHA-256 at transfer)",
+    "page_count": 16141986,
+    "tables": {
+      "betual_clock_diagnostics": "not_counted_large_db",
+      "betual_game_ends": "not_counted_large_db",
+      "betual_game_timers": "not_counted_large_db",
+      "betual_line_distinct_games": "not_counted_large_db",
+      "betual_line_observations": "not_counted_large_db",
+      "betual_parse_failures": "not_counted_large_db",
+      "betual_time_observations": "not_counted_large_db",
+      "betual_transitions": "not_counted_large_db",
+      "checkpoint_market": "not_counted_large_db",
+      "game_quality": "not_counted_large_db",
+      "game_results": "not_counted_large_db",
+      "games": "not_counted_large_db",
+      "instance_splits": "not_counted_large_db",
+      "market_history": "not_counted_large_db",
+      "market_observations": "not_counted_large_db",
+      "pokerbet_dom_market_observations": "not_counted_large_db",
+      "prediction_scores": "not_counted_large_db",
+      "predictions": "not_counted_large_db",
+      "quarter_market_observations": "not_counted_large_db",
+      "quarter_score_observations": "not_counted_large_db",
+      "quarter_validation_anomalies": "not_counted_large_db",
+      "reconciliation": "not_counted_large_db",
+      "result_conflicts": "not_counted_large_db",
+      "result_reconciliation": "not_counted_large_db",
+      "result_reconciliation_state": "not_counted_large_db",
+      "scorecard_state": "not_counted_large_db",
+      "snapshots": "not_counted_large_db",
+      "ws_raw_frames": "not_counted_large_db"
+    },
+    "elapsed_s": 0.0,
+    "label": "quarantine/pokerbet-2026-12-21/blm_pokerbet.db"
+  }
+]

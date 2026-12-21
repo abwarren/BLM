@@ -1,0 +1,2002 @@
+{
+  "root": "/srv/blm/data",
+  "manifest": "/home/ubuntu/BLM_MIGRATION_MANIFEST.csv",
+  "total_rows": 193,
+  "total_bytes": 84498781809,
+  "summary": {
+    "live_database": {
+      "total": 5,
+      "ok": 5,
+      "bad": 0
+    },
+    "wal": {
+      "total": 2,
+      "ok": 2,
+      "bad": 0
+    },
+    "quarantine_database": {
+      "total": 1,
+      "ok": 1,
+      "bad": 0
+    },
+    "historical_database": {
+      "total": 3,
+      "ok": 3,
+      "bad": 0
+    },
+    "backup": {
+      "total": 15,
+      "ok": 15,
+      "bad": 0
+    },
+    "config_secret": {
+      "total": 1,
+      "ok": 1,
+      "bad": 0
+    },
+    "rag": {
+      "total": 5,
+      "ok": 5,
+      "bad": 0
+    },
+    "model_artefact": {
+      "total": 26,
+      "ok": 26,
+      "bad": 0
+    },
+    "monitoring": {
+      "total": 4,
+      "ok": 4,
+      "bad": 0
+    },
+    "logs": {
+      "total": 9,
+      "ok": 9,
+      "bad": 0
+    },
+    "collector_state": {
+      "total": 6,
+      "ok": 6,
+      "bad": 0
+    },
+    "service_config": {
+      "total": 72,
+      "ok": 72,
+      "bad": 0
+    },
+    "config_backup": {
+      "total": 3,
+      "ok": 3,
+      "bad": 0
+    },
+    "research_artefact": {
+      "total": 41,
+      "ok": 41,
+      "bad": 0
+    }
+  },
+  "rows": [
+    {
+      "source_path": "blm_metrics_clean.db",
+      "category": "live_database",
+      "destination_path": "/srv/blm/data/live/blm_metrics_clean.db",
+      "size_bytes": 16700657664,
+      "dest_size": 16700657664,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_metrics_clean.db-wal",
+      "category": "wal",
+      "destination_path": "/srv/blm/data/live/blm_metrics_clean.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_metrics_clean.db.live_analytics.db",
+      "category": "live_database",
+      "destination_path": "/srv/blm/data/live/blm_metrics_clean.db.live_analytics.db",
+      "size_bytes": 12460032,
+      "dest_size": 12460032,
+      "dest_sha256": "aff35382641c26fb25a952dda999e6bde6eeb746769c1e90b5ecad42438f3afb",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_betting.db",
+      "category": "live_database",
+      "destination_path": "/srv/blm/data/live/blm_betting.db",
+      "size_bytes": 2957312,
+      "dest_size": 2957312,
+      "dest_sha256": "3ec1061924ddc89ef444e5098f5429b83a9bc8aa9a7f9a196bac95fcd4ae5288",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_auth.db",
+      "category": "live_database",
+      "destination_path": "/srv/blm/data/live/blm_auth.db",
+      "size_bytes": 540672,
+      "dest_size": 540672,
+      "dest_sha256": "29f45e855f1645c0fb96b82118667abeacbef45d724a2a3cea8ccf3302a6f223",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_historical.db",
+      "category": "live_database",
+      "destination_path": "/srv/blm/data/live/blm_historical.db",
+      "size_bytes": 143360,
+      "dest_size": 143360,
+      "dest_sha256": "97a8151830128f9b9ea24d64f7700e0bd42d8bb63a91b26bfacc5cd9ba59ddef",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_pokerbet.db",
+      "category": "quarantine_database",
+      "destination_path": "/srv/blm/data/quarantine/pokerbet-2026-12-21/blm_pokerbet.db",
+      "size_bytes": 66117574656,
+      "dest_size": 66117574656,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_pokerbet.db-wal",
+      "category": "wal",
+      "destination_path": "/srv/blm/data/quarantine/pokerbet-2026-12-21/blm_pokerbet.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm.db",
+      "category": "historical_database",
+      "destination_path": "/srv/blm/data/history/blm.db",
+      "size_bytes": 210505728,
+      "dest_size": 210505728,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_ts.db",
+      "category": "historical_database",
+      "destination_path": "/srv/blm/data/history/blm_ts.db",
+      "size_bytes": 590487552,
+      "dest_size": 590487552,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_v2.db",
+      "category": "historical_database",
+      "destination_path": "/srv/blm/data/history/blm_v2.db",
+      "size_bytes": 24576,
+      "dest_size": 24576,
+      "dest_sha256": "8ba0268041cd2d06df1e5c9e5a2a5bc23f770655ef746cc3fcd1025ece01700e",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "blm_betting.db.bak-orphanfix-20261102T030342Z",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_betting.db.bak-orphanfix-20261102T030342Z",
+      "size_bytes": 1183744,
+      "dest_size": 1183744,
+      "dest_sha256": "69ab04f34cc4ad5c06061c199aa489ba707762a06ef4945da1d53c5eb49bcdb5",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": ".env",
+      "category": "config_secret",
+      "destination_path": "/srv/blm/data/config/blm.env",
+      "size_bytes": 373,
+      "dest_size": 373,
+      "dest_sha256": "7b4c1669c11a213938b9dade30ddc9e3c477bd1e642796623a89c078f6399856",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/blm.db.pre-v1-test-contamination-cleanup-20260903T200513Z.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm.db.pre-v1-test-contamination-cleanup-20260903T200513Z.db",
+      "size_bytes": 12599296,
+      "dest_size": 12599296,
+      "dest_sha256": "b837870a9a4c2c8eeff31b9c31109931dec4f8c3ce6d183ac436514a9522734a",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/blm.db.pre-v1-test-contamination-cleanup-20260903T200513Z.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm.db.pre-v1-test-contamination-cleanup-20260903T200513Z.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.db.pre-settlement-repair-20260902T190926Z.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.db.pre-settlement-repair-20260902T190926Z.db",
+      "size_bytes": 7430144,
+      "dest_size": 7430144,
+      "dest_sha256": "c4d5f988ad1b2b164a2c1bd048c4461f2ac88a817f476ffc7df204ec64bfb195",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.db.pre-settlement-repair-20260902T190926Z.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.db.pre-settlement-repair-20260902T190926Z.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.pre-noedge-20260903T190202Z.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.pre-noedge-20260903T190202Z.db",
+      "size_bytes": 114552832,
+      "dest_size": 114552832,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.pre-noedge-20260903T190202Z.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.pre-noedge-20260903T190202Z.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.pre-signal-noedge-20260903T191812Z.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.pre-signal-noedge-20260903T191812Z.db",
+      "size_bytes": 115523584,
+      "dest_size": 115523584,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/blm_pokerbet.pre-signal-noedge-20260903T191812Z.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/blm_pokerbet.pre-signal-noedge-20260903T191812Z.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/backup_2026-12-20/blm_auth.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/backup_2026-12-20/blm_auth.db",
+      "size_bytes": 540672,
+      "dest_size": 540672,
+      "dest_sha256": "62a304289e6a6b26666695e4c9180e013e4a259a76e75ff74b9f0eb9d7346881",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/backup_2026-12-20/blm_auth.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/backup_2026-12-20/blm_auth.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/backup_2026-12-20/blm_betting.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/backup_2026-12-20/blm_betting.db",
+      "size_bytes": 2957312,
+      "dest_size": 2957312,
+      "dest_sha256": "fe670f1be5bc93713ef060c18afe5d1ac0ef0146b496b30816a26e9876bfd0f8",
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/backup_2026-12-20/blm_betting.db-wal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/backup_2026-12-20/blm_betting.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "backups/db_trim_2026-09-20/blm_pokerbet.db",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/db_trim_2026-09-20/blm_pokerbet.db",
+      "size_bytes": 505036800,
+      "dest_size": 505036800,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "backups/db_trim_2026-09-20/blm_pokerbet.db-journal",
+      "category": "backup",
+      "destination_path": "/srv/blm/data/backups/local/db_trim_2026-09-20/blm_pokerbet.db-journal",
+      "size_bytes": 1024,
+      "dest_size": 1024,
+      "dest_sha256": "9b6fad2d483ca96d490f125ff92f6811fa6b30167f9da29962e6286ff5059dc4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "rag/README.md",
+      "category": "rag",
+      "destination_path": "/srv/blm/data/rag/README.md",
+      "size_bytes": 2525,
+      "dest_size": 2525,
+      "dest_sha256": "1861dae654395cc056bbc0a0b232ef8e5bcfa73c072b2e96ceb03fa77355fa6c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "rag/blm_context.db",
+      "category": "rag",
+      "destination_path": "/srv/blm/data/rag/blm_context.db",
+      "size_bytes": 77672448,
+      "dest_size": 77672448,
+      "recon": "OK",
+      "sha_check": "NOT_COMPARED"
+    },
+    {
+      "source_path": "rag/blm_context.db-wal",
+      "category": "rag",
+      "destination_path": "/srv/blm/data/rag/blm_context.db-wal",
+      "size_bytes": 0,
+      "dest_size": 0,
+      "dest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "rag/build_context.py",
+      "category": "rag",
+      "destination_path": "/srv/blm/data/rag/build_context.py",
+      "size_bytes": 18867,
+      "dest_size": 18867,
+      "dest_sha256": "17a6defd2f03cef69dab10812b6126ca4a8c368be81bc11ae22db41fee70d10c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "rag/query_context.py",
+      "category": "rag",
+      "destination_path": "/srv/blm/data/rag/query_context.py",
+      "size_bytes": 9316,
+      "dest_size": 9316,
+      "dest_sha256": "0e1b74ed04e868216142558a10a4ae094538ed7099d3b2b293b651439b02e012",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/peak_runmin_directive.md",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/peak_runmin_directive.md",
+      "size_bytes": 2122,
+      "dest_size": 2122,
+      "dest_sha256": "7434590b65a206a66ab725782880ed58c7db7092cfa7fbcaab99e6206aa284fc",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/concepts/under_fingerprints.yaml",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/concepts/under_fingerprints.yaml",
+      "size_bytes": 5603,
+      "dest_size": 5603,
+      "dest_sha256": "171defc7d268e7cc91d6a226ab071fc1414c5db1b06b12b91ffc6ca9f524ec2e",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/datasets/README.md",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/datasets/README.md",
+      "size_bytes": 2452,
+      "dest_size": 2452,
+      "dest_sha256": "66c9c6362ae493e597b1bc36be656ddc7865a8ec324dd009b239aad9fa59b685",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/datasets/concept_training.jsonl",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/datasets/concept_training.jsonl",
+      "size_bytes": 12418,
+      "dest_size": 12418,
+      "dest_sha256": "e02e4e75ba6b7388dd493537dc54d16e2b9cb517940d16c88187874a8fc01f6a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/datasets/reasoning_training.jsonl",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/datasets/reasoning_training.jsonl",
+      "size_bytes": 14899,
+      "dest_size": 14899,
+      "dest_sha256": "659c84030825a0c5ad8940ec266d08b21e1ac3cd7d4c3a48d8ef2508fdc51dd4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/datasets/historical_cases/README.md",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/datasets/historical_cases/README.md",
+      "size_bytes": 1602,
+      "dest_size": 1602,
+      "dest_sha256": "da9f268cdcb54884c7c63bdf3b94f2b525ec9161994e49252ad2c093d336d841",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_band_logreg.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_band_logreg.json",
+      "size_bytes": 2941,
+      "dest_size": 2941,
+      "dest_sha256": "7230ecf2af3b6f371d5b87c69369ea293ece9c2fb4fa9480a638d6edb770ee5b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_done_logreg.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_done_logreg.json",
+      "size_bytes": 1046,
+      "dest_size": 1046,
+      "dest_sha256": "71be73e7996cbef4be707eb423ed13b156fda90fddecad3edcb6ac54fa73fea2",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/running_min_band_logreg.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/running_min_band_logreg.json",
+      "size_bytes": 2949,
+      "dest_size": 2949,
+      "dest_sha256": "0538870455a6ab022a5f319a23ab2048607e1e1473a31092b00462328c97f14c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/running_min_done_logreg.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/running_min_done_logreg.json",
+      "size_bytes": 1038,
+      "dest_size": 1038,
+      "dest_sha256": "b90908a7e8dee8dc4b74bd1ed53148c027632a1ec1a345a6b71f03375a091268",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/MODEL_CARD.md",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/MODEL_CARD.md",
+      "size_bytes": 2416,
+      "dest_size": 2416,
+      "dest_sha256": "1761c0d170fe146821190917c8338e41222cc6dedc27daf59bb2ceeb4ba6fc41",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/metadata.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/metadata.json",
+      "size_bytes": 7385,
+      "dest_size": 7385,
+      "dest_sha256": "e6ed123223de620d2c05c1a3ff66e740cad9ff19c4af35bd1b43a45b672fe327",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/peak_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/peak_band.json",
+      "size_bytes": 4099,
+      "dest_size": 4099,
+      "dest_sha256": "567956d4add8476827e4d98b1a767ad37381aaaeca76bf73c432c263776d989f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/peak_done.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/peak_done.json",
+      "size_bytes": 1177,
+      "dest_size": 1177,
+      "dest_sha256": "b6820f87747663a918ecb2a77afdb83fadd8efed1ab4b5a8e8309c16fb2b936d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/runmin_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/runmin_band.json",
+      "size_bytes": 4117,
+      "dest_size": 4117,
+      "dest_sha256": "ae3feb9f088a43084e823b4e60b18f42f5d7706144c8231eaaf0abfdaf4eac95",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v1/runmin_done.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v1/runmin_done.json",
+      "size_bytes": 1177,
+      "dest_size": 1177,
+      "dest_sha256": "c6c760c8f563143fd8af6d4081b3faf4253d5fdb13c9c285eb65f6549d218ca7",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/MODEL_CARD.md",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/MODEL_CARD.md",
+      "size_bytes": 1257,
+      "dest_size": 1257,
+      "dest_sha256": "50da887e2b800647d6966d46368c7115eaa6f858b2c02529d4bf2587c28e6973",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_min_delta.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_min_delta.json",
+      "size_bytes": 1264,
+      "dest_size": 1264,
+      "dest_sha256": "7bbbc4f0f8374215e9c732a49e695c6f7fd1a4711f4ea07225ac21ff980baf1c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_min_value_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_min_value_band.json",
+      "size_bytes": 4671,
+      "dest_size": 4671,
+      "dest_sha256": "cbf0b7ae705f08aa1578b4042a31add50fddebd4e92ec82434e91475a695e975",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_peak_delta.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_peak_delta.json",
+      "size_bytes": 1266,
+      "dest_size": 1266,
+      "dest_sha256": "90c7846af00c7a6ad76f319d109adbc1cad3a82774e83d3816ca8d9cec4e0872",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_peak_delta_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_peak_delta_band.json",
+      "size_bytes": 2525,
+      "dest_size": 2525,
+      "dest_sha256": "ad0bed301e9854e2bf0952698bfc22c329a3ee63867511e560f8b08a5160e2e1",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_peak_value_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_peak_value_band.json",
+      "size_bytes": 4695,
+      "dest_size": 4695,
+      "dest_sha256": "ef92f0a7e171e48fbd3d4347c00dc7f2f5b3da5d4a7a99a7a98f1b9bfd9e22d9",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/future_runmin_delta_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/future_runmin_delta_band.json",
+      "size_bytes": 2519,
+      "dest_size": 2519,
+      "dest_sha256": "e9ac8fcc2f59034d4223416151c4f9e5425c1fbb5eb132e9fa282b4ae1fe33a8",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/game_min_value_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/game_min_value_band.json",
+      "size_bytes": 4689,
+      "dest_size": 4689,
+      "dest_sha256": "2516bc89ee9836e7f6e3c7266b666a6b26d1b0c2ad1ddb26377123aca7535882",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/game_peak_value_band.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/game_peak_value_band.json",
+      "size_bytes": 4697,
+      "dest_size": 4697,
+      "dest_sha256": "5ca50c2e89bfd1b707c8b96f5fd74e83d4b719aca70de8b98b2b699abe3227a6",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "ml/models/peak_runmin_v2/metadata.json",
+      "category": "model_artefact",
+      "destination_path": "/srv/blm/data/models/models/peak_runmin_v2/metadata.json",
+      "size_bytes": 10007,
+      "dest_size": 10007,
+      "dest_sha256": "0f787dc3f0741ccbadc989970a3021e07516dbfc925d1ad459577b23b85a7f14",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "health/alerts.json",
+      "category": "monitoring",
+      "destination_path": "/srv/blm/data/monitoring/health/alerts.json",
+      "size_bytes": 1796,
+      "dest_size": 1796,
+      "dest_sha256": "3570a32bdf2cf2fc5e04d2461871ee1b9d60ede3600d9883f80560d2dc798487",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "health/history.jsonl",
+      "category": "monitoring",
+      "destination_path": "/srv/blm/data/monitoring/health/history.jsonl",
+      "size_bytes": 736,
+      "dest_size": 736,
+      "dest_sha256": "611bbd9a53fd50a73f58016928adb367128c94f172052f9fa6dc7d7041cfbe13",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "health/incidents.jsonl",
+      "category": "monitoring",
+      "destination_path": "/srv/blm/data/monitoring/health/incidents.jsonl",
+      "size_bytes": 6172430,
+      "dest_size": 6172430,
+      "dest_sha256": "3069b1d36b383679002516b6d4c6c452e3bfff5fc64321916446881f66e0d4ab",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/full_suite_2026_12_03.log",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/full_suite_2026_12_03.log",
+      "size_bytes": 1173,
+      "dest_size": 1173,
+      "dest_sha256": "1bb44490d750217434ac8ee084a46213d29d0073b41a411cd6629ed774bc97c5",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/full_suite_2026_12_03b.log",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/full_suite_2026_12_03b.log",
+      "size_bytes": 230686,
+      "dest_size": 230686,
+      "dest_sha256": "475b2d3cc377b1fd69f3c9c2ef0bac9fbfc5760bb869145b0484972ada2e8313",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/full_suite_2026_12_03b.rc",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/full_suite_2026_12_03b.rc",
+      "size_bytes": 2,
+      "dest_size": 2,
+      "dest_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/salvage_dryrun_2026_12_03.log",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/salvage_dryrun_2026_12_03.log",
+      "size_bytes": 1449,
+      "dest_size": 1449,
+      "dest_sha256": "bdc759fb617efacb07dafe2eadcc55a6d27f841c9eb3885cba1d6b7923ceea16",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/salvage_dryrun_2026_12_03.rc",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/salvage_dryrun_2026_12_03.rc",
+      "size_bytes": 2,
+      "dest_size": 2,
+      "dest_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/salvage_probe_2026_12_03.json",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/salvage_probe_2026_12_03.json",
+      "size_bytes": 5486,
+      "dest_size": 5486,
+      "dest_sha256": "432ec1857df1df65c50e4939c0fdb52b5bf77629150e22e27d7af98f0aa80d94",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/salvage_probe_2026_12_03.out",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/salvage_probe_2026_12_03.out",
+      "size_bytes": 5917,
+      "dest_size": 5917,
+      "dest_sha256": "e5ccd67bce00c0ab97720b1379997fa935d8ddc8ccef84ecb2b48fbc258f6f7a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/salvage_probe_2026_12_03.rc",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/salvage_probe_2026_12_03.rc",
+      "size_bytes": 2,
+      "dest_size": 2,
+      "dest_sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "logs/wal-guard.log",
+      "category": "logs",
+      "destination_path": "/srv/blm/data/logs/wal-guard.log",
+      "size_bytes": 2987,
+      "dest_size": 2987,
+      "dest_sha256": "5d72086b051c6563e4be1d5442eb610dae44a29cb5f281bebf1b8be708b96d6d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/collector_pid.txt",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/collector_pid.txt",
+      "size_bytes": 6,
+      "dest_size": 6,
+      "dest_sha256": "1065bf5f6ba3730efd12712b30ec02b33656c3215601798ad0828795b3426a93",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/collector_state.json",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/collector_state.json",
+      "size_bytes": 19608,
+      "dest_size": 19608,
+      "dest_sha256": "6330a9bfbaf6fe52f9e63f06ebfef99bf8434e61879acc401590046647d91519",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/collector_state.json.bak",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/collector_state.json.bak",
+      "size_bytes": 1716260,
+      "dest_size": 1716260,
+      "dest_sha256": "030594b2efa24c36448fc4b5db67559fef781853fe5b2480f5b72d954d53e869",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/fair_bucket_stats.json",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/fair_bucket_stats.json",
+      "size_bytes": 727,
+      "dest_size": 727,
+      "dest_sha256": "31471770c0afe6de3faf8cc29b49fdeef066a432d8f987bad152299c1d3f0d7e",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/live_slate.json",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/live_slate.json",
+      "size_bytes": 1668,
+      "dest_size": 1668,
+      "dest_sha256": "e1d6ac13b87fbc4cf473e1d402da7478fdc5fe4a584ad82d188db45bf6db3d66",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "blm_v4/state/projection_error_tracker.json",
+      "category": "collector_state",
+      "destination_path": "/srv/blm/data/state/collector/projection_error_tracker.json",
+      "size_bytes": 152085,
+      "dest_size": 152085,
+      "dest_sha256": "42e0cedfa2a47310561310b7dddb2f0991f5d36a44e7caf157dc076923a33211",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "deploy/blm-collector.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/deploy/blm-collector.service",
+      "size_bytes": 403,
+      "dest_size": 403,
+      "dest_sha256": "edfd40aac6bd78101fa8277c5c31b1104a1026c83b2cf9a28ebc4a4bb9bb41cc",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "deploy/blm-finals-refresh.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/deploy/blm-finals-refresh.service",
+      "size_bytes": 988,
+      "dest_size": 988,
+      "dest_sha256": "f387134563c58ede126a9f33a87ee97ff12a7515fe17518071955b3af2a7249d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "deploy/blm-finals-refresh.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/deploy/blm-finals-refresh.timer",
+      "size_bytes": 527,
+      "dest_size": 527,
+      "dest_sha256": "a728e87ee4bf5ca3caec05ece99606e43990e85547b99f2d309cb8dbee200280",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "deploy/blm-server.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/deploy/blm-server.service",
+      "size_bytes": 402,
+      "dest_size": 402,
+      "dest_sha256": "55482909ed1f3ca29554f5146778a216f6c6125a219d1d6212e0625ad21393f5",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "config-backups/daily-exposure-correction-20261115-120022/80-betting-limits.conf",
+      "category": "config_backup",
+      "destination_path": "/srv/blm/data/config/config-backups/daily-exposure-correction-20261115-120022/80-betting-limits.conf",
+      "size_bytes": 1132,
+      "dest_size": 1132,
+      "dest_sha256": "4979873fe755727c4c056fa17c78da09d37e6f505bb1accfc06774d8afe60513",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "config-backups/daily-exposure-correction-20261115-120022/BLM.env",
+      "category": "config_backup",
+      "destination_path": "/srv/blm/data/config/config-backups/daily-exposure-correction-20261115-120022/BLM.env",
+      "size_bytes": 282,
+      "dest_size": 282,
+      "dest_sha256": "7345d0f1ae8bc0b3f39fd51c2821942e72eb57333407024d8679650978f3b246",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "config-backups/daily-exposure-correction-20261115-120022/LIVE_TRADING_PARAMETERS.md",
+      "category": "config_backup",
+      "destination_path": "/srv/blm/data/config/config-backups/daily-exposure-correction-20261115-120022/LIVE_TRADING_PARAMETERS.md",
+      "size_bytes": 6505,
+      "dest_size": 6505,
+      "dest_sha256": "56ac67dd5453e0daf29da415132b474b770bb5dabe22cbbbc2457bdd85a8e260",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/capture_baseline_2026-09-30.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/capture_baseline_2026-09-30.md",
+      "size_bytes": 4553,
+      "dest_size": 4553,
+      "dest_sha256": "aa065a2f6dafdd79644a41b407f5ec47cb1a3bdbc9fdf60ab2a8a0c422e7ba7c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/cohort_scan_2026-12-02.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/cohort_scan_2026-12-02.json",
+      "size_bytes": 8458,
+      "dest_size": 8458,
+      "dest_sha256": "1bdac80f3f7f12da0e4fe0ad88d5f4718e569a1423933ce1db75fb90d7a60159",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/fingerprint_parity_2026-09-21.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/fingerprint_parity_2026-09-21.md",
+      "size_bytes": 2307,
+      "dest_size": 2307,
+      "dest_sha256": "8973acd7d2c4a0fe41a6a96fb66a0fa8d218747802e01ae8f5b570e723a9ccd8",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/integrity_after_regression_20261130T122105Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/integrity_after_regression_20261130T122105Z.log",
+      "size_bytes": 555,
+      "dest_size": 555,
+      "dest_sha256": "042a0673a7d56e4fd415e6f2e3e646faadc5ee924551d381457df996caa452cd",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/integrity_check_2026-11-30T1215Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/integrity_check_2026-11-30T1215Z.log",
+      "size_bytes": 555,
+      "dest_size": 555,
+      "dest_sha256": "746f825195bc9bb8ca538d3336d9642b3e42cbc171536d9dc72b05ac0e6e87e0",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/integrity_sweep_2026-12-05.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/integrity_sweep_2026-12-05.log",
+      "size_bytes": 30,
+      "dest_size": 30,
+      "dest_sha256": "b91b77be3066f2ad4ae56a1ca2a2922c016c9fcb1127f503eb8c03d5e2059390",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/market_obs_index_corruption_2026-11-30.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/market_obs_index_corruption_2026-11-30.md",
+      "size_bytes": 3383,
+      "dest_size": 3383,
+      "dest_sha256": "e013e879ba5fc8f12fe2bb43c4f647e4105f36491ecb05c558b42aa4f0c64fde",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/market_obs_vacuum_rebuild_2026-11-30.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/market_obs_vacuum_rebuild_2026-11-30.md",
+      "size_bytes": 5709,
+      "dest_size": 5709,
+      "dest_sha256": "1391297a04256025d246547662c34da6f5d6498f9af49fe53fcf041d919d23d0",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/market_status_by_competition_2026-09-30.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/market_status_by_competition_2026-09-30.md",
+      "size_bytes": 3117,
+      "dest_size": 3117,
+      "dest_sha256": "d678e833fe1e3addab4c95821f9cf1cbde1cb9fe11b57189dc71ee683547f4c2",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/olv_vs_clv_by_league_2026-12-08.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/olv_vs_clv_by_league_2026-12-08.md",
+      "size_bytes": 4487,
+      "dest_size": 4487,
+      "dest_sha256": "968ce5e7412d850451ee8133ee1fb116002eba060123597c937e95fc0ef2c328",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/oos_weekly_history.jsonl",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/oos_weekly_history.jsonl",
+      "size_bytes": 1786,
+      "dest_size": 1786,
+      "dest_sha256": "8104a2dff78ffe8843dfd7b5d50d0ea6b13c400757b401948dd1b723585b8142",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/pokerbet_salvage_rebuild_2026-12-02.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/pokerbet_salvage_rebuild_2026-12-02.md",
+      "size_bytes": 6507,
+      "dest_size": 6507,
+      "dest_sha256": "7000e30d2a004512debf0bd554df4f5552477c51e55f60092ec33e3197c9c46e",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_consolidated_2026-12-02.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_consolidated_2026-12-02.md",
+      "size_bytes": 5412,
+      "dest_size": 5412,
+      "dest_sha256": "ebca94a71cf27b5bb737ec1790f544c2a2590e370e348fcc0fa4c6eccfb12bdc",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_finals_feed_2026-12-05.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_finals_feed_2026-12-05.md",
+      "size_bytes": 2952,
+      "dest_size": 2952,
+      "dest_sha256": "b98a1892159b0b974e11061ad65d8d444bd16ab3695f61f3888f507ac9ada06a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_ledger_memo_2026-12-03.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_ledger_memo_2026-12-03.md",
+      "size_bytes": 12018,
+      "dest_size": 12018,
+      "dest_sha256": "71c68e3c2176893545251ecf2161828e6929acd71a040e2268ddf9cedacca99e",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_results_2026-12-05.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_results_2026-12-05.md",
+      "size_bytes": 10413,
+      "dest_size": 10413,
+      "dest_sha256": "2c50006aab9cec150ea6db011e47143a692801ef412042df7c89588aad8d033d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_under_over_2026-12-05.csv",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_under_over_2026-12-05.csv",
+      "size_bytes": 40727,
+      "dest_size": 40727,
+      "dest_sha256": "1819f29b5d0139ad99b3135fa849097fe4c587027f1cbe8ec1c8f09b9a3c2d85",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/qualifying_bets_under_over_2026-12-05.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/qualifying_bets_under_over_2026-12-05.md",
+      "size_bytes": 7190,
+      "dest_size": 7190,
+      "dest_sha256": "5d0a77c8e56083e0701173769670922aad541de9bccab0579f0e48c21c9bd4c3",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/under_edges_2026-12-09.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/under_edges_2026-12-09.md",
+      "size_bytes": 206400,
+      "dest_size": 206400,
+      "dest_sha256": "7616a3cfb6952f75af58c2fb48e9faaa9d197ced01431d306ebcde03e6d4194d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/under_edges_rows_2026-12-08_14d.json.gz",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/under_edges_rows_2026-12-08_14d.json.gz",
+      "size_bytes": 1174080,
+      "dest_size": 1174080,
+      "dest_sha256": "8007a06279d783f2783ef13cd318cbac53a2dbb0b35966ca7dcac1deb664e71d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/under_edges_z_2026-12-09.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/under_edges_z_2026-12-09.md",
+      "size_bytes": 50850,
+      "dest_size": 50850,
+      "dest_sha256": "92d98929fdfa3a40fa06c1ee822dc18d2f88ff0e37ce09f64a5ca9f2e2fb23e0",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/under_over_feature_dataset_2026-09-21.csv",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/under_over_feature_dataset_2026-09-21.csv",
+      "size_bytes": 2746873,
+      "dest_size": 2746873,
+      "dest_sha256": "fc37c3f2f3b312e7d9d77bd3ea1f3652fefdd0503e6cbbdc166dfdd751fed54d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261130T120342Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261130T120342Z.log",
+      "size_bytes": 570,
+      "dest_size": 570,
+      "dest_sha256": "774e5b416c3ec83de2284020fec599ed1f61630725efa6b34af0a228c688b25b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261130T165902Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261130T165902Z.log",
+      "size_bytes": 756,
+      "dest_size": 756,
+      "dest_sha256": "eff5029cb14774eb17be6c96c6b00baae29fe7635563be4659c40b87515de709",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261130T230000Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261130T230000Z.log",
+      "size_bytes": 1047,
+      "dest_size": 1047,
+      "dest_sha256": "0086a59582e17e884fe8c68a35493f55a939dfef5e5521b673238203ba4c041b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261201T020753Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261201T020753Z.log",
+      "size_bytes": 350,
+      "dest_size": 350,
+      "dest_sha256": "df7bb5512bbc4162f95cacc5ed1a658c8682eccf4cc83eb02a8e8484f9540f97",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261201T022019Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261201T022019Z.log",
+      "size_bytes": 583,
+      "dest_size": 583,
+      "dest_sha256": "b266adf98cf60cb087bb2d7431d34ca0416e698c1c9a549894a87f6c71fb380f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261201T230004Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261201T230004Z.log",
+      "size_bytes": 1381,
+      "dest_size": 1381,
+      "dest_sha256": "a4c1d55ed76fffef0b0c8653f1847482cc025111a624e6d8a63d241230589359",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261202T055839Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261202T055839Z.log",
+      "size_bytes": 120,
+      "dest_size": 120,
+      "dest_sha256": "1299cb325646b1fab434b54124a77f0fa9edcf81855816c9bb66e57ae36a4f92",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261202T154119Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261202T154119Z.log",
+      "size_bytes": 605,
+      "dest_size": 605,
+      "dest_sha256": "1a66cc389b72580860aa9908dc490e23db8a0b9ebb8059ca4e3e22f9676c6f54",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261202T154322Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261202T154322Z.log",
+      "size_bytes": 605,
+      "dest_size": 605,
+      "dest_sha256": "9850413a2eb797b87aef6d0ac558c428abd55133df4a3be1e7c49eb947f2e391",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_20261202T234135Z.log",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_20261202T234135Z.log",
+      "size_bytes": 2912,
+      "dest_size": 2912,
+      "dest_sha256": "863eac70c1f01747d15855f42aee8ac78eb56e51185e87e59066788109a04516",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/vacuum_rebuild_last.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/vacuum_rebuild_last.json",
+      "size_bytes": 528,
+      "dest_size": 528,
+      "dest_sha256": "7f568cb4109a7fbf4c2fc101add4e617007e35997b1011e441b219744dd14d15",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/virtual_cohort_and_labelling_2026-12-02.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/virtual_cohort_and_labelling_2026-12-02.md",
+      "size_bytes": 7881,
+      "dest_size": 7881,
+      "dest_sha256": "0de681d7da7f7577e903bed5a7094d288fe98df52ae63c0937e53045e844ff61",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/zscore_checkpoint_under_2026-12-08.md",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/zscore_checkpoint_under_2026-12-08.md",
+      "size_bytes": 25582,
+      "dest_size": 25582,
+      "dest_sha256": "411da30e442e62adfab908c6dd6edf1fcf25952d014d69ec0989f68cbe3eedbe",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "analysis/zscore_finals_window_2026-12-08.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/analysis/zscore_finals_window_2026-12-08.json",
+      "size_bytes": 1940376,
+      "dest_size": 1940376,
+      "dest_sha256": "a1a40e3334e010d0698bd84c9ab129b3a5670f391440953c4327e0f299ef2e77",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-collector.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-collector.service",
+      "size_bytes": 1432,
+      "dest_size": 1432,
+      "dest_sha256": "aa7eeb8f1e3b0716b4813072dbb855cc0ce9f0a7ab87f6defdaa18bc0b2a0bdb",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-data-guard.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-data-guard.service",
+      "size_bytes": 282,
+      "dest_size": 282,
+      "dest_sha256": "68a1826c037e8da0502cdb19eee0c79377067de03f8436b937c86490c4d000cb",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-exec-actuator.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-exec-actuator.service",
+      "size_bytes": 769,
+      "dest_size": 769,
+      "dest_sha256": "078273ad1743acc35720e44a8b88a6bd839dd68ab8463686b6acaea4a7074505",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-finals-refresh.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-finals-refresh.service",
+      "size_bytes": 988,
+      "dest_size": 988,
+      "dest_sha256": "f387134563c58ede126a9f33a87ee97ff12a7515fe17518071955b3af2a7249d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-health-monitor.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-health-monitor.service",
+      "size_bytes": 629,
+      "dest_size": 629,
+      "dest_sha256": "08d3ba2de1c0effd13d592b7e94489079cdff341e3edda22d15e26082b0734d4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-rotate.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-rotate.service",
+      "size_bytes": 579,
+      "dest_size": 579,
+      "dest_sha256": "f9650263da9b37ac09133eec46e240649395fb497a92f3e4d7b4642883946614",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-sweep.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-sweep.service",
+      "size_bytes": 307,
+      "dest_size": 307,
+      "dest_sha256": "6192f026f3396859a250d902927fc8f95bc5ff36740ef713704414575a57b5af",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service",
+      "size_bytes": 820,
+      "dest_size": 820,
+      "dest_sha256": "b0cdb21e6a4b5022ab44ba7fa7874dd18783b8660bec32381e14e9dd4ed5b578",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-tab-guard.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-tab-guard.service",
+      "size_bytes": 174,
+      "dest_size": 174,
+      "dest_sha256": "275c72ec9af3738f09921f04b1451fc1dcb59159c01ac4504ede3cac9f3a93ee",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-vacuum-rebuild.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-vacuum-rebuild.service",
+      "size_bytes": 981,
+      "dest_size": 981,
+      "dest_sha256": "74b64342231ded87e940da3fbf1419d143a382de12db00e644182d821a658c60",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-fold.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-fold.service",
+      "size_bytes": 1009,
+      "dest_size": 1009,
+      "dest_sha256": "b76be449baa46e00e3e0155d959ddc0ed8ff57fb8c291707282d4e964079d484",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-guard.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-guard.service",
+      "size_bytes": 230,
+      "dest_size": 230,
+      "dest_sha256": "e21d62237a9fe24b6f80620a717f4e7e0eaac5303a4424b3487115c856077660",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-preflight.service",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-preflight.service",
+      "size_bytes": 1963,
+      "dest_size": 1963,
+      "dest_sha256": "cb13445b32c744e2b4acfba10619301ddaab01ff3d72b95bf3c01c6560da708f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-data-guard.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-data-guard.timer",
+      "size_bytes": 171,
+      "dest_size": 171,
+      "dest_sha256": "cfec554cb945917aa7d04addc8345129fd51376323b40710e7b375a90aafc731",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-finals-refresh.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-finals-refresh.timer",
+      "size_bytes": 527,
+      "dest_size": 527,
+      "dest_sha256": "a728e87ee4bf5ca3caec05ece99606e43990e85547b99f2d309cb8dbee200280",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-health-monitor.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-health-monitor.timer",
+      "size_bytes": 192,
+      "dest_size": 192,
+      "dest_sha256": "ded398f5d41b04b119e2c87c0e0a9aec5a71475aa5b4d0499daf15599dfe525c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-rotate.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-rotate.timer",
+      "size_bytes": 203,
+      "dest_size": 203,
+      "dest_sha256": "5c119add5c1f37da7d447c2ce4ccc0e9a737853f237df67aaeca3c341c9ac62f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-sweep.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-sweep.timer",
+      "size_bytes": 187,
+      "dest_size": 187,
+      "dest_sha256": "fc51a81205f559d34e2bb94130d7a8b829a60d631604870cfcec2d3048f0c53c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-tab-guard.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-tab-guard.timer",
+      "size_bytes": 143,
+      "dest_size": 143,
+      "dest_sha256": "eaaad33f615faf5c60ed4838c805b3b573a93184a252e49f7fe8ae22e724210f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-vacuum-rebuild.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-vacuum-rebuild.timer",
+      "size_bytes": 563,
+      "dest_size": 563,
+      "dest_sha256": "d9fd5df3b2e67b3a71b835353d331696694a571ce57d27db44d495d954798c73",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-fold.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-fold.timer",
+      "size_bytes": 517,
+      "dest_size": 517,
+      "dest_sha256": "25f7ac72a29e37687052f379e607b83aeebc3a57f187a786c4f90d3344d05dea",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-guard.timer",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-guard.timer",
+      "size_bytes": 219,
+      "dest_size": 219,
+      "dest_sha256": "e4ca0a9984fc9a301e7b7dd4635181f55c0db242b2235b635f7af377bd3f6e8c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-collector.service.d/05-wal-preflight.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-collector.service.d/05-wal-preflight.conf",
+      "size_bytes": 398,
+      "dest_size": 398,
+      "dest_sha256": "c56acfd8f332140ecff84e7e3de0fd34f215eca9c0db66be643caf9c79cc2f50",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-collector.service.d/40-memory-max.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-collector.service.d/40-memory-max.conf",
+      "size_bytes": 323,
+      "dest_size": 323,
+      "dest_sha256": "97e4ac30422daa22bf543a909281f6fecf2bc8b261e36773fabaed395029d7ca",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-collector.service.d/99-watchdog-tolerance.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-collector.service.d/99-watchdog-tolerance.conf",
+      "size_bytes": 949,
+      "dest_size": 949,
+      "dest_sha256": "6b7a0289c4bc0e5ed1c0211c47a9d98b408d9a153fb206256c5a04572622d995",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-collector.service.d/nvme-storage.conf.disabled-20260929T011901Z",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-collector.service.d/nvme-storage.conf.disabled-20260929T011901Z",
+      "size_bytes": 178,
+      "dest_size": 178,
+      "dest_sha256": "201a06d684cc6856be39a46152ea97d7285e1edbad216f4df11f667cfeb6afa4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-rotate.service.d/10-io-priority.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-rotate.service.d/10-io-priority.conf",
+      "size_bytes": 444,
+      "dest_size": 444,
+      "dest_sha256": "d1e6f7ed893debcdad2dbf1bca6a3831c5045c991d8fb00c601f80492b42b7a4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-overflow-sweep.service.d/10-io-priority.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-overflow-sweep.service.d/10-io-priority.conf",
+      "size_bytes": 222,
+      "dest_size": 222,
+      "dest_sha256": "76519936efc53234fbc79aca01c6cfdeb159c876e7c645bed0bd90b41022bcc2",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/05-wal-preflight.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/05-wal-preflight.conf",
+      "size_bytes": 398,
+      "dest_size": 398,
+      "dest_sha256": "c56acfd8f332140ecff84e7e3de0fd34f215eca9c0db66be643caf9c79cc2f50",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/40-memory-max.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/40-memory-max.conf",
+      "size_bytes": 106,
+      "dest_size": 106,
+      "dest_sha256": "2e0156cf310e3bc68c5bcee419a374eb1534eec3e90ebe8bfe8fce0f630c7bf0",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/60-clean-worktree.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/60-clean-worktree.conf",
+      "size_bytes": 180,
+      "dest_size": 180,
+      "dest_sha256": "46f8ba6564ac1f078870cf250338b9bdfcf546fd526ca3bb11e214eaf903b46a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/60-v1-collector-off.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/60-v1-collector-off.conf",
+      "size_bytes": 898,
+      "dest_size": 898,
+      "dest_sha256": "70c064a02b5d86057b34f3dc1a6270935e7fb2276f6091cf153931cee050102f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/70-runtime-tree.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/70-runtime-tree.conf",
+      "size_bytes": 145,
+      "dest_size": 145,
+      "dest_sha256": "bcb1801450b13d5b6f66a58dcfbe993017a65ea2f38590d684680bbee0aa2c92",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/80-betting-limits.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/80-betting-limits.conf",
+      "size_bytes": 577,
+      "dest_size": 577,
+      "dest_sha256": "f227afa73178a588987dddda54842b35206a87060495e5486352340d7df3cd6b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/90-live-submit.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/90-live-submit.conf",
+      "size_bytes": 280,
+      "dest_size": 280,
+      "dest_sha256": "643e6749545170275e8cf652b6219e145ae8eaec726ef67e72a26a5984b6837b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/90-stats-cadence.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/90-stats-cadence.conf",
+      "size_bytes": 907,
+      "dest_size": 907,
+      "dest_sha256": "0838bbf66074c02e1c4daa58547263df83aa33ee63ca4e3c5b4f1e06c5f550bf",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/91-account-identity.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/91-account-identity.conf",
+      "size_bytes": 810,
+      "dest_size": 810,
+      "dest_sha256": "7141c4e680ce9fea689924140a423298ff8e74dc6506a36497986f3f7e62bdb4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261102T195549Z",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261102T195549Z",
+      "size_bytes": 516,
+      "dest_size": 516,
+      "dest_sha256": "39225bdb54c5c0bc4163431ea97dd53220146cc010ab53786abfe23db6a18687",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261103T231503Z",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261103T231503Z",
+      "size_bytes": 715,
+      "dest_size": 715,
+      "dest_sha256": "472a87fecaef6085e6cc1e3c44dd803fb178c6c2756a26fe212d89e33675aca2",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261109T122914Z",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/91-account-identity.conf.bak-20261109T122914Z",
+      "size_bytes": 725,
+      "dest_size": 725,
+      "dest_sha256": "dc85c529f90f2db573c3af69fcaa1ffd93471836e4bc2260e704901370d5cc2b",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/92-betslip-dump.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/92-betslip-dump.conf",
+      "size_bytes": 520,
+      "dest_size": 520,
+      "dest_sha256": "c32aa6e91b87616ca5ccea3fb4dee32be944cf61741b5a836b9ba5647025eebd",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/93-nofile.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/93-nofile.conf",
+      "size_bytes": 348,
+      "dest_size": 348,
+      "dest_sha256": "89bc32134859ac8285e82c2bf2b97d105f877c9505f3972e393f9a9420773ba8",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/95-pokerbet-db.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/95-pokerbet-db.conf",
+      "size_bytes": 449,
+      "dest_size": 449,
+      "dest_sha256": "93e41a9afb65c7dad409c57214227c0576b869d34bd2a85a1668aece5fcc06f4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/96-trade-move-off.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/96-trade-move-off.conf",
+      "size_bytes": 329,
+      "dest_size": 329,
+      "dest_sha256": "10c3f945795c51ad23800729360f1f969f6198bfbefafb614d101ce7dee9c65a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/96-wal-hygiene-tuning.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/96-wal-hygiene-tuning.conf",
+      "size_bytes": 1393,
+      "dest_size": 1393,
+      "dest_sha256": "748c4e04b1eb1fdba20dad6279484b80a300f12b252f210ca970cf91a73d8386",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/97-trade-pace-tcw.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/97-trade-pace-tcw.conf",
+      "size_bytes": 1428,
+      "dest_size": 1428,
+      "dest_sha256": "95311628d6a88d8e21fd219c64528792222800896f26d32ad53efef7d5658858",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/97-trade-pace-tcx.conf.disabled-20261028T163100",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/97-trade-pace-tcx.conf.disabled-20261028T163100",
+      "size_bytes": 961,
+      "dest_size": 961,
+      "dest_sha256": "61f5c546c9f300a452f62e529cf9acd86a84f659a2dd0ed6d1029261f6d831fe",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/98-live-cache.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/98-live-cache.conf",
+      "size_bytes": 1966,
+      "dest_size": 1966,
+      "dest_sha256": "04ba729d7780fb48674b42a3c4ba43bfb2e18b8b900775c6455678e2c1f051cc",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/98-trade-cohort-tc25.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/98-trade-cohort-tc25.conf",
+      "size_bytes": 3161,
+      "dest_size": 3161,
+      "dest_sha256": "aa1786b66edd9a034253238be4e08783617191449e357f3690f78a623c2d49f3",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/98-trade-exec-price-floor.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/98-trade-exec-price-floor.conf",
+      "size_bytes": 1035,
+      "dest_size": 1035,
+      "dest_sha256": "730290812432fa701d64791623dc254d7ff1d5a10784fefd464712cacf413a15",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-gate-b-shortfall-off.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-gate-b-shortfall-off.conf",
+      "size_bytes": 325,
+      "dest_size": 325,
+      "dest_sha256": "681de9f7be0fbfce0dd1855375dc731c85147b611b738b47b79e01177477ab10",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-gate-b.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-gate-b.conf",
+      "size_bytes": 1146,
+      "dest_size": 1146,
+      "dest_sha256": "68f3f4aa92a3764554ed0c383e7b63a4ab0e2b0fdb2ffefbdc16d803f16b1f58",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-line-age-15s.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-line-age-15s.conf",
+      "size_bytes": 296,
+      "dest_size": 296,
+      "dest_sha256": "09e21af0b728384c5f417ad4ef0aa784931ca69455042517ea2371920211200c",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf",
+      "size_bytes": 1779,
+      "dest_size": 1779,
+      "dest_sha256": "a068d43d04e4f7fba563e549b95cc75704b6a582c9cc5f31022105105ea0a24d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf.bak-pre-stats-restore",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-rescue-worker-cadence.conf.bak-pre-stats-restore",
+      "size_bytes": 1776,
+      "dest_size": 1776,
+      "dest_sha256": "61e1016e0fef8973f2b45412fac7fe481da7993a02c744d295a5d0a1748db2cf",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99-stop-timeout.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99-stop-timeout.conf",
+      "size_bytes": 89,
+      "dest_size": 89,
+      "dest_sha256": "443376ba81fe6731224add8615b347d182342e6b696edd7ef6270b89185258e8",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99z-cohort-z.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99z-cohort-z.conf",
+      "size_bytes": 523,
+      "dest_size": 523,
+      "dest_sha256": "0c6a35f70af302541a5be7e2ad35939697da0e1f405f50f72f0b0b41134ed71f",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99z-scan-cadence.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99z-scan-cadence.conf",
+      "size_bytes": 980,
+      "dest_size": 980,
+      "dest_sha256": "af3e71b3571bd5da3ca5547cc26f7c0063ba262569f915bd751874155a39f05d",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99z-trade-pace-super.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99z-trade-pace-super.conf",
+      "size_bytes": 1958,
+      "dest_size": 1958,
+      "dest_sha256": "4a776db748feb5b06447ab88cd0209378fc4990b3ce97cec339dfc84bb862144",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zz-trade-pace-premier.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zz-trade-pace-premier.conf",
+      "size_bytes": 1733,
+      "dest_size": 1733,
+      "dest_sha256": "124ce9a586df1b79f3133129cce8582aca0325cdfbc6aaa6b83c3a6d169ee3d7",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zzz-trade-heat-default.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zzz-trade-heat-default.conf",
+      "size_bytes": 1015,
+      "dest_size": 1015,
+      "dest_sha256": "49916322703ffc574283353e47149ab4fb3af83a17b840be99403fbdb827d4f7",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zzz-trade-pace-gateb.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zzz-trade-pace-gateb.conf",
+      "size_bytes": 1089,
+      "dest_size": 1089,
+      "dest_sha256": "db2f2b3b9c7c7542833f3db319651367663a34010c272312eeddd233c52c9413",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zzzz-pace-reference-off.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zzzz-pace-reference-off.conf",
+      "size_bytes": 466,
+      "dest_size": 466,
+      "dest_sha256": "c5970bf8b5aebabc9bf6fb5727fda945d01b8b043752eeb716b1da1a7bb7603a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zzzz-trade-band-60.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zzzz-trade-band-60.conf",
+      "size_bytes": 986,
+      "dest_size": 986,
+      "dest_sha256": "922e627a203557e00565b61251261d84a9317821238638307a907a4e3aff8693",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/99zzzzz-stats-bounded.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/99zzzzz-stats-bounded.conf",
+      "size_bytes": 2320,
+      "dest_size": 2320,
+      "dest_sha256": "466ce3668f03bd1dc98ea3eb9909a35605453dbce8f9c24a2f69247a6733a636",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/nvme-storage.conf.disabled-20260929T011901Z",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/nvme-storage.conf.disabled-20260929T011901Z",
+      "size_bytes": 178,
+      "dest_size": 178,
+      "dest_sha256": "201a06d684cc6856be39a46152ea97d7285e1edbad216f4df11f667cfeb6afa4",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-server.service.d/override-bind-address.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-server.service.d/override-bind-address.conf",
+      "size_bytes": 37,
+      "dest_size": 37,
+      "dest_sha256": "a83205f0e0b38db0f10f95880b6a44a54cd3c55f4f82dd66b22dd91db3f74877",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "~/.config/systemd/user/blm-wal-guard.service.d/10-threshold.conf",
+      "category": "service_config",
+      "destination_path": "/srv/blm/data/config/local-systemd/user/blm-wal-guard.service.d/10-threshold.conf",
+      "size_bytes": 202,
+      "dest_size": 202,
+      "dest_sha256": "8ae6a892e6d77f24ab53e441811aae6f96438acf54b1debd07401951776cbf9a",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "candidate_finals.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/candidate_finals.json",
+      "size_bytes": 229436,
+      "dest_size": 229436,
+      "dest_sha256": "5415aaa950956c0d8bfbb0f8fd300a914f5b7923ee09a3c114d0f8f7b3ee03d7",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "reconcile_verify_report.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/reconcile_verify_report.json",
+      "size_bytes": 199394,
+      "dest_size": 199394,
+      "dest_sha256": "da94d28f89fb043131813279ee303cbdce694e41d6c1024bc59f309871b0c722",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "prospective_health_history.jsonl",
+      "category": "monitoring",
+      "destination_path": "/srv/blm/data/monitoring/prospective_health_history.jsonl",
+      "size_bytes": 800129,
+      "dest_size": 800129,
+      "dest_sha256": "f1f8549ecf1b9b28aac889a375a1f94d1429e7bafe32f01c5a39bd95594d43f1",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "shadow_fingerprints_75.jsonl",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/shadow_fingerprints_75.jsonl",
+      "size_bytes": 9599661,
+      "dest_size": 9599661,
+      "dest_sha256": "e262867b46921101a73aecf89aa3d086a17756edb91d856a338ed4f28d48b3ad",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "shadow_p80_3d_triggers.jsonl",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/shadow_p80_3d_triggers.jsonl",
+      "size_bytes": 311564,
+      "dest_size": 311564,
+      "dest_sha256": "8fa85b23eab7dcd98a5697e4f50c408ca79981097d9606911ed44c7090a28cfc",
+      "recon": "OK",
+      "sha_check": "OK"
+    },
+    {
+      "source_path": "shadow_momentum_spec_2026-09-18.json",
+      "category": "research_artefact",
+      "destination_path": "/srv/blm/data/research/shadow_momentum_spec_2026-09-18.json",
+      "size_bytes": 1044,
+      "dest_size": 1044,
+      "dest_sha256": "5cd705b4841301b881377612db3e5b92f3d2e22e84150bfb95df49f7a67e24ec",
+      "recon": "OK",
+      "sha_check": "OK"
+    }
+  ]
+}
