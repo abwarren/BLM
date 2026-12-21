@@ -51,7 +51,7 @@ No production code, DB, service, betting rule or model promotion changed.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: ca7eda1 (coverage audit + label reconciliation + tests, research only)
+Commit: adc75a7 (coverage audit + label reconciliation + tests, research only)
 Remote: git@github.com:abwarren/BLM.git
 Push status: not pushed this session (no explicit push instruction)
 Working tree: other agents' uncommitted files untouched
