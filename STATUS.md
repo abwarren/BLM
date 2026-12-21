@@ -1,3 +1,20 @@
+## 2026-12-21 (latest) — WINDOWS 11 INSTALLED ON SECOND SSD (sdb)
+
+**Trigger:** operator — attach second SSD, partition/install Windows 11 on it.
+
+**Result:** Windows 11 Pro applied to `/dev/sdb4` (NTFS `WINDOWS`, old failed-install
+partition; Ventoy `sdb1`/`sdb2` kept). Applied offline with `wimlib-imagex apply`
+(index 6, 32611 files, 13 GiB, exit 0). Added UEFI entry Boot000A "Windows Boot Manager"
+→ sda2 ESP `\EFI\Microsoft\Boot\bootmgfw.efi`; deleted stale Boot0004/0005; set
+BootOrder `0000,000A,0003`. `/dev/sda` untouched. First boot NOT tested (no reboot).
+Report: `docs/analysis/WINDOWS_INSTALL_SSD_2026-12-21.md`.
+
+**Not automated:** Windows OOBE on first boot; Win11 TPM/SecureBoot checks skipped (offline apply).
+
+**Files changed:** `docs/analysis/WINDOWS_INSTALL_SSD_2026-12-21.md`, `STATUS.md`.
+
+---
+
 ## 2026-12-21 (latest) — PHASE 7: LOCAL-TO-EC2 DATA MIGRATION (DATA VERIFIED, CUTOVER NOT DONE)
 
 **Trigger:** operator directive — PHASE 7 complete local-to-EC2 data migration (7.1–7.7).
