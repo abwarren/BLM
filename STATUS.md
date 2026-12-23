@@ -8,7 +8,8 @@
 - All key SQLite databases passed `quick_check`.
 - Git working tree (123 files) protected in commit `75a89556`; full bundle/tar backup in `/srv/blm/data/backups/git-safe-2026-12-24/`.
 - Local 7B model `blm-expert:latest` verified: 8192 context, about 5.5 GB RAM, 23.3 s cold response, 100% CPU.
-- TCN multi-stage run started on 10,000 games, 8 epochs, 5 cutoffs, low priority. Prediction ledger wired to validation predictions.
+- TCN multi-stage run finished on 10,000 games, 8 epochs, 5 cutoffs. 9,440 prediction ledger rows written. TCN tests 4 passed.
+- TCN band F1 remained below LightGBM/XGBoost; TCN timing MAE was close to LightGBM only at early cutoffs.
 - Report: `docs/analysis/BLM_CPU_INFRASTRUCTURE_READINESS_2026-12-24.md`.
 
 

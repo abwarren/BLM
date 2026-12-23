@@ -7,9 +7,10 @@
 ## M2 — Local 7B model (2026-12-24) — COMPLETE
 - Ollama active. `blm-expert:latest` verified on CPU (8K context, 5.5 GB RAM).
 
-## M3 — TCN and prediction ledger (2026-12-24) — IN PROGRESS
+## M3 — TCN and prediction ledger (2026-12-24) — COMPLETE
 - Multi-stage TCN with prediction ledger wired.
-- 10,000-game CPU run started; results pending.
+- 10,000-game CPU run finished; 9,440 ledger rows; tests 4 passed.
+- Report: docs/analysis/TCN_PHASE9_10000_GAME_RUN_2026-12-24.md.
 
 ## M4 — Live feedback loop and production verification — PENDING
 - Capture live outcomes, evaluate errors, controlled retraining, full tests.
