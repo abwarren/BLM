@@ -33,3 +33,22 @@ Baseline lower bound: **Qwen2.5-0.5B** (already installed) for measuring the min
 4. Only fine-tune if the base model shows a clear gap that training data can close.
 
 No model has been promoted. The 7B remains the active assistant.
+
+
+## Evaluation priority (added 2026-12-23)
+
+Tool execution reliability is more important than conversational intelligence.
+
+The 1B model must reliably:
+- Understand the task.
+- Select the correct tool.
+- Supply valid arguments.
+- Interpret the result.
+- Detect errors.
+- Retry safely.
+- Record what happened.
+- Escalate when uncertain.
+
+Benchmark tasks must score tool selection, argument validity, error detection, retry safety, and escalation. Conversational quality is secondary.
+
+Models without tool-calling support (for example qwen2.5:0.5b) cannot pass this benchmark and must not be promoted, even if they score well on text tasks.
