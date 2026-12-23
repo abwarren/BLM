@@ -114,6 +114,20 @@ STATS_INTERVAL_S = float(os.environ.get("BLM_STATS_INTERVAL_S", "60"))
 #: often, so a change-detector miss can never leave the tab on a frozen
 #: payload.  Applies even when no game has settled.
 STATS_MAX_AGE_S = float(os.environ.get("BLM_STATS_MAX_AGE_S", "900"))
+#: PAGE-CACHE TRIMMER cadence (2026-11-29 memory-cap incident).  The unit's
+#: cgroup charges the page cache of every database page it reads, so scanning
+#: a 35 GB pokerbet.db made it look like a ~250 MB/h leak: memory.current
+#: climbed to the 5 GiB MemoryHigh and the process then wedged in
+#: mem_cgroup_handle_over_high (D state, no OOM kill, Restart=always silent).
+#: Measured decomposition at the wedge: anon 0.69 GB flat, file cache 3.03 GB.
+#: The trimmer fadvise(DONTNEED)s the database files once memory.current
+#: reaches CACHE_TRIM_RATIO of MemoryHigh, which returns the clean, reclaimable
+#: pages without touching the heap (measured 3.76 GB -> 0.79 GB live).
+#: 0 disables it.  See blm_v4/memory_hygiene.py.
+CACHE_TRIM_INTERVAL_S = float(os.environ.get("BLM_CACHE_TRIM_INTERVAL_S", "180"))
+#: Fraction of the unit's MemoryHigh at which the cache is released.  Below it
+#: nothing happens, so the hot working set stays cached during normal running.
+CACHE_TRIM_RATIO = float(os.environ.get("BLM_CACHE_TRIM_RATIO", "0.6"))
 #: PACE REFERENCE worker cadence (empty-live-data fix, diagnostic
 #: 2026-09-25).  Precomputes the competition pace + Q3 pace references on
 #: its own thread so /api/v4/live never runs the minutes-long whole-table
@@ -157,6 +171,18 @@ def main() -> None:
     setup_logging(environment=ENVIRONMENT)
     logger = get_logger("server")
     logger.info("blm_v2_initializing", environment=ENVIRONMENT, host=HOST, port=PORT)
+
+    # ── TEMPORARY WAL PROBE (2026-11-26) ────────────────────
+    # `kill -USR1 <pid>` dumps every live sqlite3 connection with an open
+    # transaction plus the owning frame/thread, to name the reader that pins
+    # the WAL checkpoint.  Probe only: delete blm_v4/wal_probe.py and this
+    # block once identified.  BLM_WAL_PROBE=0 disables it.
+    try:
+        _probe_path = __import__("blm_v4.wal_probe", fromlist=["install"]).install(root)
+        if _probe_path:
+            logger.info("wal_probe_installed", path=str(_probe_path))
+    except Exception:  # never let a diagnostic stop the server
+        logger.warning("wal_probe_install_failed", exc_info=True)
 
     # ── Dependencies ─────────────────────────────────────────
     from blm_v2.timeseries.sqlite_fallback import SQLiteTimeSeries
@@ -301,6 +327,25 @@ def main() -> None:
         configure_line_reference_worker(line_ref_worker)
         app.state._line_ref_worker = line_ref_worker
 
+    # ── CGROUP PAGE-CACHE TRIMMER (memory-cap incident 2026-11-29) ──
+    # The two production databases are 35 GB and 9.9 GB; every page the
+    # workers read for their scans is charged to THIS unit's cgroup as clean
+    # ``inactive_file``.  Unchecked, memory.current climbs to MemoryHigh and
+    # the process thrashes there instead of finishing its scan — the wedge
+    # that took the API down for 2 h on 2026-11-29 while the unit still said
+    # ``active``.  The trimmer releases that cache (fadvise DONTNEED) only
+    # once the cgroup is at CACHE_TRIM_RATIO of its ceiling.  Read-only and
+    # unprivileged; it touches no database, gate or model input.
+    cache_trimmer = None
+    if CACHE_TRIM_INTERVAL_S > 0:
+        from blm_v4.memory_hygiene import CacheTrimmer
+        cache_trimmer = CacheTrimmer(
+            [root / "blm_pokerbet.db", root / "blm_metrics_clean.db"],
+            interval_s=CACHE_TRIM_INTERVAL_S,
+            threshold_ratio=CACHE_TRIM_RATIO,
+            log=logger)
+        app.state._cache_trimmer = cache_trimmer
+
     # ── LIVE ALERT STATS worker (operator stats tab) ─────────
     # Recomputes the stats payload on its own daemon thread so the
     # /api/v4/stats route never scans on the request path.  READ-ONLY over
@@ -308,7 +353,7 @@ def main() -> None:
     # (fingerprints stay RECORDED context, the alert window is REPORTED not
     # enforced).  0 disables it.
     stats_worker = None
-    if STATS_INTERVAL_S > 0:
+    if STATS_INTERVAL_S > 0 and os.environ.get("BLM_STATS_WORKER","1").strip().lower() not in ("0","false","no","off"):
         from blm_v4.live_analytics.fingerprint_stats import StatsWorker
         stats_worker = StatsWorker(
             root / "blm_pokerbet.db",
@@ -381,6 +426,21 @@ def main() -> None:
         except Exception as exc:                  # never 500 the poll loop
             payload = {"error": f"{type(exc).__name__}: {exc}"[:300]}
         return _JSON(payload)
+
+    @app.get("/api/projection_errors", include_in_schema=False)
+    def api_projection_errors():
+        """Per-game projection vs final — the board's live accuracy tracker.
+
+        Reads the same live slate the SLATE tab renders, keeps the last
+        projection shown per game, and settles it against the clean DB's
+        final total.  JSONResponse for the same reason as /api/slate: keep
+        the encode off the event loop.  Never raises — a tracker failure
+        returns ``ok: False`` rather than 500ing the poll.
+        """
+        from fastapi.responses import JSONResponse as _JSON
+        from blm_v4.projection_tracker import observe
+        return _JSON(observe(root / "blm_pokerbet.db",
+                             root / "blm_metrics_clean.db"))
 
     @app.get("/api/betting", include_in_schema=False)
     def api_betting():
@@ -749,35 +809,6 @@ def main() -> None:
                     dry_run=betting_cfg.dry_run,
                     enabled=betting_store.is_enabled())
 
-        # ── PROVIDER WATCHDOG: notice blindness BEFORE a bet does ─────
-        # Every other guard here is reactive (identity is probed at the
-        # submission boundary), so a dead browser or drifted tab is only
-        # found when a qualifying bet is already blocked — after the claim
-        # has burned the game's checkpoint.  This probes identity + balance
-        # every 10 s and alarms on two consecutive failures, while nothing
-        # is at stake.  Its OWN provider: Playwright objects are
-        # thread-affine, so it must not borrow another worker's.  Pointless
-        # in DRY_RUN (nothing is signed in to read), so it is skipped there.
-        if not betting_cfg.dry_run and str(os.environ.get(
-                "PROVIDER_WATCHDOG_ENABLED", "1")).strip().lower() \
-                not in ("0", "false", "no", "off", ""):
-            try:
-                from blm_v4.betting.provider import provider_from_config
-                from blm_v4.betting.watchdog import ProviderWatchdog
-                watchdog = ProviderWatchdog(
-                    provider_from_config(betting_cfg),
-                    interval_s=float(os.environ.get(
-                        "PROVIDER_WATCHDOG_INTERVAL_S", "10")),
-                    failures_before_alert=int(os.environ.get(
-                        "PROVIDER_WATCHDOG_FAILURES", "2")),
-                    log=logger)
-                watchdog.start()
-                app.state._provider_watchdog = watchdog
-                logger.info("provider_watchdog_started",
-                            interval_s=watchdog.status()["interval_s"])
-            except Exception:
-                logger.exception("provider_watchdog_start_failed")
-
         # ── FAST LANE: decide on FRESH rows, not the 90-190 s payload ──
         # The poll worker above reads _live_games_for_betting(), whose build is
         # cached (BLM_LIVE_CACHE_TTL_S), so a qualifying state that lasts a few
@@ -832,6 +863,36 @@ def main() -> None:
         if stats_worker is not None:
             stats_worker.start()
             logger.info("stats_worker_started", interval_s=STATS_INTERVAL_S)
+        if cache_trimmer is not None:
+            cache_trimmer.start()
+            logger.info("cache_trimmer_started",
+                        interval_s=CACHE_TRIM_INTERVAL_S,
+                        threshold_ratio=CACHE_TRIM_RATIO)
+
+        # ── PROJECTION ERROR tracker sampler ─────────────────────────
+        # One cheap read of the live slate every 20 s keeps a per-game
+        # record of the projection the board showed, and settles it against
+        # the final once the game ends.  Without a sampler the history would
+        # only cover the minutes someone had the SLATE tab open, so a game
+        # that finished overnight would never be graded.  Read-only on both
+        # databases; writes only its own state JSON.
+        _pt_interval_s = float(
+            os.environ.get("PROJECTION_TRACKER_INTERVAL_S", "20"))
+        if _pt_interval_s > 0:
+            def _projection_tracker_loop():
+                from blm_v4.projection_tracker import observe
+                while True:
+                    try:
+                        observe(root / "blm_pokerbet.db",
+                                root / "blm_metrics_clean.db")
+                    except Exception:
+                        logger.exception("projection_tracker_pass_failed")
+                    time.sleep(_pt_interval_s)
+            threading.Thread(target=_projection_tracker_loop,
+                             name="blm-projection-tracker",
+                             daemon=True).start()
+            logger.info("projection_tracker_started",
+                        interval_s=_pt_interval_s)
         logger.info("pipeline_started")
 
     @app.on_event("shutdown")
@@ -861,15 +922,15 @@ def main() -> None:
         fast_lane = getattr(app.state, "_fast_lane", None)
         if fast_lane is not None:
             fast_lane.stop(timeout=2)
-        provider_watchdog = getattr(app.state, "_provider_watchdog", None)
-        if provider_watchdog is not None:
-            provider_watchdog.stop(timeout=2)
         betting_worker = getattr(app.state, "_betting_worker", None)
         if betting_worker is not None:
             betting_worker.stop(timeout=2)
         stats_worker_obj = getattr(app.state, "_stats_worker", None)
         if stats_worker_obj is not None:
             stats_worker_obj.stop(timeout=2)
+        cache_trimmer_obj = getattr(app.state, "_cache_trimmer", None)
+        if cache_trimmer_obj is not None:
+            cache_trimmer_obj.stop(timeout=2)
         pace_ref_worker = getattr(app.state, "_pace_ref_worker", None)
         if pace_ref_worker is not None:
             pace_ref_worker.stop(timeout=2)

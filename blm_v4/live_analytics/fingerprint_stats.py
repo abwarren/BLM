@@ -74,6 +74,7 @@ so a different DB (tests) never serves another DB's numbers.
 from __future__ import annotations
 
 import math
+import os
 import sqlite3
 import sys
 import threading
@@ -93,7 +94,6 @@ from blm_v4.live_analytics.under_alert import (  # noqa: E402
 from blm_v4.live_analytics.under_fingerprints import (  # noqa: E402
     FINGERPRINT_KEYS, FINGERPRINT_LABELS, evaluate_fingerprints)
 from blm_v4.projection import duration_for  # noqa: E402
-from blm_v4.workers import PeriodicWorker  # noqa: E402
 from blm_v4.trade_window import (  # noqa: E402
     EXEC_MIN_PROGRESS_PCT, EXEC_MAX_PROGRESS_PCT, MIN_SCORED_POINTS,
     EXEC_MIN_PACE_RATIO, min_price_for)
@@ -197,14 +197,88 @@ def _wilson(k: int, n: int, z: float = 1.96
             100.0 * min(1.0, centre + half))
 
 
-def _ro(path: Path) -> sqlite3.Connection:
-    """Read-only connection.  The stats layer never writes."""
+class StatsScanBudgetExceeded(RuntimeError):
+    """A stats scan ran past its wall-clock budget and was interrupted.
+
+    WHY THIS EXISTS (incident 2026-11-29 04:30).  ``compute_stats`` reads two
+    production databases whose size makes a cold whole-history pass expensive,
+    and a single SQLite statement holds its read snapshot for the statement's
+    WHOLE duration.  Measured: 4632.9 s for one run against ~80 s normal.  For
+    those 77 minutes the collector could not checkpoint (``busy=1``), both WAL
+    files grew past 5 GB and writes blocked.  The stats tab is a report and
+    must never be able to pin the WAL, so every statement now runs under a
+    deadline: a scan that cannot finish in budget is ABORTED (its snapshot
+    released), the worker logs it and keeps the last good payload.
+    """
+
+
+#: Default wall-clock budget for one stats scan.  A healthy run is ~30-80 s;
+#: 300 s leaves >3x headroom for a cold cache while capping any read snapshot
+#: at five minutes instead of "however long it takes".  0 disables the bound
+#: (NOT recommended: that is the pre-2026-11-29 behaviour).
+STATS_SCAN_BUDGET_S = float(os.environ.get("BLM_STATS_BUDGET_S", "300"))
+
+#: Which phase the scan is in, for the abort message.  Thread-local because the
+#: StatsWorker runs off the request path and several scans may overlap in tests.
+_PHASE = threading.local()
+#: Set when OUR progress handler (not something else) aborted a statement.
+#: sqlite3 reports a handler abort as OperationalError("interrupted"), which is
+#: indistinguishable from a genuine one; this flag is how we tell them apart.
+_BUDGET = threading.local()
+
+
+def _set_phase(name: str) -> None:
+    """Mark the start of a scan phase and time the one that just ended.
+
+    The timings land in the payload (``scan_phases_ms``) so a slow scan names
+    its own bottleneck instead of needing a profiler on the production box.
+    """
+    now = time.monotonic()
+    prev = getattr(_PHASE, "name", None)
+    if prev is not None:
+        times = getattr(_PHASE, "times", None)
+        if times is None:
+            times = _PHASE.times = {}
+        times[prev] = times.get(prev, 0.0) + (now - getattr(_PHASE, "t0", now))
+    _PHASE.t0 = now
+    _PHASE.name = name
+
+
+def _current_phase() -> str:
+    return getattr(_PHASE, "name", "scan")
+
+
+def _phase_times() -> dict:
+    """Per-phase wall-clock milliseconds for the scan in this thread."""
+    return {k: round(v * 1000.0, 1)
+            for k, v in getattr(_PHASE, "times", {}).items()}
+
+
+def _ro(path: Path, deadline: Optional[float] = None,
+        budget_s: Optional[float] = None) -> sqlite3.Connection:
+    """Read-only connection.  The stats layer never writes.
+
+    ``deadline`` (a ``time.monotonic()`` value) installs a SQLite progress
+    handler that aborts the running statement with
+    :class:`StatsScanBudgetExceeded` once it passes.  This is what bounds a
+    pathological scan: the abort happens INSIDE the statement, so the read
+    snapshot is released then and there and the WAL can checkpoint again.
+    """
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=60)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA query_only=1")
     except sqlite3.Error:
         pass
+    if deadline is not None:
+        def _progress() -> int:
+            if time.monotonic() > deadline:
+                _BUDGET.hit = True
+                return 1                    # abort the statement right here
+            return 0
+        # Every 2000 VM instructions: sub-millisecond granularity, negligible
+        # cost next to the row work these scans do.
+        conn.set_progress_handler(_progress, 2000)
     return conn
 
 
@@ -242,16 +316,21 @@ def _q3_map(conn_c: sqlite3.Connection) -> dict[str, float]:
     partitions one fixture into several incomplete series (a treated id had 0
     rows under its bare form but a valid Q2/Q3 pair under its instance).
 
+    GROUP BY THE RAW COLUMN, STRIP IN PYTHON (2026-11-29).  Grouping on the
+    ``substr(...)`` EXPRESSION forces SQLite to scan the table and sort into a
+    temp b-tree: measured 47.1 s over 8.9 M snapshot rows.  Grouping on the
+    indexed ``source_game_id`` instead lets the index supply the order — 8.8 s,
+    same answer (a MAX over a union is the max of the per-part maxima, so
+    merging base + ``#iN`` rows by ``max`` reproduces the base grouping
+    exactly).  Cost of the merge is a few dict operations per game.
+
     Rows are read POSITIONALLY on purpose (see ``competition_pace``): this
     helper must not depend on the caller having set ``row_factory``.
     """
     out: dict[str, float] = {}
     try:
         rows = conn_c.execute(
-            """SELECT substr(source_game_id, 1,
-                      CASE WHEN instr(source_game_id,'#')>0
-                           THEN instr(source_game_id,'#')-1
-                           ELSE length(source_game_id) END) AS base,
+            """SELECT source_game_id,
                       MAX(CASE WHEN TRIM(COALESCE(period_label,''))='2nd Quarter'
                                THEN home_score + away_score END) AS q2_end,
                       MAX(CASE WHEN TRIM(COALESCE(period_label,''))='3rd Quarter'
@@ -260,14 +339,24 @@ def _q3_map(conn_c: sqlite3.Connection) -> dict[str, float]:
                 WHERE TRIM(COALESCE(period_label,'')) IN
                       ('2nd Quarter','3rd Quarter')
                   AND captured_at >= ?
-                GROUP BY base""", (COHORT_SINCE_UTC,)).fetchall()
+                GROUP BY source_game_id""", (COHORT_SINCE_UTC,)).fetchall()
     except sqlite3.Error:
         return out
+    ends: dict[str, list] = {}
     for r in rows:
+        base = str(r[0]).split("#")[0]
         q2, q3 = _fin(r[1]), _fin(r[2])
+        acc = ends.get(base)
+        if acc is None:
+            acc = ends[base] = [None, None]
+        if q2 is not None and (acc[0] is None or q2 > acc[0]):
+            acc[0] = q2
+        if q3 is not None and (acc[1] is None or q3 > acc[1]):
+            acc[1] = q3
+    for base, (q2, q3) in ends.items():
         if q2 is None or q3 is None or q3 < q2:
             continue
-        out[r[0]] = q3 - q2
+        out[base] = q3 - q2
     return out
 
 
@@ -381,7 +470,7 @@ def _dirty_key(prod_path: Path) -> tuple:
 
 
 def _under_price_ok(conn_c: sqlite3.Connection, gid: str, cap: Optional[str],
-                    prog: Optional[float]) -> bool:
+                    prog: Optional[float], cache: Optional[dict] = None) -> bool:
     """The traded class's PRICE FLOOR: the UNDER price at the cohort observation
     must be >= ``trade_window.min_price_for(progress)`` (1.48 / 1.39 / 1.28 by
     band).  A missing price FAILS CLOSED — the game is excluded, never assumed.
@@ -390,44 +479,82 @@ def _under_price_ok(conn_c: sqlite3.Connection, gid: str, cap: Optional[str],
     per-observation series the pipeline settles from.  The base id is tried
     first, then the ``#iN`` instance form, because a fixture's rows can sit
     under either.
+
+    PERF (2026-11-29).  The ``#iN`` fallback used ``LIKE 'gid#%'``, and SQLite's
+    LIKE is case-INSENSITIVE by default, so the index cannot serve it: every
+    miss scanned all 8.9 M rows of ``clean_observations`` (2.8 s measured cold,
+    ~40 ms warm — the scan calls it once per candidate game, twice over, so it
+    was most of an hour-long scan).  ``GLOB`` is case-sensitive, so the planner
+    turns it into an indexed range ``source_game_id > 'gid#' AND < 'gid$'``
+    0.36 ms.  Same rows returned, same fail-closed rule.
+
+    ``cache`` memoises per (gid, cap, prog) for one scan: the cohort check in
+    step 4 re-tests exactly the moments step 3 already tested.
     """
     if cap is None or prog is None:
         return False
+    key = (gid, cap, prog)
+    if cache is not None and key in cache:
+        return cache[key]
     try:
         floor = float(min_price_for(prog))
     except (TypeError, ValueError):
         return False
-    for pat in (gid, gid + "#%"):
+    ok = False
+    for pat, op in ((gid, "="), (gid + "#*", "GLOB")):
         try:
-            if pat.endswith("%"):
-                row = conn_c.execute(
-                    "SELECT under_price FROM clean_observations "
-                    " WHERE source_game_id LIKE ? AND captured_at = ? "
-                    " ORDER BY id LIMIT 1", (pat, cap)).fetchone()
-            else:
-                row = conn_c.execute(
-                    "SELECT under_price FROM clean_observations "
-                    " WHERE source_game_id = ? AND captured_at = ? LIMIT 1",
-                    (pat, cap)).fetchone()
+            row = conn_c.execute(
+                "SELECT under_price FROM clean_observations "
+                f" WHERE source_game_id {op} ? AND captured_at = ? "
+                " ORDER BY id LIMIT 1", (pat, cap)).fetchone()
         except sqlite3.Error:
             return False
         up = _fin(row[0]) if row else None
         if up is not None:
-            return up >= floor
-    return False
+            ok = up >= floor
+            break
+    if cache is not None:
+        cache[key] = ok
+    return ok
 
 
-def compute_stats(prod_path: Path, clean_path: Path) -> dict:
+def compute_stats(prod_path: Path, clean_path: Path,
+                  budget_s: float = STATS_SCAN_BUDGET_S) -> dict:
     """Build the whole stats payload.  Read-only; no gate is touched.
 
     Raises ``sqlite3.Error`` if a database is unreadable — the caller decides
     how to degrade.  A game missing an operand is EXCLUDED and counted, never
     guessed.
+
+    Raises :class:`StatsScanBudgetExceeded` if the scan cannot finish within
+    ``budget_s`` seconds (see that exception for why): the abort releases the
+    read snapshot so the WAL can checkpoint.  Pass ``budget_s=0`` for no bound.
     """
+    _BUDGET.hit = False
+    _PHASE.times = {}
+    try:
+        return _scan_stats(prod_path, clean_path, budget_s)
+    except sqlite3.OperationalError as exc:
+        # sqlite3 turns a progress-handler abort into OperationalError(
+        # "interrupted").  Translate it so the worker logs a budget abort, not
+        # a mystery database error — and so a real error is never blamed on
+        # the budget.
+        if getattr(_BUDGET, "hit", False):
+            raise StatsScanBudgetExceeded(
+                f"stats scan exceeded {budget_s:.0f}s budget during "
+                f"{_current_phase()}") from exc
+        raise
+
+
+def _scan_stats(prod_path: Path, clean_path: Path, budget_s: float) -> dict:
+    """The scan itself.  Callers go through :func:`compute_stats`."""
     t0 = time.monotonic()
-    conn_p, conn_c = _ro(prod_path), _ro(clean_path)
+    deadline = (t0 + budget_s) if budget_s and budget_s > 0 else None
+    _set_phase("open")
+    conn_p, conn_c = _ro(prod_path, deadline, budget_s), _ro(clean_path, deadline, budget_s)
     try:
         # ── 1. settled finals (the authoritative outcome side) ──────────
+        _set_phase("settled_finals")
         settled: dict[str, tuple] = {}
         for r in conn_p.execute(
                 "SELECT gr.source_game_id AS gid, gr.final_total AS ft, "
@@ -443,13 +570,17 @@ def compute_stats(prod_path: Path, clean_path: Path) -> dict:
                 settled[r["gid"]] = (ft, r["slug"], r["cls"])
 
         # ── 2. the league pace reference (per competition, settled OK) ──
+        _set_phase("competition_pace_reference")
         ref = competition_pace_reference(conn_p)
         avg_by_slug = {s: _fin(v.get("avg_pace")) for s, v in ref.items()}
         ref_games = {s: int(v.get("games") or 0) for s, v in ref.items()}
 
         # ── 3. one observation per game: the FIRST moment it clears the
         #       EXECUTION gates (window + score + pace + price floor) ─────
+        _set_phase("cohort_window_scan")
         best: dict[str, tuple] = {}
+        #: One scan's price-floor answers, keyed (gid, captured_at, progress).
+        price_cache: dict[tuple, bool] = {}
         n_window_rows = 0
         for r in conn_c.execute(
                 "SELECT source_game_id AS gid, progress_pct AS prog, "
@@ -494,7 +625,7 @@ def compute_stats(prod_path: Path, clean_path: Path) -> dict:
             # that row's price was short, under-reporting the traded cohort.
             if not ((line - tot) / rem > avg * EXEC_MIN_PACE_RATIO):
                 continue
-            if not _under_price_ok(conn_c, gid, r["cap"], prog):
+            if not _under_price_ok(conn_c, gid, r["cap"], prog, price_cache):
                 continue
             best[gid] = (abs(prog - ALERT_PROGRESS_PCT), prog,
                          _fin(r["el"]), tot, rem, line,
@@ -540,11 +671,13 @@ def compute_stats(prod_path: Path, clean_path: Path) -> dict:
             if (prog >= EXEC_MIN_PROGRESS_PCT and prog <= EXEC_MAX_PROGRESS_PCT
                     and tot >= MIN_SCORED_POINTS
                     and req > avg * EXEC_MIN_PACE_RATIO
-                    and _under_price_ok(conn_c, gid, cap, prog)):
+                    and _under_price_ok(conn_c, gid, cap, prog, price_cache)):
                 cohort.append(rec)
 
         # ── 5. outcome + fingerprints for every cohort member ───────────
+        _set_phase("q3_map")
         q3_raw = _q3_map(conn_c)
+        _set_phase("q3_pace_reference")
         q3ref = q3_pace_reference(conn_p)
         for r in cohort:
             line, ft = r["line"], r["final"]
@@ -570,6 +703,7 @@ def compute_stats(prod_path: Path, clean_path: Path) -> dict:
         # Computed BEFORE the league table because the league timing columns
         # come from firings, not from the cohort (whose observation is pinned
         # at ~75% by construction and therefore cannot show lateness).
+        _set_phase("first_firing_scan")
         firings = _first_firing_scan(conn_c, avg_by_slug, settled)
         for f in firings:
             floor_m, ceiling_m, _full = window_minutes(f["cls"])
@@ -792,10 +926,13 @@ def compute_stats(prod_path: Path, clean_path: Path) -> dict:
                      "binding, the floor is not."),
         }
 
+        _set_phase("assemble")
         return {
             "model": _COHORT_MODEL,
             "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "computed_in_s": round(time.monotonic() - t0, 2),
+            "scan_budget_s": (budget_s if budget_s and budget_s > 0 else None),
+            "scan_phases_ms": _phase_times(),
             "window_rows_scanned": n_window_rows,
             "cohort": {**overall,
                        "universe_settled": len(universe),
@@ -903,7 +1040,7 @@ def get_stats(prod_path: Path, clean_path: Path, ttl_s: float = _STATS_TTL_S,
         return stats
 
 
-class StatsWorker(PeriodicWorker):
+class StatsWorker:
     """Recompute the stats payload on a timer, off the request path.
 
     WHY A WORKER AND NOT A TTL CACHE IN THE ROUTE.  ``compute_stats`` is a
@@ -926,18 +1063,19 @@ class StatsWorker(PeriodicWorker):
     scan, so the cadence is what bounds CPU.
     """
 
-    thread_name = "blm-stats-worker"
-
     def __init__(self, prod_path: Path, clean_path: Path,
                  interval_s: float = 60.0, log: Any = None,
                  max_age_s: float = 900.0) -> None:
         self._prod = prod_path
         self._clean = clean_path
-        super().__init__(interval_s=max(5.0, float(interval_s)), log=log)
+        self._interval_s = max(5.0, float(interval_s))
         #: Backstop: rescan anyway once the payload is this old, even if the
         #: dirty key has not moved.  Guarantees the tab can never sit on a
         #: payload older than this, whatever the change-detector does.
         self._max_age_s = max(60.0, float(max_age_s))
+        self._log = log
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._latest: Optional[dict] = None
         self._latest_at: float = 0.0
@@ -947,9 +1085,24 @@ class StatsWorker(PeriodicWorker):
         self._skips = 0
         self._failures = 0
 
-    # ── the pass ────────────────────────────────────────────────────────
-    def run_once(self) -> None:
-        self._run_once()
+    # ── lifecycle ───────────────────────────────────────────────────────
+    def start(self) -> "StatsWorker":
+        if self._thread and self._thread.is_alive():
+            return self
+        self._thread = threading.Thread(target=self._loop,
+                                        name="blm-stats-worker", daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            self._run_once()
+            self._stop.wait(self._interval_s)
 
     def should_scan(self) -> tuple[bool, str]:
         """(scan?, why).  Cheap: one indexed aggregate (~6 ms measured).

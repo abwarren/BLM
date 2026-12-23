@@ -302,6 +302,22 @@ def reliability_bins(ps: list[float], ys: list[int]) -> list[dict]:
     return out
 
 
+def _metrics_for(pairs: list[tuple[float, int]]) -> dict[str, Any]:
+    """Checkpoint-weighted metrics (each row one vote)."""
+    if not pairs:
+        return {"n": 0}
+    ps = [p for p, _ in pairs]
+    ys = [y for _, y in pairs]
+    return {
+        "n": len(pairs),
+        "brier": brier(ps, ys),
+        "log_loss": log_loss(ps, ys),
+        "base_rate": round(sum(ys) / len(ys), 3),
+        "reliability_bins": reliability_bins(ps, ys),
+        "calibration": calibration_slope_intercept(ps, ys),
+    }
+
+
 # ── dataset construction (read-only) ───────────────────────────────────
 LOAD_SQL = """
 SELECT cm.source_game_id, cm.classification, cm.checkpoint_pct,

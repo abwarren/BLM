@@ -31,13 +31,13 @@ from blm_v4.betting.provider import (
     ProviderUnavailable,
 )
 from blm_v4.betting.account_guard import verify_account
+from blm_v4.betting import identity_watch
 from blm_v4.betting import revalidate as _reval
 from blm_v4.betting.store import BettingStore
 from blm_v4.betting import command as _command
 from blm_v4.betting import ladder as _ladder
 from blm_v4.betting import settlement as _settlement
 from blm_v4.betting import stake as _stake
-from blm_v4.util import finite_float as _finite
 from blm_v4.trade_window import (EXEC_MIN_PROGRESS_PCT,
                                  execution_window_reason, score_reason,
                                  exec_price_reason)
@@ -51,17 +51,15 @@ STATUS_FAILED = "FAILED"
 STATUS_CANCELLED = "CANCELLED"
 STATUS_UNKNOWN = "UNKNOWN"
 
-#: Refusals that are provably MONEY-FREE and transient: the browser could not
-#: be seen at all, or the transport could not be reached.  A claim burned by
-#: one of these is re-opened by the store (same row, fresh quote) instead of
-#: costing the game its checkpoint.  Kill switch, limits, ambiguity and a
-#: bookmaker rejection are deliberately NOT here — those stay terminal.
-TRANSIENT_CLAIM_BLOCKS = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE")
 
-#: How many times ONE idempotency key may be claimed (first claim included).
-#: Bounded so a permanently blind browser cannot loop on a checkpoint all
-#: night — it pays 3 attempts, then the key is terminal again.
-CLAIM_ATTEMPTS_MAX = 3
+def _finite(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
 
 
 def _alert_age_s(game: dict) -> Optional[float]:
@@ -84,17 +82,12 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
              enabled: bool, unit_price: Optional[float],
              stats: dict, claim: bool = True,
              game_enabled: bool = True,
-             balance: Optional[float] = None,
-             provider=None) -> dict:
+             balance: Optional[float] = None) -> dict:
     """Evaluate ONE game's payload as a potential execution candidate.
 
     Returns ``{"decision": "EXECUTE"|"NO_BET"|"WOULD_BET", "reason":
     ..., "candidate": {...}|None}``.  In DRY_RUN a passing evaluation is
     reported as ``WOULD_BET`` (§11) with the full would-be stake.
-
-    ``provider`` (optional) enables the PRE-CLAIM account identity probe: the
-    claim is the one thing in this function that is not undone on refusal, so
-    the identity is checked BEFORE it is taken.  See step 9b.
     """
     ik = None
     # ── 1. the kill switch (persisted; OFF unless explicitly enabled) ──
@@ -219,7 +212,12 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
     # returns to rung 1, and at the chosen depth a win banks the cycle.
     # The rung is DERIVED from settlements (blm_v4.betting.settlement), never
     # stored, so a restart cannot resume on a stale rung.
-    # OFF (depth 0) keeps the original contract exactly: one unit maximum.
+    #
+    # NO FIXED UNIT CEILING (operator ruling 2026-11-26): "1 unit" is the
+    # variable amount (unit_price), not a maximum.  Ladder rungs and cohort
+    # overlays may both carry more than one unit; the binding bounds are the
+    # money limits below — cfg.max_stake_per_bet (R2 000), the daily count,
+    # the optional daily exposure and the account balance.
     ladder_depth = 0
     try:
         ladder_depth = _ladder.depth(store.get_config("ladder_wins", "0"))
@@ -234,8 +232,37 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
         units = _ladder.stake_units(rung, units)
         if units != units or units <= 0:      # NaN / non-positive
             return _no("ladder_stake_invalid", ik)
-    elif units > 1.0:
-        return _no("ONE_UNIT_MAXIMUM", ik)
+    # ── 6c. BET CLASS (operator directive 2026-11-26) ─────────────────
+    # The bracket multiplies the BASE unit; the class bounds the stake.  A
+    # NO_BET verdict is the break-even floor — the cohort does not beat this
+    # price, so there is no stake at which the bet is correct.  A ladder rung
+    # stays authoritative (a progression already sizes the stake); class
+    # staking is flat-only.
+    _tc = game.get("trade_class") or {}
+    if not _tc:
+        # ONE resolver: a payload from the poll worker (or the manual path) gets the
+        # same class the lane computed, instead of silently booking 1u
+        try:
+            from . import classes as _classes
+            _cfg = _classes.config_from(lambda k: store.get_config(k, ""))
+            _perfs = {}
+            for _code in ((game.get("trade_cohort") or {}).get("codes") or ()):
+                _p = store.class_perf_latest(_code, _cfg.get("bet_class_basis", "marginal"))
+                if not _p or not _p.get("n"):
+                    _p = store.class_perf_latest(_code, "archive") or _p
+                _perfs[_code] = _p
+            _tc = _classes.for_game(game=game, perfs_by_code=_perfs,
+                                    price=game.get("market", {}).get("under_odds"),
+                                    cfg=_cfg)
+        except Exception:
+            _tc = {}
+    if _tc.get("bet_class") == "NO_BET":
+        return _no(_tc.get("refusal") or "class_floor_no_bet", ik)
+    _mult = _finite(_tc.get("units"))
+    if _tc.get("enabled") and _mult is not None and _mult > 0 and not ladder_depth:
+        units = round(units * _mult, 4)
+        if units != units or units <= 0:
+            return _no("stake_units_invalid", ik)
     stake_amount = round(unit_price * units, 2)
     # ── R5 (operator directive 2026-10-06): if the account BALANCE is below
     #    one unit, stake the WHOLE balance instead of the unit.
@@ -299,34 +326,22 @@ def evaluate(game: dict, *, cfg: BettingConfig, store: BettingStore,
         "unit_limit": unit_price,
         "status": STATUS_PENDING,
     }
-    # ── 9b. ACCOUNT IDENTITY, BEFORE the claim (2026-11-23) ──────────
-    # Measured in production: two ACCOUNT_MISMATCH blocks, each 86 ms after
-    # its claim, from ONE DOM read taken while the page was mid-render.  The
-    # claim is keyed on ``game|checkpoint|alert`` and is terminal once taken
-    # (no path reopens a BLOCKED row), so a blind read did not merely refuse
-    # the bet — it BURNED that game's checkpoint for the rest of the match.
-    #
-    # Probing here means a transient blindness costs one 5 s pass, not a
-    # game.  execute() STILL re-checks at the submission boundary (an earlier
-    # check cannot authorise a later provider call), and that check stays the
-    # authority on whether money moves; this one only decides whether the
-    # slot is worth taking.  Without a provider the step is skipped, so
-    # read-only callers (the /state preview) are unchanged.
-    if claim and provider is not None:
-        try:
-            _blind = verify_account(provider)
-        except Exception as e:  # noqa: BLE001 — unprovable is NOT a pass
-            _blind = f"identity probe raised: {str(e)[:120]}"
-        if _blind:
-            return _no("account_unverified", ik)
     if claim:
-        claimed, existing = store.claim(
-            rec, reclaimable=TRANSIENT_CLAIM_BLOCKS,
-            max_attempts=CLAIM_ATTEMPTS_MAX)
+        claimed, existing = store.claim(rec)
         if not claimed:
             return {"decision": "NO_BET", "reason": "duplicate_execution",
                     "idempotency_key": ik, "existing": existing,
                     "candidate": None}
+        # ADOPT THE ROW THE STORE ACTUALLY CLAIMED.  A transiently-BLOCKED
+        # claim is re-claimed under its OWN identity (``<key>#rc<N>`` with a
+        # fresh execution_id) and that row is what the store returns; keeping
+        # the pre-claim id here made every write below land on the original
+        # BLOCKED row while the row that carried the attempt sat PENDING
+        # forever (observed 2026-11-24: 76 orphaned PENDING rows, and the
+        # blocked row's resolved_at kept advancing as if it had been retried).
+        if isinstance(existing, dict):
+            execution_id = existing.get("execution_id") or execution_id
+            ik = existing.get("idempotency_key") or ik
         store.audit(
         "claimed", idempotency_key=ik, execution_id=execution_id,
         reason="all ten conditions satisfied",
@@ -422,6 +437,23 @@ def execute(candidate: dict, *, cfg: BettingConfig, store: BettingStore,
     # without account identity (DryRunProvider) are exempt by design —
     # there is no real submission to mis-bind.
     mismatch = verify_account(provider)
+    # A fail-closed guard that refuses silently is indistinguishable from a
+    # switch nobody turned on (2026-11-25: 53 refusals, nine hours, no bet, no
+    # log line).  Watch the guard so an unprovable account is LOUD and audited
+    # once per episode — the refusal itself is unchanged.
+    if identity_watch.observe(
+            required=bool(getattr(provider, "requires_account_identity",
+                                  False)),
+            reason=mismatch):
+        store.audit("identity_stall", idempotency_key=ik,
+                    execution_id=execution_id,
+                    reason=(mismatch or "")[:300],
+                    details={"guard": "account_identity",
+                             "result": "BLOCKED",
+                             "kind": identity_watch.snapshot()["state"],
+                             "note": "autobet is armed but cannot prove the "
+                                     "signed-in account; every candidate "
+                                     "is refused until the read recovers"})
     if mismatch:
         store.update_status(execution_id, "BLOCKED",
                             error_code="ACCOUNT_MISMATCH",
@@ -532,13 +564,9 @@ def execute(candidate: dict, *, cfg: BettingConfig, store: BettingStore,
                          "provider_ref": result.get("provider_ref"),
                          "price_requested": requested_price,
                          "price_accepted": accepted_price,
-                         "price_drift": drift,
-                         # per-attempt stage latencies (ms) — without these a
-                         # miss cannot be told apart from a slow DOM wait
-                         "timings": result.get("timings")})
+                         "price_drift": drift})
     return {"status": status, "provider_ref": result.get("provider_ref"),
-            "price": accepted_price,
-            "timings": result.get("timings")}
+            "price": accepted_price}
 
 
 def _no(reason: str, ik: Optional[str]) -> dict:

@@ -42,6 +42,22 @@
            line. OFF = the guardrail is bypassed; every other gate still applies. -->
       <button class="ab-stop" id="abHeat" type="button" disabled
               title="MARKET-HEAT guardrail — ON pauses every arming while ≥45% of recent settled games finish OVER the line. Click to toggle.">HEAT: --</button>
+      <!-- COHORT OVERLAYS: four independent toggles, each with its own unit
+           size. STRENGTH (incumbent gate) is ALWAYS ON; these only tag a
+           game that already passed it with a stronger label + stake.
+           Strongest match wins: Z2+TC-X > Z2+ > Z1+ > TC-X.
+           Persisted in betting_config + audited; a flip never places a bet. -->
+      <span class="ab-top-sep" aria-hidden="true">|</span>
+      <span class="ab-top-unit-wrap" id="abCohortWrap">
+        <label class="ab-top-unit" title="Optional cohort overlays — each toggle and unit size is independent">COHORT:</label>
+        <span class="ab-top-input cohort-layers">
+          <label class="cohort-layer" title="Z &gt; 1, 1 unit"><input type="checkbox" class="cohort-toggle" data-layer="Z1" disabled><span>Z1+</span><input type="number" class="cohort-units" data-layer="Z1" min="0.1" step="0.5" value="1" disabled aria-label="Z1+ units"></label>
+          <label class="cohort-layer" title="Z &gt; 2, 2 units"><input type="checkbox" class="cohort-toggle" data-layer="Z2" disabled><span>Z2+</span><input type="number" class="cohort-units" data-layer="Z2" min="0.1" step="0.5" value="2" disabled aria-label="Z2+ units"></label>
+          <label class="cohort-layer" title="Z &gt; 2 AND pace &gt; 1.16, 3 units"><input type="checkbox" class="cohort-toggle" data-layer="Z2TCX" disabled><span>Z2+TC-X</span><input type="number" class="cohort-units" data-layer="Z2TCX" min="0.1" step="0.5" value="3" disabled aria-label="Z2+TC-X units"></label>
+          <label class="cohort-layer" title="Pace &gt; 1.16, 1 unit"><input type="checkbox" class="cohort-toggle" data-layer="TCX" disabled><span>TC-X</span><input type="number" class="cohort-units" data-layer="TCX" min="0.1" step="0.5" value="1" disabled aria-label="TC-X units"></label>
+        </span>
+        <span class="ab-top-cur" id="abCohortState" title="z master layer state">--</span>
+      </span>
       <span class="ab-top-sep" aria-hidden="true">|</span>
       <span class="ab-top-unit-wrap">
         <label class="ab-top-unit" for="abUnitPrice">UNIT:</label>
@@ -250,6 +266,17 @@
       <div class="ab-grid">
         <div class="ab-settings">
           <div class="ab-note muted" id="abLimitsNote">limits: --</div>
+          <div class="ab-mode">
+            <span class="ab-state-label">COHORT MODE</span>
+            <button type="button" class="ab-mode-btn" data-cohort-mode="STRENGTH">STRENGTH</button>
+            <button type="button" class="ab-mode-btn" data-cohort-mode="BOTH">BOTH</button>
+            <button type="button" class="ab-mode-btn" data-cohort-mode="Z_ONLY">Z ONLY</button>
+            <span class="muted" id="abModeState">--</span>
+          </div>
+          <div class="ab-restart">
+            <button id="abRestart" type="button">&#8635; RESTART SERVER</button>
+            <span class="muted" id="abRestartState"></span>
+          </div>
           <div class="ab-note muted">stake = unit price × 1 unit · server-side limits cannot be raised from this page</div>
         </div>
         <div class="ab-today">
@@ -565,11 +592,35 @@
           <tr><td>TC-W</td><td>WIDE</td><td>&gt;1.00</td><td>&ge;&minus;0.50</td><td>&ge;1.60</td><td>the live gate — everything the engine will take, ~88/day</td></tr>
           <tr><td>TC-D</td><td>DEEP</td><td>&gt;1.00</td><td>&ge;0.50</td><td>&ge;1.60</td><td>shortfall route: half a point/min under the required rate</td></tr>
           <tr><td>TC-C+</td><td>CORE+</td><td>&gt;1.04</td><td>&ge;0.25</td><td>&ge;1.80</td><td>CORE pace + shortfall + a price floor</td></tr>
+          <tr><td>TC-Z</td><td>ZONE</td><td>&gt;1.04</td><td>&ge;&minus;0.50</td><td>&ge;1.60</td><td>z &ge; 2.0 (fair-vs-real deviation) in band 75&ndash;92 — side route, added 2026-11-26</td></tr>
+        </tbody>
+      </table>
+      <h4>Bet classes &mdash; what the stake is sized on</h4>
+      <table class="cohort-table">
+        <thead>
+          <tr><th>Class</th><th>Stake</th><th>Rule (measured, not asserted)</th><th>Who is in it today</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>PREMIUM+</td><td>3.5 u</td><td>two cohorts that EACH measure PREMIUM</td><td>none &mdash; only TC-X measures PREMIUM</td></tr>
+          <tr><td>PREMIUM</td><td>2.5 u</td><td>win rate &ge; 85 % with &ge; 100 settled bets</td><td>TC-X (88.9 %, n=117)</td></tr>
+          <tr><td>STANDARD</td><td>2.0 u</td><td>win rate &ge; 70 % with &ge; 100 settled bets</td><td>none</td></tr>
+          <tr><td>BASE</td><td>1.0 u</td><td>everything else that clears the price floor</td><td>TC-E, TC-S, TC-C+, TC-C, TC-Z (sample floor)</td></tr>
+          <tr><td>NO_BET</td><td>0</td><td>the cohort does not beat 100/price, or clears no cohort at all</td><td>TC-S at any price &le; 1.72</td></tr>
         </tbody>
       </table>
       <p class="muted">
+        Two floors keep the label honest. A <strong>100-bet sample floor</strong>: a 30-bet cell at
+        97 % is BASE, never PREMIUM. A <strong>break-even floor</strong>: a cohort that loses to its
+        own price is not bet at any stake. Rates come from the settled ledger on the
+        <strong>marginal</strong> basis &mdash; each game credited to the strictest cohort it clears, so a
+        rung cannot inherit a stricter rung&rsquo;s wins.
+      </p>
+      <p class="muted">
         Every cohort also requires progress 75&ndash;92 %, scored points &ge; 70, and excludes the
         Cyber 2K26 simulated feed (the line-move leg is OFF).
+        <strong>Note:</strong> the engine&rsquo;s execution band is wider than the cohort band &mdash;
+        <code>TRADE_MIN_PROGRESS_PCT=60</code>, so games from 60&nbsp;% are admitted and labelled;
+        only 75&ndash;92&nbsp;% is what the cohorts above were measured on.
         <strong>pace</strong> = required pts/min &divide; league-average pace (strict &gt;) &middot;
         <strong>shortfall</strong> = required &minus; actual pts/min (&ge;) &middot;
         <strong>price</strong> = UNDER price floor (&ge;).

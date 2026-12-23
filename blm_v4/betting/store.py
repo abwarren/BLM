@@ -20,11 +20,29 @@ authority (``BETTING_DRY_RUN``, risk limits) lives above it.
 """
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
+
+
+class _ClosingConnection(sqlite3.Connection):
+    """A connection that is RELEASED when used as a context manager.
+
+    ``with sqlite3.connect(...) as c`` commits (or rolls back) but never
+    closes, so every ``with self._conn() as c`` leaked one file descriptor
+    per call (observed live 2026-11-26: 852 fds against LimitNOFILE=1024).
+    Transaction semantics are unchanged; the connection is now also closed.
+    """
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS betting_config (
@@ -63,11 +81,6 @@ CREATE TABLE IF NOT EXISTS bet_executions (
     submitted_at_utc    TEXT,
     resolved_at_utc     TEXT,
     day_utc             TEXT NOT NULL,
-    -- how many times this idempotency key has been CLAIMED.  The first claim
-    -- is 1; a bounded re-claim of a transient, money-free refusal increments
-    -- it.  Once it reaches the cap the key is terminal again, so a
-    -- permanently blind browser cannot loop on one checkpoint all night.
-    claim_attempts      INTEGER NOT NULL DEFAULT 0,
     created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
@@ -148,6 +161,36 @@ CREATE TABLE IF NOT EXISTS bet_candidates (
 
 CREATE INDEX IF NOT EXISTS idx_bet_candidates_day
     ON bet_candidates(day_utc, id DESC);
+
+CREATE TABLE IF NOT EXISTS cohort_perf (
+    cohort_code       TEXT NOT NULL,
+    basis             TEXT NOT NULL,
+    window_start      TEXT NOT NULL,
+    window_end        TEXT NOT NULL,
+    n                 INTEGER NOT NULL,
+    wins              INTEGER NOT NULL,
+    wr                REAL,
+    wr_lb             REAL,
+    roi               REAL,
+    bracket           TEXT,
+    units             REAL,
+    computed_at       TEXT NOT NULL,
+    PRIMARY KEY (cohort_code, basis, window_start)
+);
+
+CREATE TABLE IF NOT EXISTS bet_class_ledger (
+    game_id           TEXT NOT NULL,
+    checkpoint        TEXT NOT NULL DEFAULT '',
+    cohort_code       TEXT,
+    bet_class         TEXT,
+    units             REAL,
+    price             REAL,
+    line              REAL,
+    final_total       REAL,
+    verdict           TEXT,
+    settled_at_utc    TEXT,
+    PRIMARY KEY (game_id, checkpoint)
+);
 """
 
 # Kill-switch keys (betting_config).  Anything absent/corrupt reads OFF.
@@ -159,11 +202,6 @@ _STATUSES = ("PENDING", "WOULD_BET", "SUBMITTING", "SUBMITTED",
              "RECONCILING", "EXPIRED", "FAILED", "CANCELLED")
 _TERMINAL_STATUSES = {"WOULD_BET", "ACCEPTED", "REJECTED", "BLOCKED",
                       "EXPIRED", "FAILED", "CANCELLED"}
-
-#: Refusals that carry NO money risk and may be re-claimed (bounded).  A
-#: kill switch, a daily limit, an exposure cap and an ambiguous submit are
-#: deliberately absent: those are terminal by operator rule.
-_PRE_SUBMIT_REFUSAL_CODES = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE")
 
 
 def _now() -> str:
@@ -186,6 +224,7 @@ class BettingStore:
         with self._conn() as c:
             c.executescript(SCHEMA)
             self._ensure_execution_columns(c)
+            self._ensure_candidate_columns(c)
 
     @staticmethod
     def _ensure_execution_columns(c: sqlite3.Connection) -> None:
@@ -200,14 +239,53 @@ class BettingStore:
             "rejection_reason": "TEXT",
             "execution_state": "TEXT",
             "elapsed_ms": "INTEGER",
-            "claim_attempts": "INTEGER NOT NULL DEFAULT 0",
         }
         for name, decl in additions.items():
             if name not in existing:
                 c.execute(f"ALTER TABLE bet_executions ADD COLUMN {name} {decl}")
 
+    @staticmethod
+    def _ensure_candidate_columns(c: sqlite3.Connection) -> None:
+        """Additive migration for the bet-class columns; never rebuilds data.
+
+        The bracket columns are nullable on purpose: a row written before this
+        change (or by a path that never resolved a cohort) reads as "unclassified",
+        and the executor treats an absent class as the pre-existing one-unit
+        contract rather than inventing a multiplier.
+        """
+        existing = {r["name"] for r in c.execute(
+            "PRAGMA table_info(bet_candidates)").fetchall()}
+        additions = {
+            "cohort_code": "TEXT",
+            "bet_class": "TEXT",
+            "class_units": "REAL",
+            "class_basis": "TEXT",
+            "class_n": "INTEGER",
+            "class_wr": "REAL",
+            "class_wr_lb": "REAL",
+            "class_floor_wr": "REAL",
+            "class_refusal": "TEXT",
+            "class_window_start": "TEXT",
+            "class_window_end": "TEXT",
+            "z_score": "REAL",
+            # provenance: which z this row was graded on.  Without it a copied
+            # or degenerate value is indistinguishable from a measurement
+            # (1,413 rows carried 4.988 and z_source was empty).
+            "z_source": "TEXT",
+            "z_band": "TEXT",
+            "class_hits": "TEXT",
+        }
+        for name, decl in additions.items():
+            if name not in existing:
+                c.execute(f"ALTER TABLE bet_candidates ADD COLUMN {name} {decl}")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_bet_candidates_class "
+                  "ON bet_candidates(bet_class, day_utc)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_bet_candidates_cohort "
+                  "ON bet_candidates(cohort_code, at_utc)")
+
     def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=30)
+        conn = sqlite3.connect(self.db_path, timeout=30,
+                               factory=_ClosingConnection)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=30000")
@@ -271,51 +349,66 @@ class BettingStore:
                 (str(game_id),)).fetchone()
         return row is not None
 
+    def account_mismatch_today(self) -> int:
+        """Claims refused TODAY by the identity guard (``ACCOUNT_MISMATCH``).
+
+        A transient empty identity read blocks a perfectly good bet and burns
+        that checkpoint's claim, so this count is an operational fault signal,
+        not a betting statistic — the dashboard alarms on it.
+        """
+        try:
+            with self._conn() as c:
+                row = c.execute(
+                    "SELECT COUNT(*) AS n FROM bet_executions "
+                    "WHERE day_utc=? AND status='BLOCKED' "
+                    "AND COALESCE(error_code,'')='ACCOUNT_MISMATCH'",
+                    (_day(),)).fetchone()
+            return int(row["n"]) if row else 0
+        except Exception:
+            return 0
+
+    def burned_checkpoints_today(self) -> dict:
+        """Checkpoints whose claim can NEVER be re-tried, and why.
+
+        ``claim()`` refuses an existing idempotency key forever.  A FAILED row
+        whose code is not in the reclaimable sets is therefore a permanent dead
+        end for that game+checkpoint: every later pass reports
+        ``duplicate_execution`` and the armed candidate can never be placed.
+        Measured 2026-11-26: ``armed: 1`` with ``duplicate_execution`` on 118 of
+        123 fast-lane passes.  This is the number that makes that visible
+        instead of leaving it to be inferred from a refusal list.
+        """
+        codes = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE",
+                 *self.RECLAIMABLE_FAILED_CODES)
+        ph = ",".join("?" * len(codes))
+        where = ("WHERE day_utc=? AND status='FAILED' "
+                 f"AND COALESCE(error_code,'') NOT IN ({ph}) "
+                 "AND submitted_at_utc IS NULL AND provider_ref IS NULL")
+        try:
+            with self._conn() as c:
+                row = c.execute(
+                    "SELECT COUNT(DISTINCT idempotency_key) AS n "
+                    f"FROM bet_executions {where}", (_day(), *codes)).fetchone()
+                by_code = c.execute(
+                    "SELECT COALESCE(error_code,'NONE') AS code, COUNT(*) AS n "
+                    f"FROM bet_executions {where} GROUP BY 1 ORDER BY 2 DESC",
+                    (_day(), *codes)).fetchall()
+            return {"count": int(row["n"]) if row else 0,
+                    "by_code": {r["code"]: int(r["n"]) for r in by_code}}
+        except Exception:
+            return {"count": None, "by_code": {}}
+
     def attempts_today(self, game_id: str) -> int:
-        """How many SUBMISSION attempts this game already has TODAY.
+        """How many execution attempts this game already has TODAY.
 
-        Counted from the ledger, not from memory, so the budget survives a
-        restart — a fresh process cannot re-grant it.  Rows refused BEFORE
-        any provider interaction (``_PRE_SUBMIT_REFUSAL_CODES``) are
-        excluded: a blind browser must not spend a retry it never used,
-        which is what let a drifted tab burn all three in seconds.
-
-        Numbering (``#rN``) is a different question — see
-        :meth:`ledger_rows_today`, which counts EVERY row so a reused key
-        can never collide."""
-        with self._conn() as c:
-            marks = ",".join("?" for _ in _PRE_SUBMIT_REFUSAL_CODES)
-            row = c.execute(
-                "SELECT COUNT(*) FROM bet_executions WHERE game_id=? "
-                "AND day_utc=? AND COALESCE(error_code,'') NOT IN "
-                f"({marks})",
-                (str(game_id), _day(),
-                 *_PRE_SUBMIT_REFUSAL_CODES)).fetchone()
-        return int(row[0]) if row else 0
-
-    def ledger_rows_today(self, game_id: str) -> int:
-        """EVERY ledger row this game has today, whatever its status.
-
-        The stale-retry NUMBER is derived from this (``rows + 1``), never
-        from the submission budget: excluding a refused row from the budget
-        must not make two attempts share a ``#rN`` key."""
+        Counted from the ledger, not from memory, so the cap survives a
+        restart.  Every attempt inserts one row (a retry carries its own
+        ``#rN`` idempotency key), so this is the honest count."""
         with self._conn() as c:
             row = c.execute(
                 "SELECT COUNT(*) FROM bet_executions WHERE game_id=? "
                 "AND day_utc=?", (str(game_id), _day())).fetchone()
         return int(row[0]) if row else 0
-
-    @staticmethod
-    def _reclaimable(row, reclaimable, cap: int) -> bool:
-        """True when this spent claim may be re-opened (see :meth:`claim`)."""
-        try:
-            if str(row["status"] or "").upper() not in ("BLOCKED", "FAILED"):
-                return False
-            if str(row["error_code"] or "") not in tuple(reclaimable):
-                return False
-            return int(row["claim_attempts"] or 0) < int(cap)
-        except (KeyError, IndexError, TypeError, ValueError):
-            return False
 
     def ambiguous_today(self, game_id: str) -> bool:
         """True when ANY attempt on this game today ended AMBIGUOUS.
@@ -483,10 +576,79 @@ class BettingStore:
             return False
 
     # ── idempotent claim ───────────────────────────────────────────────
-    def claim(self, rec: dict, *, reclaimable=(),
-              max_attempts: int = 3) -> tuple[bool, Optional[dict]]:
+    #: BLOCK reasons that are TRANSIENT and provably money-free: the claim was
+    #: refused before any submission, so a later pass may safely try again.  A
+    #: kill switch, a daily cap, an exposure cap or an ambiguity hold is NOT
+    #: here on purpose — those are operator or money decisions, not faults.
+    RECLAIMABLE_BLOCK_CODES = ("ACCOUNT_MISMATCH", "PROVIDER_UNAVAILABLE")
+    #: FAILED rows that are still provably PRE-SUBMISSION and may therefore be
+    #: re-claimed.  ``dom.submit`` returns at the submit CONTROL gate BEFORE the
+    #: BET NOW click — no ticket exists, ``submitted_at_utc`` is never stamped
+    #: and no provider ref is ever issued — so the bookmaker holds no position.
+    #: Without this the armed checkpoint was burned for the rest of the day:
+    #: measured 2026-11-25/26, 201 such failures in the ledger and every later
+    #: pass on the same checkpoint refused with ``duplicate_execution``, then
+    #: ``alert_stale`` once the observation aged out (live: 118 of 123 passes in
+    #: a 20-minute window).  Only these codes — a FAILED row with any other code
+    #: (STAKE_MISMATCH, SUBMIT_FAILED, GAME_ID_MISMATCH) may have reached the
+    #: bookmaker and stays un-reclaimable.
+    #:
+    #: ``REVALIDATION_*`` refusals are produced by ``revalidate.revalidate`` at
+    #: the submission boundary, i.e. BEFORE ``provider.submit`` is ever called,
+    #: so they are pre-submission for the same reason.  Only the pace refusal is
+    #: listed here: the other revalidation codes (stale capture, unreadable
+    #: capture, price drift, market heat) mean the opportunity itself is gone,
+    #: so re-trying them buys nothing and would only churn claims.
+    RECLAIMABLE_FAILED_CODES = (
+        "SUBMIT_CONTROL_UNAVAILABLE",
+        "REVALIDATION_PACE_BELOW_EXECUTION_THRESHOLD",
+    )
+    #: How many times ONE checkpoint may be re-claimed after transient blocks.
+    MAX_RECLAIMS = 2
+
+    def _insert_claim(self, c, rec: dict, ik: str) -> int:
+        """INSERT OR IGNORE one claim row; returns the affected row count."""
+        return c.execute(
+            """INSERT OR IGNORE INTO bet_executions
+               (execution_id, idempotency_key, game_id, alert_id,
+                checkpoint, market, selection, triggered_line, price,
+                unit_price, stake_units, stake_amount, status,
+                execution_state,
+                requested_at_utc, day_utc, requested_amount,
+                accepted_amount, simulated_amount, unit_limit,
+                rejection_reason)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (rec["execution_id"], ik, rec["game_id"], rec["alert_id"],
+             rec["checkpoint"], rec.get("market") or
+             "MONEYLINE_TOTAL_UNDER", rec.get("selection") or "UNDER",
+             rec.get("triggered_line"), rec.get("price"),
+             rec.get("unit_price"), rec.get("stake_units"),
+             rec.get("stake_amount"), rec.get("status") or "PENDING",
+             rec.get("execution_state") or rec.get("status") or "PENDING",
+             _now(), _day(), rec.get("requested_amount"),
+             rec.get("accepted_amount"), rec.get("simulated_amount"),
+             rec.get("unit_limit"), rec.get("rejection_reason"))).rowcount
+
+    def _reclaimable(self, row) -> bool:
+        """True when an existing claim can be re-attempted without money risk."""
+        if row is None:
+            return False
+        status = (row["status"] or "").upper()
+        code = row["error_code"] or ""
+        if status == "BLOCKED":
+            if code not in self.RECLAIMABLE_BLOCK_CODES:
+                return False
+        elif status == "FAILED":
+            if code not in self.RECLAIMABLE_FAILED_CODES:
+                return False
+        else:
+            return False
+        # provably pre-submission: nothing was sent and no receipt exists
+        return not row["submitted_at_utc"] and not row["provider_ref"]
+
+    def claim(self, rec: dict) -> tuple[bool, Optional[dict]]:
         """Atomically claim an execution slot for ``rec``'s idempotency
-        key, or RE-CLAIM a slot that a transient refusal burned.
+        key.
 
         Returns ``(claimed, existing)``.  When the key already exists the
         claim is refused and the EXISTING record is returned — the caller
@@ -494,68 +656,39 @@ class BettingStore:
         inside one transaction so two concurrent workers can never both
         win (§4 / concurrency test).
 
-        ``reclaimable`` is the allow-list of ``error_code`` values that are
-        PROVABLY money-free and transient (see executor
-        ``TRANSIENT_CLAIM_BLOCKS``).  A key left ``BLOCKED``/``FAILED`` by
-        one of those is re-opened in place — same row, same audit trail,
-        ``claim_attempts`` incremented — up to ``max_attempts`` total
-        claims.  Everything else (kill switch, limits, ambiguity, a
-        rejection) is NOT in the list and stays terminal, so this can
-        never become a retry loop on a permanently broken browser.
+        EXCEPTION — a TRANSIENTLY BLOCKED claim, and a FAILED claim whose
+        failure is provably pre-submission (the submit-control gate refuses
+        before the click), is re-claimable.  Such a claim is money-free and
+        used to burn that checkpoint for the rest of the day: the armed
+        candidate then failed with ``duplicate_execution`` forever.  Such a row
+        is re-claimed under its own ``<key>#rc<N>`` identity, bounded by
+        :data:`MAX_RECLAIMS`, so nothing is overwritten: the blocked row keeps
+        its status, error and audit trail, and the new attempt is a new row.
         """
         ik = rec["idempotency_key"]
-        cap = max(1, int(max_attempts))
         with self._lock, self._conn() as c:
             c.execute("BEGIN IMMEDIATE")
-            cur = c.execute(
-                """INSERT OR IGNORE INTO bet_executions
-                   (execution_id, idempotency_key, game_id, alert_id,
-                    checkpoint, market, selection, triggered_line, price,
-                    unit_price, stake_units, stake_amount, status,
-                    execution_state,
-                    requested_at_utc, day_utc, requested_amount,
-                    accepted_amount, simulated_amount, unit_limit,
-                    rejection_reason, claim_attempts)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
-                (rec["execution_id"], ik, rec["game_id"], rec["alert_id"],
-                 rec["checkpoint"], rec.get("market") or
-                 "MONEYLINE_TOTAL_UNDER", rec.get("selection") or "UNDER",
-                 rec.get("triggered_line"), rec.get("price"),
-                 rec.get("unit_price"), rec.get("stake_units"),
-                 rec.get("stake_amount"), rec.get("status") or "PENDING",
-                 rec.get("execution_state") or rec.get("status") or "PENDING",
-                 _now(), _day(), rec.get("requested_amount"),
-                 rec.get("accepted_amount"), rec.get("simulated_amount"),
-                 rec.get("unit_limit"), rec.get("rejection_reason")))
-            if cur.rowcount == 0:
+            if self._insert_claim(c, rec, ik) == 0:
                 row = c.execute(
                     "SELECT * FROM bet_executions WHERE idempotency_key=?",
                     (ik,)).fetchone()
-                if row is not None and self._reclaimable(
-                        row, reclaimable, cap):
-                    c.execute(
-                        """UPDATE bet_executions SET
-                               status='PENDING', execution_state='PENDING',
-                               error_code=NULL, error_message=NULL,
-                               rejection_reason=NULL, resolved_at_utc=NULL,
-                               submitted_at_utc=NULL,
-                               requested_at_utc=?, day_utc=?,
-                               claim_attempts=claim_attempts+1,
-                               triggered_line=?, price=?, unit_price=?,
-                               stake_units=?, stake_amount=?,
-                               requested_amount=?, simulated_amount=?
-                           WHERE idempotency_key=?
-                             AND status IN ('BLOCKED','FAILED')""",
-                        (_now(), _day(), rec.get("triggered_line"),
-                         rec.get("price"), rec.get("unit_price"),
-                         rec.get("stake_units"), rec.get("stake_amount"),
-                         rec.get("requested_amount"),
-                         rec.get("simulated_amount"), ik))
-                    row = c.execute(
-                        "SELECT * FROM bet_executions WHERE "
-                        "idempotency_key=?", (ik,)).fetchone()
-                    c.commit()
-                    return True, (dict(row) if row else None)
+                if self._reclaimable(row):
+                    used = c.execute(
+                        "SELECT COUNT(*) AS n FROM bet_executions "
+                        "WHERE idempotency_key LIKE ?", (f"{ik}#rc%",)
+                    ).fetchone()["n"]
+                    if used < self.MAX_RECLAIMS:
+                        new_ik = f"{ik}#rc{used + 1}"
+                        retry = dict(rec)
+                        retry["idempotency_key"] = new_ik
+                        retry["execution_id"] = "bet-" + hashlib.sha256(
+                            new_ik.encode("utf-8")).hexdigest()[:20]
+                        if self._insert_claim(c, retry, new_ik):
+                            new_row = c.execute(
+                                "SELECT * FROM bet_executions "
+                                "WHERE idempotency_key=?", (new_ik,)).fetchone()
+                            c.commit()
+                            return True, (dict(new_row) if new_row else None)
                 c.commit()
                 return False, (dict(row) if row else None)
             row = c.execute(
@@ -635,8 +768,12 @@ class BettingStore:
                         total_points, required_pace, actual_pace, pace_ratio,
                         shortfall, attempt, outcome, reason, execution_id,
                         execution_state, stake_units, stake_amount,
+                        cohort_code, bet_class, class_units, class_basis,
+                        class_n, class_wr, class_wr_lb, class_floor_wr,
+                        class_refusal, class_window_start, class_window_end,
+                        z_score, z_source, z_band, class_hits,
                         updated_at_utc)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT(dedupe_key) DO UPDATE SET
                         at_utc=CASE WHEN bet_candidates.outcome='PLACED'
                                      THEN bet_candidates.at_utc
@@ -687,6 +824,34 @@ class BettingStore:
                                           THEN bet_candidates.stake_amount
                                           ELSE COALESCE(excluded.stake_amount,
                                                bet_candidates.stake_amount) END,
+                        cohort_code=COALESCE(excluded.cohort_code,
+                                             bet_candidates.cohort_code),
+                        bet_class=COALESCE(excluded.bet_class,
+                                           bet_candidates.bet_class),
+                        class_units=COALESCE(excluded.class_units,
+                                             bet_candidates.class_units),
+                        class_basis=COALESCE(excluded.class_basis,
+                                             bet_candidates.class_basis),
+                        class_n=COALESCE(excluded.class_n,
+                                         bet_candidates.class_n),
+                        class_wr=COALESCE(excluded.class_wr,
+                                          bet_candidates.class_wr),
+                        class_wr_lb=COALESCE(excluded.class_wr_lb,
+                                             bet_candidates.class_wr_lb),
+                        class_floor_wr=COALESCE(excluded.class_floor_wr,
+                                                bet_candidates.class_floor_wr),
+                        class_refusal=COALESCE(excluded.class_refusal,
+                                               bet_candidates.class_refusal),
+                        class_window_start=COALESCE(excluded.class_window_start,
+                                                    bet_candidates.class_window_start),
+                        class_window_end=COALESCE(excluded.class_window_end,
+                                                  bet_candidates.class_window_end),
+                        z_score=COALESCE(excluded.z_score, bet_candidates.z_score),
+                        z_source=COALESCE(excluded.z_source,
+                                          bet_candidates.z_source),
+                        z_band=COALESCE(excluded.z_band, bet_candidates.z_band),
+                        class_hits=COALESCE(excluded.class_hits,
+                                            bet_candidates.class_hits),
                         updated_at_utc=excluded.updated_at_utc""",
                     (key, rec.get("at_utc") or now, rec.get("day_utc") or _day(),
                      str(rec.get("game_id")), rec.get("checkpoint"),
@@ -698,7 +863,16 @@ class BettingStore:
                      rec.get("shortfall"), int(rec.get("attempt") or 0),
                      rec.get("outcome") or "NOT_PLACED", rec.get("reason"),
                      rec.get("execution_id"), rec.get("execution_state"),
-                     rec.get("stake_units"), rec.get("stake_amount"), now))
+                     rec.get("stake_units"), rec.get("stake_amount"),
+                     rec.get("cohort_code"), rec.get("bet_class"),
+                     rec.get("class_units"), rec.get("class_basis"),
+                     rec.get("class_n"), rec.get("class_wr"),
+                     rec.get("class_wr_lb"), rec.get("class_floor_wr"),
+                     rec.get("class_refusal"), rec.get("class_window_start"),
+                     rec.get("class_window_end"),
+                     rec.get("z_score"), rec.get("z_source"),
+                     rec.get("z_band"),
+                     rec.get("class_hits"), now))
                 row = c.execute(
                     "SELECT id FROM bet_candidates WHERE dedupe_key=?",
                     (key,)).fetchone()
@@ -715,6 +889,38 @@ class BettingStore:
                     f"SELECT * FROM bet_candidates {where} "
                     "ORDER BY id DESC LIMIT ?",
                     (*args, max(1, min(int(limit), 500)))).fetchall()
+            return [dict(r) for r in rows]
+        except sqlite3.Error:
+            return []
+
+    def candidate_game_ids(self) -> list[str]:
+        """Every distinct game id that ever cleared the gate."""
+        try:
+            with self._conn() as c:
+                rows = c.execute(
+                    "SELECT DISTINCT game_id FROM bet_candidates").fetchall()
+            return [str(r["game_id"]) for r in rows if r["game_id"]]
+        except sqlite3.Error:
+            return []
+
+    def candidates_latest_per_game(self, *, limit: int = 2000, day: str = "") -> list[dict]:
+        """The newest decision row for EVERY game that ever cleared the gate.
+
+        ``candidates_recent`` is windowed by row count, so a busy day can push
+        older fixtures out of the panel entirely.  The operator directive
+        (2026-11-02) requires a gate-qualified game to stay listed whether a
+        slip was placed or not, so this returns one row per ``game_id`` across
+        the whole ledger (optionally one day), newest first.
+        """
+        where, args = ("WHERE day_utc=?", [day]) if day else ("", [])
+        try:
+            with self._conn() as c:
+                rows = c.execute(
+                    "SELECT * FROM bet_candidates "
+                    "WHERE id IN (SELECT MAX(id) FROM bet_candidates "
+                    f"             {where} GROUP BY game_id) "
+                    "ORDER BY id DESC LIMIT ?",
+                    (*args, max(1, min(int(limit), 5000)))).fetchall()
             return [dict(r) for r in rows]
         except sqlite3.Error:
             return []
@@ -748,6 +954,9 @@ class BettingStore:
                     for r in rows:      # last row per game = newest
                         out[str(r["game_id"])] = {
                             "execution_id": r["execution_id"],
+                            # same value as the map key: additive, so a panel
+                            # that flattens the map still knows the fixture
+                            "game_id": str(r["game_id"]),
                             "status": r["status"],
                             "line": r["triggered_line"],
                             "price": r["price"],
@@ -952,6 +1161,26 @@ class BettingStore:
                 out.append(dict(r))
             c.commit()
         return out
+
+    # ── bet classes (operator directive 2026-11-26) ────────────────────
+    def class_perf_latest(self, cohort: str, basis: str = "marginal") -> dict | None:
+        """The newest measured rollup for one cohort, or None when absent."""
+        try:
+            with self._conn() as c:
+                row = c.execute(
+                    """SELECT * FROM cohort_perf
+                        WHERE cohort_code=? AND basis=?
+                        ORDER BY computed_at DESC LIMIT 1""",
+                    (cohort, basis)).fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error:
+            return None
+
+    def set_class_config(self, cfg: dict) -> None:
+        """Persist the operator-editable bracket thresholds (betting_config keys)."""
+        for key, value in cfg.items():
+            if key.startswith("bet_class_"):
+                self.set_config(key, str(value))
 
     # ── audit (credential-free by construction) ────────────────────────
     def audit(self, event: str, idempotency_key: Optional[str] = None,

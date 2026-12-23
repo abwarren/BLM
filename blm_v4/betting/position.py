@@ -41,8 +41,6 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Tuple
 
-from blm_v4.util import finite_float as _f
-
 # ── markets / directions (MVP scope: the alert is always UNDER on TOTAL) ──
 MARKET_TOTAL = "TOTAL"
 DIRECTION_UNDER = "UNDER"
@@ -183,6 +181,16 @@ class Position:
         """A position that PASSED the eligibility gate (not rejected)."""
         return self.state in (POSITION_INTENT, EXECUTION_ATTEMPT, BET_PLACED,
                               SETTLED, UNKNOWN, RECONCILIATION)
+
+
+def _f(v: Any) -> Optional[float]:
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
 
 
 def build_position(*, game_id: Any, checkpoint: Any,

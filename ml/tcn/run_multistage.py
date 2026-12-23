@@ -4,6 +4,7 @@ from pathlib import Path
 from collections import Counter
 
 import numpy as np
+from datetime import datetime, timezone
 import torch
 import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
@@ -126,7 +127,7 @@ def apply_temperature(logits: np.ndarray, T: float) -> np.ndarray:
     return e / e.sum(axis=1, keepdims=True)
 
 
-def run_for_cutoff(cutoff: float, cfg: TCNConfig, split, out_dir: Path):
+def run_for_cutoff(cutoff: float, cfg: TCNConfig, split, out_dir: Path, ledger_path: str | None = None):
     t0 = time.time()
     cutoff_dir = out_dir / f"cutoff_{int(cutoff*100)}"
     cutoff_dir.mkdir(parents=True, exist_ok=True)
@@ -188,6 +189,28 @@ def run_for_cutoff(cutoff: float, cfg: TCNConfig, split, out_dir: Path):
     model.load_state_dict(best_state)
     ev = eval_model(model, val_loader, device)
     raw_metrics = metrics_from_eval(ev, "val")
+
+    if ledger_path:
+        ts = datetime.now(timezone.utc).isoformat()
+        mv = f"tcn-multistage-{cfg.max_games}g-{cfg.epochs}ep-c{int(cutoff*100)}"
+        rows = []
+        for i, gid in enumerate(val_games):
+            for target in ("peak", "runmin"):
+                yb = int(ev[f"{target}_band_true"][i]); pb = int(ev[f"{target}_band_pred"][i])
+                rows.append({
+                    "game_id": str(gid), "prediction_ts": ts, "cutoff_pct": cutoff*100.0,
+                    "model_version": mv, "target": target,
+                    "band_probs": [float(x) for x in ev[f"{target}_band_prob"][i].tolist()],
+                    "predicted_band": pb, "predicted_timing": float(ev[f"{target}_timing_pred"][i]),
+                    "predicted_magnitude": float(ev[f"{target}_mag_pred"][i]),
+                    "actual_band": yb, "actual_timing": float(ev[f"{target}_timing_true"][i]),
+                    "actual_magnitude": float(ev[f"{target}_mag_true"][i]),
+                    "band_correct": int(pb == yb),
+                    "timing_error": float(abs(ev[f"{target}_timing_pred"][i]-ev[f"{target}_timing_true"][i])),
+                    "magnitude_error": float(abs(ev[f"{target}_mag_pred"][i]-ev[f"{target}_mag_true"][i])),
+                })
+        write_prediction_ledger(ledger_path, rows)
+        print(f"wrote {len(rows)} ledger rows to {ledger_path}", flush=True)
 
     cal = {}
     for target in ["peak", "runmin"]:
@@ -350,6 +373,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--cutoffs", default="0.1,0.3,0.5,0.7,0.9")
     ap.add_argument("--max-seq-len", type=int, default=64)
+    ap.add_argument("--ledger", default=None)
     args = ap.parse_args()
 
     cutoffs = [float(x) for x in args.cutoffs.split(",")]
@@ -381,11 +405,12 @@ def main():
         "note": "Chronological split by first_seen_at. Test set not used in this run."
     }, indent=2))
 
-    all_results = {"config": cfg.to_dict(), "cutoffs": {}}
+    ledger_path = args.ledger or str(out_dir / "prediction_ledger.db")
+    all_results = {"config": cfg.to_dict(), "cutoffs": {}, "ledger": ledger_path}
     baseline_results = {}
     for cutoff in cutoffs:
         print(f"\n=== CUTOFF {int(cutoff*100)}% ===", flush=True)
-        r = run_for_cutoff(cutoff, cfg, split, out_dir)
+        r = run_for_cutoff(cutoff, cfg, split, out_dir, ledger_path)
         all_results["cutoffs"][str(cutoff)] = r
         print(f"Baselines for cutoff {cutoff}", flush=True)
         b = run_baselines_for_cutoff(cutoff, cfg, split)

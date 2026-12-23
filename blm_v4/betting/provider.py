@@ -195,6 +195,14 @@ class PokerBetBrowserProvider(BetProvider):
         self._owns_adapter = adapter is None
         self._wire_thread: Optional[int] = None
         self._rewires = 0
+        # Behavioural liveness.  A relaunched browser keeps Playwright's
+        # ``connected`` flag, the page handle and the cached URL looking alive,
+        # so those probes cannot see a dead attach; what they CANNOT fake is a
+        # read that stops returning anything.  Proven-then-blind = dead.
+        self._reads_ok = 0            # successful reads since the last _wire
+        self._blind_reads = 0         # consecutive unreadable reads since then
+        self._last_blind_rewire = float("-inf")
+        self._last_wire_error: Optional[str] = None
         # BLM_EXPECTED_ACCOUNT_ID=auto: the account the browser is signed
         # into when the first submission gate runs IS the authorized account.
         # It is pinned here, so a later swap still blocks instead of betting.
@@ -277,11 +285,69 @@ class PokerBetBrowserProvider(BetProvider):
         )
 
     # ── lazy wiring (the real CDP browser + PokerBet adapter) ─────────
+    #: Consecutive unreadable reads, on a transport that HAS read successfully,
+    #: before the transport is treated as dead.  Two, not one: the SPA drops a
+    #: single read mid-render and those recover on their own.
+    BLIND_READ_LIMIT = 2
+    #: At most one blind-read rewire per this many seconds.  An operator who is
+    #: genuinely SIGNED OUT also reads None forever; without a cooldown every
+    #: pass would pay a full reconnect for it.
+    BLIND_REWIRE_COOLDOWN_S = 60.0
+
+    def _note_read(self, ok: bool) -> None:
+        """Record whether a live DOM read returned anything."""
+        if ok:
+            self._reads_ok += 1
+            self._blind_reads = 0
+            return
+        # only a transport that has PROVEN it works can "go blind"; one that
+        # never read is a different fault and keeps the old fail-closed path
+        if self._reads_ok:
+            self._blind_reads += 1
+
+    def _blind_rewire_due(self) -> bool:
+        """True when a provably-blind transport has earned a re-attach."""
+        if self._blind_reads < self.BLIND_READ_LIMIT:
+            return False
+        return (time.monotonic() - self._last_blind_rewire
+                >= self.BLIND_REWIRE_COOLDOWN_S)
+
+    def _note_wire_failure(self, exc: BaseException) -> None:
+        """Log the FIRST failure of a streak, then re-raise at the call site.
+
+        A swallowed connect error is how a dead transport stays invisible for
+        hours: every account read returned None and nothing said why (observed
+        live 2026-11-24 — 25 h of ``balance: null``).  The message is deduped
+        because the guard retries the same read several times per pass.
+        """
+        msg = f"{type(exc).__name__}: {str(exc)[:200]}"
+        if msg == self._last_wire_error:
+            return
+        self._last_wire_error = msg
+        try:
+            log = _log()
+            if log is not None:
+                log.warning("provider_wire_failed", error=msg,
+                            rewires=self._rewires)
+        except Exception:
+            pass
+
     def _wire(self) -> None:
+        try:
+            self._wire_inner()
+        except Exception as e:
+            self._note_wire_failure(e)
+            raise
+        self._last_wire_error = None
+
+    def _wire_inner(self) -> None:
         if self._bridge is not None:
             if self._transport_usable():
                 return
-            self._drop_transport()
+            self._drop_transport(
+                reason=("reads went blind" if self._blind_reads
+                        >= self.BLIND_READ_LIMIT
+                        else "cached browser/page is dead"))
         from blm_v4.execution.pokerbet.browser import CdpBrowser
         from blm_v4.execution.pokerbet.dom import PokerBetDomAdapter
         from blm_v4.execution.browser_bridge import ResolverBrowserBridge
@@ -347,6 +413,11 @@ class PokerBetBrowserProvider(BetProvider):
         """
         if self._bridge is None:
             return False
+        # Plain integer counters, so this is safe from any thread — and it must
+        # be checked BEFORE the thread-affinity bail-out: a blind transport is
+        # dead for every caller, not just the one allowed to probe Playwright.
+        if self._blind_rewire_due():
+            return False
         if self._wire_thread is not None and \
                 self._wire_thread != threading.get_ident():
             return True
@@ -371,9 +442,13 @@ class PokerBetBrowserProvider(BetProvider):
         except Exception:
             return False
 
-    def _drop_transport(self) -> None:
+    def _drop_transport(self, reason: str = "cached browser/page is dead") -> None:
         """Forget a dead bridge (and the browser we attached) so ``_wire``
         re-attaches to whatever process is on the CDP port now."""
+        if self._blind_reads >= self.BLIND_READ_LIMIT:
+            self._last_blind_rewire = time.monotonic()
+        self._reads_ok = 0
+        self._blind_reads = 0
         if self._owns_adapter:
             browser = getattr(self._adapter, "_browser", None)
             drop = getattr(browser, "disconnect", None)
@@ -389,8 +464,7 @@ class PokerBetBrowserProvider(BetProvider):
         try:
             log = _log()
             if log is not None:
-                log.warning("provider_transport_rewired",
-                            reason="cached browser/page is dead",
+                log.warning("provider_transport_rewired", reason=reason,
                             rewires=self._rewires)
         except Exception:
             pass
@@ -407,9 +481,12 @@ class PokerBetBrowserProvider(BetProvider):
         if not callable(rd):
             return None
         try:
-            return rd()
+            value = rd()
         except Exception:
+            self._note_read(False)
             return None
+        self._note_read(value is not None)
+        return value
 
     # ── ACCOUNT IDENTITY (directive GATE 8) ──────────────────────────
     #: env var naming the account the operator CONFIGURED — a non-secret
@@ -419,10 +496,10 @@ class PokerBetBrowserProvider(BetProvider):
     #: A BLIND identity read is retried before it is believed.  The SPA
     #: re-renders on navigation, so a single DOM read taken moments after a
     #: claim can see no identity while the account is perfectly signed in
-    #: (observed live 2026-11-23: two ACCOUNT_MISMATCH blocks 86 ms after
-    #: their claim, each from one read).  Empty reads are retried; a
-    #: readable-but-WRONG id is not, because retrying that would turn a real
-    #: account swap into a placed bet on the wrong account.
+    #: (observed live 2026-11-23: 13 ACCOUNT_MISMATCH blocks in one morning,
+    #: each from one read taken ~86 ms after its claim).  Empty reads are
+    #: retried; a readable-but-WRONG id is not, because retrying that would
+    #: turn a real account swap into a placed bet on the wrong account.
     ACCOUNT_READ_ATTEMPTS = 3
     ACCOUNT_READ_SETTLE_S = 0.5
 
@@ -490,8 +567,11 @@ class PokerBetBrowserProvider(BetProvider):
         try:
             account = rd()
         except Exception:
+            self._note_read(False)
             return None
-        return str(account or "").strip() or None
+        account = str(account or "").strip() or None
+        self._note_read(account is not None)
+        return account
 
     @property
     def authenticated_account_id(self) -> Optional[str]:
@@ -526,15 +606,9 @@ class PokerBetBrowserProvider(BetProvider):
                 time.sleep(max(0.0, float(self.ACCOUNT_READ_SETTLE_S)))
         return None
 
-    def _gate(self, command: dict, stake_amount: float,
-              timer=None) -> dict:
+    def _gate(self, command: dict, stake_amount: float) -> dict:
         """Resolve → select → verify the betslip → PRICE/STAKE gate, then STOP.
-        Never submits.  Returns {ready, reason, ...}.
-
-        ``timer`` (a ``blm_v4.timing.StageTimer``) records how long each stage
-        actually took.  Instrumentation is strictly optional: every mark is
-        already exception-free, so a timing fault can never block a bet.
-        """
+        Never submits.  Returns {ready, reason, ...}."""
         from blm_v4.execution.browser_bridge import BrowserBridge  # noqa: F401
         try:
             obs = self._bridge.observe(command)
@@ -542,8 +616,6 @@ class PokerBetBrowserProvider(BetProvider):
             raise
         except Exception as e:
             raise ProviderUnavailable(str(e)[:300])
-        if timer is not None:
-            timer.mark("market")
         if obs is None:
             return {"ready": False, "reason": "MARKET_NOT_RESOLVED"}
         try:
@@ -551,8 +623,6 @@ class PokerBetBrowserProvider(BetProvider):
                 return {"ready": False, "reason": "SELECTION_NOT_ADDED"}
         except Exception as e:
             return {"ready": False, "reason": "CLICK_ERROR", "detail": str(e)[:200]}
-        if timer is not None:
-            timer.mark("click")
         # betslip verify — a click is never proof
         try:
             from blm_v4.execution.betslip_verifier import (
@@ -564,8 +634,6 @@ class PokerBetBrowserProvider(BetProvider):
                             position=str(command.get("selection") or "UNDER"),
                             game_id=str(command.get("game_id") or "") or None)
             check = verify_leg_in_betslip(self._adapter, sel, obs.line, obs.price)
-            if timer is not None:
-                timer.mark("verify")
             if check.outcome != VERIFIED:
                 return {"ready": False, "reason": check.outcome}
         except Exception as e:
@@ -582,8 +650,6 @@ class PokerBetBrowserProvider(BetProvider):
             gate = prep(float(stake_amount), obs)
         except Exception as e:
             return {"ready": False, "reason": "GATE_ERROR", "detail": str(e)[:200]}
-        if timer is not None:
-            timer.mark("stake")
         return gate if isinstance(gate, dict) else {"ready": False,
                                                     "reason": "GATE_NO_RESULT"}
 
@@ -591,8 +657,6 @@ class PokerBetBrowserProvider(BetProvider):
                selection: str, price: Optional[float],
                stake_amount: float, market: str = "TOTAL",
                line: Optional[float] = None) -> dict:
-        from blm_v4.timing import StageTimer, timed_stages
-        timer = StageTimer()
         try:
             self._wire()
         except Exception as e:
@@ -602,10 +666,6 @@ class PokerBetBrowserProvider(BetProvider):
             self._register_game(str(game_id))
         except Exception:
             raise ProviderUnavailable("event registration failed")
-        # attach + event registration: the "navigate" stage.  In the gate-only
-        # path the actual page navigation is inside observe(), so it lands in
-        # "market" instead — the split is honest about what was measured.
-        timer.mark("navigate")
         command = {"game_id": str(game_id), "alert_id": alert_id,
                    "event": self._event_label(str(game_id)),
                    "market": market, "selection": selection,
@@ -613,17 +673,15 @@ class PokerBetBrowserProvider(BetProvider):
 
         # ── gate-only: prove the chain reaches GATE_READY, never submit ──
         if not self._live:
-            gate = self._gate(command, stake_amount, timer=timer)
+            gate = self._gate(command, stake_amount)
             if not gate.get("ready"):
                 return {"status": "FAILED", "provider_ref": None,
                         "error_code": gate.get("reason") or "GATE_NOT_READY",
-                        "error_message": f"gate not ready: {gate.get('reason')}",
-                        "timings": timed_stages(timer)}
+                        "error_message": f"gate not ready: {gate.get('reason')}"}
             return {"status": "ACCEPTED",
                     "provider_ref": f"gate-ready-{execution_id}",
                     "error_code": None,
-                    "error_message": "GATE_READY — no submit (gate-only mode)",
-                    "timings": timed_stages(timer)}
+                    "error_message": "GATE_READY — no submit (gate-only mode)"}
 
         # ── live: the SECOND INTERLOCK is re-checked HERE, at the final
         # submission boundary — after the gate, immediately before the click.
@@ -634,8 +692,7 @@ class PokerBetBrowserProvider(BetProvider):
                     "error_code": "SUBMIT_NOT_AUTHORIZED",
                     "error_message": ("BETTING_BROWSER_SUBMIT is not enabled "
                                       "— real submission refused at the "
-                                      "submission boundary"),
-                    "timings": timed_stages(timer)}
+                                      "submission boundary")}
 
         # ── the gate ran inside place_parlay; the outcome is honest ──
         try:
@@ -650,16 +707,12 @@ class PokerBetBrowserProvider(BetProvider):
         if status not in ("SUBMITTED", "ACCEPTED", "REJECTED", "FAILED",
                           "UNKNOWN"):
             raise ProviderAmbiguous(f"unmapped bridge status {status!r}")
-        timer.mark("response")
         return {"status": status, "provider_ref": out.get("provider_ref"),
                 "error_code": out.get("error_code"),
                 "error_message": out.get("error_message"),
                 "odds_accepted": out.get("odds_accepted"),
                 "observed_odds": out.get("observed_odds"),
-                "observed_line": out.get("observed_line"),
-                # the bridge times each attempt in finer detail (navigate,
-                # market, click, verify, response); fall back to ours
-                "timings": out.get("timings") or timed_stages(timer)}
+                "observed_line": out.get("observed_line")}
 
 
 def provider_from_config(cfg) -> BetProvider:

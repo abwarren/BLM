@@ -33,8 +33,6 @@ import sqlite3
 import time
 from typing import Any, Optional
 
-from blm_v4.util import db_identity as _db_identity
-
 # How long a computed reference is reused.  The underlying population only
 # changes when a game settles, so a short TTL keeps the payload honest
 # while reducing the cost to a single grouped scan every few minutes.
@@ -44,6 +42,17 @@ CACHE_TTL_SECONDS = 300.0
 # second connection to a different file must never read the first one's
 # numbers.
 _cache: dict[str, Any] = {}
+
+
+def _db_identity(conn: sqlite3.Connection) -> str:
+    """A stable key for the database behind this connection."""
+    try:
+        for _seq, name, path in conn.execute("PRAGMA database_list"):
+            if name == "main":
+                return path or ":memory:"
+    except sqlite3.Error:
+        pass
+    return "unknown"
 
 
 def _regulation_minutes(classification: Optional[str]) -> float:

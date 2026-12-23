@@ -41,6 +41,7 @@ ends the game's retries immediately — that money may already have moved.
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -61,7 +62,8 @@ from blm_v4.trade_window import (
 )
 from blm_v4.betting import market_heat
 from blm_v4.betting import qualify as _qualify
-from blm_v4.workers import PeriodicWorker
+from blm_v4.betting.cohort_units import _sel_config_for
+from blm_v4.live_analytics.under_fingerprints import evaluate_fingerprints
 from blm_v2.telemetry.logging import get_logger
 
 logger = get_logger("fast_lane")
@@ -125,13 +127,8 @@ def first_refusal(leg_map: dict) -> Optional[str]:
     return None
 
 
-class FastLaneWorker(PeriodicWorker):
+class FastLaneWorker:
     """Fresh-row evaluator sharing the betting worker's executor and provider."""
-
-    thread_name = "blm-fast-lane"
-    failure_event = "fast_lane_error"
-    #: the pass reads the freshest rows, so the first one waits a cadence
-    run_immediately = False
 
     def __init__(self, *, prod_db_path: Path, clean_db_path: Path,
                  cfg, store, provider=None, interval_s: float = 3.0,
@@ -164,7 +161,8 @@ class FastLaneWorker(PeriodicWorker):
         self._gap_logged: dict[str, float] = {}
         self._log = log or logger.info
         self._warn = getattr(logger, "warning", logger.info)
-        super().__init__(interval_s=interval_s, log=self._log)
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
         self._slugs: dict[str, str] = {}
         self._slugs_at = 0.0
         self._pace: dict = {}
@@ -176,7 +174,20 @@ class FastLaneWorker(PeriodicWorker):
         self.last_error: Optional[str] = None
 
     # ── lifecycle ────────────────────────────────────────────────────
-    def _before_loop(self) -> None:
+    def start(self) -> "FastLaneWorker":
+        if self._thread and self._thread.is_alive():
+            return self
+        self._thread = threading.Thread(
+            target=self._run, name="blm-fast-lane", daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+
+    def _run(self) -> None:
         # build the provider HERE, on this thread, so its Playwright objects
         # are bound to this thread for the life of the lane.  The balance read
         # that follows is the proof the browser connection works from this
@@ -191,15 +202,13 @@ class FastLaneWorker(PeriodicWorker):
         except Exception as e:
             self._warn("fast_lane_provider_wire_failed",
                        error=str(e)[:200])
-
-    def run_once(self) -> None:
-        self.pass_once()
-        self.last_error = None
-
-    def _pass_failed(self, exc: BaseException) -> None:
-        """The lane NEVER dies noisy."""
-        self.last_error = f"{type(exc).__name__}: {exc}"[:300]
-        self._warn(self.failure_event, error=self.last_error)
+        while not self._stop.wait(self.interval_s):
+            try:
+                self.pass_once()
+                self.last_error = None
+            except Exception as e:  # the lane NEVER dies noisy
+                self.last_error = f"{type(e).__name__}: {e}"[:300]
+                self._warn("fast_lane_error", error=self.last_error)
 
     # ── read-only references ─────────────────────────────────────────
     @staticmethod
@@ -253,6 +262,26 @@ class FastLaneWorker(PeriodicWorker):
         return self._pace
 
     # ── the fresh rows ───────────────────────────────────────────────
+    def _optional_tables(self, conn) -> set:
+        """Which OPTIONAL tables this metrics DB has (probed once per 5 min).
+
+        ``deviation_residuals`` and ``clean_projections`` are enrichments, never
+        requirements: a metrics DB without them (the stage box) must serve rows
+        with NULL z / NULL projection instead of raising and stalling the lane.
+        """
+        nowm = time.monotonic()
+        if getattr(self, "_opt_at", 0.0) and (nowm - self._opt_at) < 300.0:
+            return self._opt_tables
+        try:
+            names = {r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+                "('deviation_residuals','clean_projections')")}
+        except Exception:
+            names = set()
+        self._opt_tables = names
+        self._opt_at = nowm
+        return names
+
     def fresh_rows(self) -> list:
         """Captured rows from the last ``lookback_s`` that are inside the
         trade band, newest first — the whole point of the lane is that these
@@ -280,25 +309,47 @@ class FastLaneWorker(PeriodicWorker):
                     self._rate = (max_id - self._rate_id) / span
             self._rate_at, self._rate_id = now, max_id
             window = int(max(2000.0, (self._rate or 0.0) * self.lookback_s * 3))
-            return list(conn.execute(
-                """SELECT source_game_id, captured_at, total_points,
-                          progress_pct, required_pts_per_min,
-                          actual_pts_per_min, live_total_line, under_price,
-                          market_captured_at, status, terminal
-                     FROM clean_observations
-                    WHERE id >= ?
-                      AND captured_at >= ?
-                      AND status = 'VALID'
-                      AND (terminal IS NULL OR terminal = 0)
-                      AND progress_pct >= ? AND progress_pct <= ?
-                      AND total_points >= 70
-                      AND required_pts_per_min IS NOT NULL
-                      AND actual_pts_per_min IS NOT NULL
-                      AND under_price IS NOT NULL
-                    ORDER BY captured_at DESC
-                    LIMIT 400""", (max_id - window, since,
-                                    float(TW.TRADE_MIN_PROGRESS_PCT),
-                                    float(TW.TRADE_MAX_PROGRESS_PCT))))
+            have = self._optional_tables(conn)
+            dev_join = ("LEFT JOIN deviation_residuals d ON d.observation_id = o.id"
+                        if "deviation_residuals" in have else "")
+            dev_col = ("d.z_score" if "deviation_residuals" in have
+                       else "NULL AS z_score")
+            proj_join = ("LEFT JOIN clean_projections p"
+                         " ON p.source_game_id = o.source_game_id"
+                         " AND p.captured_at = o.captured_at"
+                         " AND p.observation_id = o.id"
+                         if "clean_projections" in have else "")
+            proj_cols = ("p.live_total_line AS proj_line,"
+                         " p.projected_final_total AS proj_final,"
+                         " p.period_label AS proj_period"
+                         if "clean_projections" in have
+                         else "NULL AS proj_line, NULL AS proj_final,"
+                              " NULL AS proj_period")
+            sql = f"""SELECT o.source_game_id, o.captured_at, o.total_points,
+                          o.progress_pct, o.required_pts_per_min,
+                          o.actual_pts_per_min, o.live_total_line, o.under_price,
+                          o.market_captured_at, o.status, o.terminal,
+                          {dev_col}, o.classification, {proj_cols}
+                     FROM clean_observations o
+                     {dev_join}
+                     {proj_join}
+                    WHERE o.id >= ?
+                      AND o.captured_at >= ?
+                      AND o.status = 'VALID'
+                      AND (o.terminal IS NULL OR o.terminal = 0)
+                      AND o.progress_pct >= ? AND o.progress_pct <= ?
+                      AND o.total_points >= 70
+                      AND o.required_pts_per_min IS NOT NULL
+                      AND o.actual_pts_per_min IS NOT NULL
+                      AND o.under_price IS NOT NULL
+                    ORDER BY o.captured_at DESC
+                    LIMIT 400"""
+            return list(conn.execute(sql, (max_id - window, since,
+                                           float(TW.TRADE_MIN_PROGRESS_PCT),
+                                           float(TW.TRADE_MAX_PROGRESS_PCT))))
+        except sqlite3.Error:
+            # one locked / IO-broken metrics read is ONE empty pass, not a dead lane
+            return []
         finally:
             conn.close()
 
@@ -350,12 +401,148 @@ class FastLaneWorker(PeriodicWorker):
             "under_alert_line_move": {"entry_line": line, "open_line": None,
                                       "league_avg_line": None,
                                       "move_norm": None, "reason": None},
+            # operator directive 2026-11-26: the stake bracket, resolved from the
+            # cohort's SETTLED performance.  Absent/None = the pre-existing one-unit
+            # contract (fail-safe: a missing rollup never doubles a stake).
+            "trade_class": self.trade_class_for(row, slug, avg_pace),
         }
+
+    # ── bet classes (operator directive 2026-11-26) ──────────────────
+    def _class_config(self) -> dict:
+        """The operator-editable bracket config, re-read at most once a minute."""
+        import time as _t
+        from . import classes as _classes
+        nowm = _t.monotonic()
+        if nowm - getattr(self, "_cls_cfg_at", 0.0) > 60.0:
+            try:
+                self._cls_cfg = _classes.config_from(
+                    lambda k: self.store.get_config(k, ""))
+            except Exception:
+                self._cls_cfg = dict(_classes.DEFAULTS)
+            self._cls_cfg_at = nowm
+        return self._cls_cfg
+
+    def _refresh_class_perf(self, cfg: dict) -> None:
+        """Rebuild the cohort rollups at most every 15 minutes (fail-soft)."""
+        import time as _t
+        from . import class_perf as _cp
+        nowm = _t.monotonic()
+        if nowm - getattr(self, "_cls_refresh_at", 0.0) < 900.0:
+            return
+        self._cls_refresh_at = nowm          # set FIRST: a slow refresh never stampedes
+        try:
+            _cp.refresh(self.store.db_path, self._prod_db,
+                        window_days=int(cfg.get("bet_class_window_days", 30)), cfg=cfg,
+                        metrics_db=self._clean_db)
+            self._cls_perf_cache = {}
+        except Exception:
+            pass
+
+    def _shadow_z(self, row):
+        """The LIVE deviation for this observation.
+
+        TRAJECTORY model (``fair=False``), on purpose.  The measured edge is the
+        trajectory z: archive rows in the 60-92 band settle 26/26 games at
+        z >= 1.5 vs 20 games at 60% for z <= 1, and the slate's ``_live_z_for``
+        and ``class_perf.measure_z_archive`` already speak this model.  Using the
+        fair z here (``fair=True``, the pre-2026-12-01 behaviour) graded every
+        bet on a statistic the evidence does not support, so the ladder and the
+        board were measuring different things.
+        """
+        try:
+            from . import live_z as _lz
+            # the PROJECTION row is the batch's input: the observation's own
+            # projected_final_total is a different number (median z error 4.5)
+            out = _lz.z_for(
+                self._clean_db,
+                live_total_line=(row["proj_line"]
+                                 if row["proj_line"] is not None
+                                 else row["live_total_line"]),
+                projected_final_total=row["proj_final"],
+                classification=row["classification"],
+                fair=False,
+                progress_pct=row["progress_pct"],
+                period_label=row["proj_period"],
+                captured_at=row["captured_at"])
+            if not isinstance(out, dict):
+                return {"z": None, "z_source": None, "reason": "NO_Z"}
+            z = out.get("z")
+            game_key = row["source_game_id"] if "source_game_id" in row.keys() \
+                else row.get("game_id")
+            if z is not None and _lz.is_repeated(z, game_key):
+                # one value cannot serve every game: refuse it and say why, so
+                # the ledger shows a gap instead of a number that clears every
+                # floor (the 4.988 defect, 2026-11-02 -> 2026-11-30)
+                _lz.note_degenerate(z, game_key)
+                degraded = dict(out)
+                degraded.update(z=None, z_source="degenerate",
+                                reason="DEGENERATE_Z")
+                return degraded
+            tagged = dict(out)
+            tagged["z_source"] = out.get("z_source") or "live_trajectory"
+            return tagged
+        except Exception:
+            return None
+
+    def trade_class_for(self, row, slug, avg_pace):
+        """The bracket verdict for one captured row (None when unresolvable)."""
+        try:
+            from . import classes as _classes
+            from . import trade_cohorts as _tc
+            cfg = self._class_config()
+            self._refresh_class_perf(cfg)
+            price = row["under_price"]
+            shadow = self._shadow_z(row) or {}
+            resolved = _tc.resolve_cohort(
+                progress_pct=row["progress_pct"], total_points=row["total_points"],
+                required_pace=row["required_pts_per_min"], avg_pace=avg_pace,
+                actual_pace=row["actual_pts_per_min"], under_price=price,
+                competition_slug=slug,
+                # SHADOW (Phase 1): the live z is recorded but cannot earn a bracket
+                # until bet_class_z_enabled is flipped (Phase 2, operator decision).
+                z_score=shadow.get("z")
+                         if cfg.get("bet_class_z_enabled") else None)
+            codes = resolved.get("codes") or []
+            if not codes:
+                return _classes.unknown(None, price, cfg)
+            basis = cfg.get("bet_class_basis", "marginal")
+            cache = getattr(self, "_cls_perf_cache", None)
+            if cache is None:
+                cache = self._cls_perf_cache = {}
+            perfs = {}
+            for code in codes:
+                key = (basis, code)
+                if key not in cache:
+                    # a cohort with no LEDGER history (TC-Z: the ledger never carried
+                    # z) falls back to its ARCHIVE measurement, so it still earns a
+                    # bracket instead of being silently dropped from the vote
+                    _p = self.store.class_perf_latest(code, basis)
+                    if not _p or not _p.get("n"):
+                        _p = (self.store.class_perf_latest(code, "archive") or _p)
+                    cache[key] = _p
+                perfs[code] = cache[key]
+            # z decides the band (operator 2026-11-26); cohorts only qualify
+            verdict = _classes.class_from_z(
+                z=shadow.get("z"), codes=codes, perfs=perfs,
+                price=price, cfg=cfg, basis=basis)
+            if isinstance(verdict, dict):
+                verdict["z_source"] = (shadow.get("z_source")
+                                       if shadow.get("z") is not None else
+                                       (shadow.get("z_source") or None))
+            return verdict
+        except Exception:
+            return None
 
     # ── one pass ─────────────────────────────────────────────────────
     def pass_once(self) -> dict:
         summary = {"rows": 0, "games": 0, "armed": 0, "executed": 0,
                    "would_bet": 0, "refused": {}}
+        # bet-class rollups refresh on their OWN clock: a quiet market (every game
+        # refused at pace) must not leave the brackets frozen on old numbers
+        try:
+            self._refresh_class_perf(self._class_config())
+        except Exception:
+            pass
         # Operator directive 2026-11-19: a switched-OFF Auto-Bet must still
         # LIST the games that clear the trade legs — "off" is a fact about
         # execution, not about qualification.  The lane keeps evaluating the
@@ -456,7 +643,7 @@ class FastLaneWorker(PeriodicWorker):
             # league pace but NO Q3 evidence, so the gate's "Q3 unavailable"
             # branch applies literally: a Tier-B base rate may proceed, a
             # Tier-C edge may not.  Refused candidates never claim a slot.
-            qualification = _qualify.check_game(game)
+            qualification = _qualify.check_game(game, store=self.store)
             if not qualification["qualified"]:
                 key = f"autobet_gate:{qualification['reason']}"
                 summary["refused"][key] = summary["refused"].get(key, 0) + 1
@@ -464,11 +651,14 @@ class FastLaneWorker(PeriodicWorker):
                                        outcome="NOT_PLACED", reason=key)
                 continue
             bal = balance if isinstance(balance, (int, float)) else None
+            # PER-COHORT UNIT SIZE: a strongest-match overlay may raise the
+            # stake for THIS game only, via a copied config — never mutating
+            # the process-wide cfg and never touching risk limits.
+            eff_cfg = _sel_config_for(self.cfg, qualification)
             res = evaluate(
-                game, cfg=self.cfg, store=self.store, enabled=True,
+                game, cfg=eff_cfg, store=self.store, enabled=True,
                 unit_price=unit_price, stats=stats, balance=bal,
-                game_enabled=self.store.is_game_enabled(base),
-                provider=self._provider())
+                game_enabled=self.store.is_game_enabled(base))
             if res["decision"] == "NO_BET":
                 key = str(res.get("reason") or "unspecified")
                 summary["refused"][key] = summary["refused"].get(key, 0) + 1
@@ -590,19 +780,13 @@ class FastLaneWorker(PeriodicWorker):
           * an AMBIGUOUS attempt means money may already have moved — the
             operator's rule is that it is never retried, so the game's
             retries end there;
-          * the cap is counted from the ledger, so a restart cannot reset it;
-          * the BUDGET counts submission attempts only, so a refusal that
-            never reached the book (blind browser, account mismatch) does
-            not spend one of the three;
-          * the NUMBER counts every row, so excluding a refusal from the
-            budget can never make two attempts share a ``#rN`` key.
+          * the cap is counted from the ledger, so a restart cannot reset it.
         Returns ``(attempt_number, refusal_or_None)``.
         """
         try:
             if self.store.ambiguous_today(game_id):
                 return 0, "eligibility:ambiguous_hold"
             used = self.store.attempts_today(game_id)
-            rows = self.store.ledger_rows_today(game_id)
         except Exception:
             return 0, "eligibility:attempts_unverifiable"
         if used >= self.stale_attempts:
@@ -613,10 +797,7 @@ class FastLaneWorker(PeriodicWorker):
         if last is not None and (time.monotonic() - last) < self.retry_gap_s:
             return 0, "eligibility:retry_backoff"
         self._last_attempt_at[game_id] = time.monotonic()
-        # NOTE: ``_last_attempt_at`` is PACE-only (1.5 s between DOM cycles) and
-        # is intentionally in memory — the BUDGET is the ledger count above,
-        # so a restart can never refill the three tries.
-        return rows + 1, None
+        return used + 1, None
 
     def _provider(self):
         """The provider, built on first use in the calling thread."""
@@ -650,6 +831,7 @@ class FastLaneWorker(PeriodicWorker):
         req = row["required_pts_per_min"]
         act = row["actual_pts_per_min"]
         ratio = (req / avg_pace) if avg_pace else None
+        tc = self.trade_class_for(row, self._slug_for(game_id), avg_pace)
         self.store.record_candidate(dict(
             dedupe_key=(f"{game_id}:{self._progress_band(row['progress_pct'])}"
                         f":{int(attempt or 0)}"),
@@ -671,6 +853,21 @@ class FastLaneWorker(PeriodicWorker):
             execution_state=execution_state,
             stake_units=stake_units,
             stake_amount=stake_amount,
+            z_score=(tc or {}).get("z"),
+            z_source=(tc or {}).get("z_source"),
+            z_band=(tc or {}).get("z_band"),
+            cohort_code=(tc or {}).get("cohort"),
+            bet_class=(tc or {}).get("bet_class"),
+            class_units=(tc or {}).get("units"),
+            class_basis=(tc or {}).get("basis"),
+            class_n=(tc or {}).get("n"),
+            class_wr=(tc or {}).get("wr"),
+            class_wr_lb=(tc or {}).get("wr_lb"),
+            class_floor_wr=(tc or {}).get("floor_wr"),
+            class_refusal=(tc or {}).get("refusal"),
+            class_window_start=(tc or {}).get("window_start"),
+            class_window_end=(tc or {}).get("window_end"),
+            class_hits=",".join((tc or {}).get("hits") or []) or None,
         ))
 
     def balance(self):

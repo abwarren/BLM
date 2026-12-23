@@ -1,0 +1,58 @@
+# .agents/lease.yaml — advisory file leases for the shared BLM tree.
+#
+# Purpose: make a collision visible BEFORE it happens.  A lease is a claim, not a
+# lock; the enforcement is the hash guard at landing time (record sha256 before
+# editing, re-hash at landing, 3-way merge if it moved, re-run tests).
+#
+# Protocol:
+#   1. claim the narrowest glob that covers your files, with a UTC start time;
+#   2. never whole-file-copy a file you do not hold — patch additively;
+#   3. release the lease in the same change that lands your work;
+#   4. a file with two live leases is a STOP: coordinate, do not merge blind.
+
+leases:
+  - agent: hermes-default (bet classes / z shadow / restart+mode UI)
+    since: 2026-11-26T14:37:00Z
+    status: RELEASED at 2026-11-26T15:31:27Z — no further edits planned
+    files:
+      # new modules (nobody else owns them)
+      - blm_v4/betting/classes.py
+      - blm_v4/betting/class_perf.py
+      - blm_v4/betting/live_z.py
+      - tests/test_bet_classes_2026_11_26.py
+      - tests/test_operator_restart_2026_11_26.py
+      # additive hunks landed; released for other agents now
+      - blm_v4/betting/store.py
+      - blm_v4/betting/executor.py
+      - blm_v4/betting/fast_lane.py
+      - blm_v4/betting/api.py          # /restart router added, mounted
+      - blm_v4/dashboard/static/index.html   # MODE + RESTART buttons
+      - blm_v4/dashboard/static/dashboard.js # handlers + mode paint
+    landing_hashes:
+      blm_v4/dashboard/static/index.html: 94f294225b78
+      blm_v4/dashboard/static/dashboard.js: 18f2f258b607
+      blm_v4/betting/api.py: a4e0b5c1c196
+    note: >
+      The 15:19:19Z change to index.html + dashboard.js was THIS lease (RESTART +
+      MODE buttons), not a third party.  The other cohort block (abCohortWrap,
+      sendCohortLayer) survived it and both are present at the hashes above.
+
+already_shipped_do_not_duplicate:
+  # These exist and are live on prod (unit restarted 15:32:26 local = 13:32Z).
+  # Rebuilding them would produce TWO /restart routes and a second set of buttons.
+  - POST /api/v4/betting/restart        -> blm_v4/betting/api.py::betting_restart
+  - MODE buttons (STRENGTH/BOTH/Z_ONLY) -> index.html .ab-mode + dashboard.js
+  - RESTART button                      -> index.html #abRestart + dashboard.js
+
+open_items:
+  - id: F3
+    owner: hermes-default
+    what: poll-worker payload never sets trade_class -> 1u there vs 2.5-3.5u on the lane
+    action: wire api.py's builder with resolve_cohort+classify_many, or add bet_class_lane_only
+  - id: F5
+    owner: hermes-default
+    what: class multiplier x cohort units can reach 10.5x base
+    action: bet_class_max_total_units clamp before stake_amount
+  - id: F2
+    owner: dashboard/candidates producer (not this lease)
+    what: served JS predicate disagrees with its test

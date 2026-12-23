@@ -30,7 +30,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 from blm_v4.performance import PERFORMANCE
-from blm_v4.util import parse_ts as _parse_ts
 
 MODEL_VERSION = "v4-pace-projector-1"
 
@@ -45,6 +44,15 @@ PACE_GAP_SIGNIFICANT_MIN = 1.0
 
 # Recent-pace windows in GAME minutes.
 RECENT_WINDOWS_MIN = (1, 2, 3, 5)
+
+
+def _parse_ts(iso: Optional[str]) -> Optional[datetime]:
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except Exception:
+        return None
 
 
 def _now_iso() -> str:

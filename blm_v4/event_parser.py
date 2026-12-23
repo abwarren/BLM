@@ -46,8 +46,6 @@ import math
 import re
 from typing import Any, Optional
 
-from blm_v4.util import nonempty_lines as _lines
-
 _RE_COMPACT_SCORE = re.compile(
     r"(\d{1,3})\s*:\s*(\d{1,3})\s*,\s*(\((?:\d{1,2}:\d{1,2})\)"
     r"(?:\s*,\s*\(\d{1,2}:\d{1,2}\))*)\s*(\d{1,2}:\d{2}|\d{1,2}`)?"
@@ -167,6 +165,10 @@ def select_total_market(ladder: list[dict] | None) -> dict:
     )
     return {"line": line, "side": side, "price": price,
             "over": row.get("over"), "under": row.get("under"), "rule": rule}
+
+
+def _lines(text: str) -> list[str]:
+    return [l.strip() for l in (text or "").split("\n") if l.strip()]
 
 
 def _is_numeric(tok: str) -> bool:

@@ -510,10 +510,23 @@ class CleanMetricsStore:
             line = None
 
         # ── model projection (authoritative fair total) ──────────────
+        # Input provenance: the clean DB's OWN VALID observation series,
+        # not the pokerbet snapshot history.  blm_pokerbet.db is torn, so
+        # main_store.get_snapshots() returns ZERO rows for every live game
+        # and project() had no evidence at all — every projection came back
+        # undefined (and before 2026-12-04 the undefined path fabricated a
+        # 100.0 fair total).  The clean series is written on the same tick
+        # from the same snapshot and is the authoritative record, so it is
+        # the correct projection input.  The current observed line is pinned
+        # as the market override (fresher than the last stored row's line).
         projected_total: Optional[float] = None
         try:
-            rows = main_store.get_snapshots(source_game_id, ascending=True)
-            proj = project(rows)
+            rows = self.valid_observations(source_game_id)
+            if not rows:
+                # Cold cache / fresh instance: fall back to the pokerbet
+                # snapshot history (non-empty only on a healthy DB).
+                rows = main_store.get_snapshots(source_game_id, ascending=True)
+            proj = project(rows, market_override=line)
             projected_total = proj.get("expected_total")
         except Exception:
             projected_total = None

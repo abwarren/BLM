@@ -46,9 +46,8 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import threading
 from pathlib import Path
-
-from blm_v4.workers import PeriodicWorker
 
 logger = logging.getLogger("blm_v4.wal_hygiene")
 
@@ -213,7 +212,7 @@ def passive_checkpoint_once(db_path: Path | str, *,
                 pass
 
 
-class WalHygieneWorker(PeriodicWorker):
+class WalHygieneWorker:
     """The WAL-hygiene daemon thread — a daemon, like the settle worker.
 
     Cadence, threshold and enabling are env-overridable in server.py;
@@ -240,7 +239,8 @@ class WalHygieneWorker(PeriodicWorker):
         #: holds the lock for milliseconds once it wins.
         self._busy_timeout_ms = int(busy_timeout_ms)
         self._log = log or logger
-        super().__init__(interval_s=interval_s, log=self._log)
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
 
     def run_once(self) -> dict:
         """One stat-gated pass (the worker's whole job)."""
@@ -250,6 +250,28 @@ class WalHygieneWorker(PeriodicWorker):
             busy_timeout_ms=self._busy_timeout_ms,
             hard_cap_mb=self._hard_cap_mb,
             alert_mb=self._alert_mb)
+
+    def loop(self) -> None:
+        import time
+        while not self._stop.is_set():
+            try:
+                self.run_once()
+            except Exception:
+                # the WORKER never dies: one bad pass is logged and
+                # retried on the next cadence tick
+                self._log.exception("wal_hygiene_pass_failed")
+            self._stop.wait(self._interval_s)
+
+    def start(self) -> threading.Thread:
+        self._thread = threading.Thread(
+            target=self.loop, name="blm-wal-hygiene-worker", daemon=True)
+        self._thread.start()
+        return self._thread
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
 
 
 def env_interval_s(environ: dict | None = None) -> float:

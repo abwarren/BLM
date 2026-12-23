@@ -40,16 +40,13 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from blm_v4.clean_store import clean_store_for
-from blm_v4.classifications import normalize_betual_team
+from blm_v4.classifications import display_betual_team, normalize_betual_team
 from blm_v4.clean_boundary import (CLEAN, CLEAN_DATA_EPOCH, LEGACY,
                                    game_data_quality, is_clean_ts)
 from blm_v4.event_parser import select_total_market
 from blm_v4.live_analytics.league import PROVIDERS
 from blm_v4.live_analytics.historical_context import (
     ANALYTICAL_MIN_REMAINING_MINUTES)
-from blm_v4.live_analytics.score_provability import (
-    alert_eligibility_with_score,
-)
 from blm_v4.live_analytics.under_alert import (
     checkpoint_for,
     q3_break_snapshot,
@@ -80,6 +77,31 @@ from blm_v4.live_analytics.fingerprint_c5 import q3_pace_reference
 # while unders are being beaten market-wide, no game is armed however clean
 # its own legs look.  Same definition the fast lane and the slate read.
 from blm_v4.betting import market_heat
+from blm_v4.betting.rung import infer_rung_size, under_rung_decision
+
+
+def _rung_position_block(market: Optional[dict], trigger_line: Any) -> dict:
+    """Display-only rung position for one game (sibling of ``under_alert``).
+
+    "To rung" = where the CURRENT live line sits against the FROZEN trigger
+    line, in the market's OWN observed rung size.  Both operands are already
+    published by the game payload (``market.total_line``,
+    ``under_alert.trigger_line``) and the arithmetic is the ONE canonical rule
+    in :mod:`blm_v4.betting.rung`.  Unprovable inputs report ``None`` (fail
+    closed) — the block never guesses a rung size and never gates a bet.
+    """
+    try:
+        mkt = market or {}
+        rung_size = infer_rung_size(mkt.get("observed_lines"))
+        rung = under_rung_decision(
+            mkt.get("total_line"), trigger_line, rung_size)
+        return {"rung_size": rung_size,
+                "rungs_moved": rung.get("rungs_moved"),
+                "decision": rung.get("decision"),
+                "reason": rung.get("reason")}
+    except Exception:
+        return {"rung_size": None, "rungs_moved": None,
+                "decision": None, "reason": None}
 
 # ── PRECOMPUTED LEAGUE REFERENCES (empty-live-data diagnostic 2026-09-25) ──
 # v4_live consumed competition_pace_reference + q3_pace_reference INLINE per
@@ -1851,17 +1873,19 @@ def _slim_collector_state(state: Optional[dict]) -> Optional[dict]:
 def _canonical_display(game: dict) -> None:
     """Betual presentation normalization at the API boundary.
 
-    The collector has normalized at ingestion since 2026-09-12; rows
-    persisted BEFORE that fix still carry the marker.  Served canonical
-    names must never show it, so Betual-origin games are normalized here
-    too — the same idempotent, classification-gated transform (raw source
-    names stay preserved in snapshots.raw_json provenance).  A no-op for
-    every other classification and for already-canonical names.
+    The collector normalizes at ingestion (identity: the stripped name);
+    the API then renders the display form, which carries the source's
+    "Virtual" marker so a Betual board is never mistaken for real NBA
+    fixtures (operator request 2026-12-04).  Normalize-then-append is
+    idempotent, so rows persisted BEFORE the 2026-09-12 ingestion fix
+    (still carrying the marker) render exactly once.  A no-op for every
+    other classification — Cyber names are untouched.
     """
-    if (game.get("classification") or "") != "BETUAL_NBA":
+    cls = game.get("classification") or ""
+    if cls != "BETUAL_NBA":
         return
-    game["home_team"] = normalize_betual_team(game.get("home_team"))
-    game["away_team"] = normalize_betual_team(game.get("away_team"))
+    game["home_team"] = display_betual_team(game.get("home_team"), cls)
+    game["away_team"] = display_betual_team(game.get("away_team"), cls)
 
 
 def _db_stats(conn: sqlite3.Connection, now: datetime) -> dict:
@@ -2498,16 +2522,6 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                     or state_age > ALERT_MAX_STATE_AGE_S):
                 eligibility = {"eligible": False,
                                "reason": "stale_state"}
-            # SCORE-PROVABILITY GATE: a PRESENT but impossible score (0-0 at
-            # a 75% checkpoint) is not a live opportunity — the required pace
-            # would be arithmetic on a missing scoreboard, which is exactly
-            # the phantom the executor's own score_reason() refuses.  The
-            # same verdict suppresses BOTH alert families here (the Q3 break
-            # consumes this eligibility), so the panel never shows a
-            # condition the scoreboard cannot support.  An ABSENT score is
-            # left to the pace layer, which then has no required pace either.
-            eligibility = alert_eligibility_with_score(
-                eligibility, proj.get("current_total_points"))
             g["under_alert_eligibility"] = eligibility
             # the LIVE TRADE combo — computed HERE because the league average
             # pace is only available on this side; served so the executor and
@@ -2623,6 +2637,16 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                 entry.get("avg_pace"), proj.get("progress_pct"),
                 entry.get("games"), eligible=eligibility["eligible"],
                 **trigger)
+            # ── RUNG POSITION (display block, SIBLING of under_alert) ──
+            # Descriptive only: gates nothing, changes no alert, no stake.
+            g["under_alert_rung"] = _rung_position_block(
+                g.get("market"), (g["under_alert"] or {}).get("trigger_line"))
+            # the live UNDER price on the alert block is DISPLAY ONLY here —
+            # the served under_alert_state takes no price, so this cannot
+            # change the verdict.
+            if isinstance(g.get("under_alert"), dict):
+                g["under_alert"]["under_price"] = (
+                    (g.get("market") or {}).get("under_odds"))
             # ── HISTORICAL UNDER FINGERPRINT LAYER (authorization
             # 2026-09-21; C2 restored 2026-10-04) — the set C1, C2, C3, C5 + R2
             # evaluated as CONTEXT on every UNDER evaluation, NEVER a second alert
@@ -2677,6 +2701,9 @@ def _v4_live_uncached(classification: Optional[str] = Query(None)) -> dict:
                 None, False, None)
             g["under_alert"] = under_alert_state(
                 None, None, None, eligible=False)
+            # the sibling rung-position block fails closed with its parent
+            g["under_alert_rung"] = {"rung_size": None, "rungs_moved": None,
+                                     "decision": None, "reason": None}
             # the execution window fails closed identically — the badge must
             # never read BETTABLE from an absent block
             g["under_alert_execution_window"] = _execution_window_block(
@@ -3203,77 +3230,6 @@ def v4_scorecard() -> dict:
         "market_vs_fair": sc.market_vs_fair(),
         "recent": sc.recent(25),
     }
-
-
-# ── BLM LEDGER STEP 1 (directive 2026-11-23) ──────────────────────────
-# ONE read-only row per (game, checkpoint) joining the alert, the gate, the
-# execution and the result, with each block separately labelled and each
-# carrying the row it came from.  Additive: every existing endpoint above is
-# untouched, and the old pages keep serving exactly what they served before.
-# No schema, no writes: ``blm_v4.ledger`` opens each store ``mode=ro``.
-
-def _pace_by_slug() -> dict:
-    """The same cached league reference the /live payload serves, keyed by
-    canonical competition slug — the ledger's ``strength`` must be the number
-    the alert block reports, not a second computation of it."""
-    try:
-        conn = _connect()
-        try:
-            return _pace_reference(conn) or {}
-        finally:
-            conn.close()
-    except Exception:
-        return {}
-
-
-def _league_avg_for(reference: dict):
-    def avg_for(slug: str):
-        entry = (reference or {}).get(slug) or {}
-        value = entry.get("avg_pace")
-        return value if isinstance(value, (int, float)) else None
-    return avg_for
-
-
-@router.get("/ledger")
-def v4_ledger(window: int = Query(24, ge=1, le=168),
-               state: str = Query(""),
-               league: str = Query(""),
-               date: str = Query(""),
-               cursor: str = Query(""),
-               until: str = Query(""),
-               limit: int = Query(200, ge=1, le=200)) -> dict:
-    """The merged ledger — one row per (game_id, checkpoint).
-
-    Window defaults to 24 h, capped at 7 d.  ``until`` pins the window's end
-    so a classification is reproducible while the resolver is live.  Ordering
-    is (trigger_at DESC, game_id, checkpoint) and ``cursor`` is a keyset over
-    that same tuple, so pages cannot overlap or skip.
-    """
-    from blm_v4 import ledger as ledger_mod
-    return ledger_mod.build_rows(
-        window_hours=window, until=until or None, state=state, league=league,
-        date=date, cursor=cursor or None, limit=limit,
-        league_avg_for=_league_avg_for(_pace_by_slug()))
-
-
-@router.get("/ledger/{game_id}/{checkpoint}")
-def v4_ledger_detail(game_id: str, checkpoint: str) -> dict:
-    """The deep evidence behind ONE ledger row (loaded on row expand).
-
-    Same four blocks as the list row, plus the trigger snapshot, the gate's
-    recorded evidence, the reconciliation cause from ``checks_json``, the
-    execution's audit trail (balance evidence) and the receipt.  A key with
-    no trigger is a 404 — the ledger never invents a row.
-    """
-    from blm_v4 import ledger as ledger_mod
-    key = int(checkpoint) if str(checkpoint).isdigit() else checkpoint
-    detail = ledger_mod.build_detail(
-        game_id, str(key),
-        league_avg_for=_league_avg_for(_pace_by_slug()))
-    if detail is None:
-        raise HTTPException(status_code=404,
-                            detail="no trigger for this game/checkpoint")
-    return detail
 
 
 @router.get("/trends")

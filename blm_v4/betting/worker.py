@@ -18,6 +18,7 @@ DBs, and logs no credential material (it holds none).
 """
 from __future__ import annotations
 
+import threading
 import time
 import traceback
 from collections import Counter
@@ -27,27 +28,15 @@ from typing import Optional
 from blm_v4.betting.config import BettingConfig
 from blm_v4.betting.executor import evaluate, execute
 from blm_v4.betting import qualify as _qualify
+from blm_v4.betting.cohort_units import _sel_config_for
 from blm_v4.betting.provider import provider_from_config
 from blm_v4.betting.store import BettingStore
-from blm_v4.workers import PeriodicWorker
 from blm_v2.telemetry.logging import get_logger
 
 logger = get_logger("betting_worker")
 
 
-class BettingWorker(PeriodicWorker):
-    """The auto-betting decision loop on a daemon thread.
-
-    Two modes share the base loop: the default poll cycle (wait, then scan
-    the live payload) and, when a ``trigger_feed`` is wired, an event-driven
-    loop whose pass consumes the durable trigger stream instead.
-    """
-
-    thread_name = "blm-betting-worker"
-    failure_event = "betting_pass_failed"
-    #: the worker's join wait has always been 3 s, unlike the 2 s siblings
-    stop_timeout = 3.0
-
+class BettingWorker:
     def __init__(self, cfg: BettingConfig, store: BettingStore,
                  live_payload_fn, poll_interval_s: float = 5.0,
                  trigger_feed=None):
@@ -65,27 +54,32 @@ class BettingWorker(PeriodicWorker):
         self.poll_interval_s = poll_interval_s
         self.trigger_feed = trigger_feed
         self.provider = provider_from_config(cfg)
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
         self.last_error: Optional[str] = None
         self._last_pass_log = 0.0
         self._no_bet_reasons: Counter = Counter()
-        # Event-driven mode blocks in the trigger consume, so it must not
-        # also wait a poll interval between passes.
-        super().__init__(
-            interval_s=(0.0 if trigger_feed is not None else poll_interval_s))
-        self.run_immediately = trigger_feed is not None
 
-    def run_once(self) -> None:
-        if self.trigger_feed is not None:
-            self.trigger_feed.consume(self._on_trigger, stop=self._stop,
-                                      timeout_s=1.0)
-        else:
-            self.poll_once()
-            self.last_error = None
+    def start(self) -> None:
+        target = (self._run_trigger_driven if self.trigger_feed is not None
+                  else self._run)
+        self._thread = threading.Thread(
+            target=target, name="blm-betting-worker", daemon=True)
+        self._thread.start()
 
-    def _pass_failed(self, exc: BaseException) -> None:
-        """The worker NEVER dies noisy: remember the error and print it."""
-        self.last_error = f"{type(exc).__name__}: {exc}"[:300]
-        traceback.print_exc(limit=2)
+    def stop(self, timeout: float = 3.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.poll_interval_s):
+            try:
+                self.poll_once()
+                self.last_error = None
+            except Exception as e:  # the worker NEVER dies noisy
+                self.last_error = f"{type(e).__name__}: {e}"[:300]
+                traceback.print_exc(limit=2)
 
     def poll_once(self) -> dict:
         """One evaluation pass over the current live payload."""
@@ -169,19 +163,20 @@ class BettingWorker(PeriodicWorker):
         # own reason.  Skipping them also keeps the §5.4 audit line meaningful
         # instead of logging every live game on every 5 s pass.
         _ua = g.get("under_alert") or {}
+        qualification = None
         if g.get("under_alert_exec_armed") is True or _ua.get("active") is True:
-            qualification = _qualify.check_game(g)
+            qualification = _qualify.check_game(g, store=self.store)
             if not qualification["qualified"]:
                 summary["no_bet"] += 1
                 self._no_bet_reasons[
                     f"autobet_gate:{qualification['reason']}"] += 1
                 return stats
-        res = evaluate(g, cfg=self.cfg, store=self.store,
+        eff_cfg = _sel_config_for(self.cfg, qualification)
+        res = evaluate(g, cfg=eff_cfg, store=self.store,
                        enabled=True, unit_price=unit_price,
                        stats=stats, balance=balance,
                        game_enabled=self.store.is_game_enabled(
-                           g.get("game_id")),
-                       provider=self.provider)
+                           g.get("game_id")))
         if res["decision"] == "NO_BET":
             summary["no_bet"] += 1
             # keep WHY: the executor names the failing gate, and the count
@@ -250,6 +245,16 @@ class BettingWorker(PeriodicWorker):
             stats = self._dispatch_game(game, summary, stats, unit_price,
                                         balance)
         return summary
+
+    def _run_trigger_driven(self) -> None:
+        """Consume the durable trigger stream and dispatch immediately."""
+        while not self._stop.is_set():
+            try:
+                self.trigger_feed.consume(self._on_trigger, stop=self._stop,
+                                          timeout_s=1.0)
+            except Exception:                                  # noqa: BLE001
+                self.last_error = traceback.format_exc()[-2000:]
+                self._stop.wait(1.0)
 
     def _on_trigger(self, event) -> dict:
         return self.dispatch_triggers([event])

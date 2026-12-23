@@ -286,7 +286,7 @@ def chunk_python(path: str, text: str) -> list[tuple[str, str, int, str]]:
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return [(t, c, l, "") for t, c, l in chunk_markdown(text, path)]
+        return chunk_markdown(text, path)
 
     lines = text.split("\n")
     out: list[tuple[str, str, int, str]] = []

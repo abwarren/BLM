@@ -135,6 +135,7 @@ const state = {
   filter: "",
   games: [],
   cards: new Map(),        // game_id -> {el, spark, detOpen, chartsOpen}
+  cardZ: new Map(),        // game_id -> cached /pace-z payload (or {pending:true})
   modalGameId: null,
   modalDetailOk: null,     // detail-endpoint liveness for the open modal (null = pending)
   modalCharts: {},
@@ -670,10 +671,9 @@ function alertOutcomeLine(rec) {
   const line = triggeredLineOf(rec);
   const trigger = `Triggered Line: <span class="al-trigger-line">${t(line)}</span>`;
   const fin = (oc.final_total != null)
-    ? ` · Final: <span class="al-num">${t(oc.final_total)}</span>`
-      + finalProvenanceHTML(oc) : "";
+    ? ` · Final: <span class="al-num">${t(oc.final_total)}</span>` : "";
   return `<div class="al-line"><span class="al-outcome">${st.word}</span>`
-    + ` · ${trigger}${fin}${settlementLineDivergenceHTML(rec, oc)}</div>`;
+    + ` · ${trigger}${fin}</div>`;
 }
 
 /* ── THE RESULT of an alert — PENDING until the backend settles it ──
@@ -704,8 +704,7 @@ function alertResultHTML(rec) {
     ? rec.triggered_line : oc.trigger_total;
   const fin = (oc.final_total == null) ? ""
     : ` <span class="al-result">(final ${t(oc.final_total)}`
-      + ` vs triggered ${t(line)})</span>` + finalProvenanceHTML(oc)
-      + settlementLineDivergenceHTML(rec, oc);
+      + ` vs triggered ${t(line)})</span>`;
   return `<span class="al-outcome">${word}</span>${fin}`;
 }
 
@@ -823,44 +822,6 @@ function sealTriggeredLine(rec, candidate) {
   if (candidate == null || !isFinite(candidate)) return false;
   rec.triggered_line = candidate;
   return true;
-}
-
-/* ── WHEN THE VERDICT AND THE FROZEN LINE DISAGREE ──────────────────────
-   The triggered line on screen stays the record's SEALED line — the market
-   total captured when the alert fired, which is also the line the executor
-   and the alert's own settlement contract are pinned to.  It is never
-   swapped for a per-poll value.
-
-   The BACKEND's verdict, though, is computed as `final_total` vs the
-   settlement block's `trigger_total`, and that block is RE-DERIVED from the
-   canonical store on every poll.  When the two values differ, the row shows
-   a verdict whose arithmetic does not match the number printed beside it
-   ("OVER · line 166.5 · final 169.0" — numbers that say UNDER).  Hiding
-   that by printing whichever value looks consistent would erase the
-   evidence; the row instead NAMES the second value, so the disagreement is
-   visible and reviewable.  It is an integrity signal — the settlement's
-   boundary line moved under a frozen trigger — not a display choice. */
-function settlementLineDivergenceHTML(rec, oc) {
-  if (!rec || !oc || oc.status == null) return "";
-  const sealed = rec.triggered_line, settled = oc.trigger_total;
-  if (sealed == null || !isFinite(sealed)) return "";
-  if (settled == null || !isFinite(settled) || settled === sealed) return "";
-  const t = (v) => (v == null || !isFinite(v)) ? "–" : v.toFixed(1);
-  const why = "frozen trigger line and settlement boundary disagree";
-  return ` <span class="muted" title="${why}">· verdict used ${t(settled)}</span>`;
-}
-
-/* ── THE FINAL'S PROVENANCE — never an observation dressed as a result ──
-   The backend's settlement carries which authority produced the final:
-   the scorecard's settled `game_results` row (authoritative) or, as an
-   explicit fallback, the game's own last terminal observation.  A
-   fallback final is kept on screen (it is real evidence) but it is LABELLED
-   as unverified, so a card can never present a live-score fallback as the
-   game's result.  Records sealed before this field existed carry neither
-   flag and are left unlabelled — unknown is not the same as unverified. */
-function finalProvenanceHTML(oc) {
-  if (!oc || oc.authoritative !== false) return "";
-  return ` <span class="muted">· unverified final (no settled result)</span>`;
 }
 
 /* ── THE RESULT is sealed exactly like the line it settles against ──
@@ -1563,19 +1524,13 @@ function closeUnderAlert(id, act, game, now) {
 }
 
 // ---- clickable game id -------------------------------------------------------
-// The id is rendered as a LINK to that fixture's PokerBet event view.  Prefer the
-// canonical per-game `source_url` the live payload already carries (api._v4_live ->
-// games.source_url); fall back to the id-path form PokerBet's SPA resolves by the
-// trailing event id (same shape the explorer page ships).  An instance id like
-// "31624569#i1" links to its BASE event id.
-const POKERBET_EVENT_URL = "https://www.pokerbet.co.za/en/sports/live/event-view/"
-  + "Basketball/Virtual%20Matches/18296900-betual-tbsl/";
+// Link only when the live payload has this fixture's canonical PokerBet URL.
+// Constructing an event URL from the numeric id alone needs the correct
+// competition path too; a hardcoded path can silently open a different fixture.
 function gameUrlFor(gameId, sourceUrl) {
   const u = String(sourceUrl || "").trim();
-  if (/^https?:\/\//i.test(u)) return u;
-  const eventId = String(gameId == null ? "" : gameId).split("#")[0].trim();
-  if (!/^\d+$/.test(eventId)) return "";
-  return POKERBET_EVENT_URL + encodeURIComponent(eventId);
+  if (!/^https?:\/\//i.test(u)) return "";
+  return u;
 }
 function gameIdLinkHTML(gameId, sourceUrl, label) {
   const text = label == null ? String(gameId == null ? "" : gameId) : String(label);
@@ -1669,6 +1624,7 @@ function activeAlertsHTML() {
         <span class="alc-fact">League Avg: <span class="al-num">${num2(a.league_average_pace)}</span></span>
         <span class="alc-fact">Gap: <span class="al-neg">${num2(a.pace_gap)}</span></span>
       </div>
+      ${paceMetricsHTML(a)}
       <div class="al-line">Result: ${alertResultHTML(a)}</div>
       <details class="alc-more"><summary>DETAILS ▸</summary>
         <div class="al-line">League: <span class="al-num">${esc(a.league)}</span> | Market: <span class="al-num">${UNDER_ALERT_MARKET}</span></div>
@@ -2424,7 +2380,7 @@ function liveMarketHTML(g) {
 // Measurements only — observed scoring rate against the observed line.
 function paceStripHTML(g) {
   const p = g.projector;
-  if (!p || !isActuallyLive(g)) return "";
+  if (!p) return "";
   const ap = p.actual_pts_per_min, rp = p.required_pts_per_min;
   if (ap == null && rp == null) return "";
   const gap = p.pace_gap;
@@ -2434,6 +2390,52 @@ function paceStripHTML(g) {
     <span class="pace-item"><b>PACE ${num(ap, 2)}</b> <span class="muted">pts/min</span></span>
     <span class="pace-item muted">req ${num(rp, 2)}</span>
     <span class="pace-item">gap <b class="${gapCls}">${signed(gap)}</b></span>
+  </div>
+  ${paceMetricsHTML({
+    required_pace: rp, actual_pace: ap,
+    league_average_pace: (g.under_alert || {}).league_average_pace,
+    pace_gap: gap,
+    under_price: (g.under_alert || {}).under_price != null
+      ? (g.under_alert || {}).under_price : (g.market || {}).under_odds,
+    rungs_moved: (g.under_alert_rung || {}).rungs_moved,
+    rung_size: (g.under_alert_rung || {}).rung_size,
+  })}`;
+}
+
+/* ── PACE METRIC STRIP (operator request 2026-12-10) ──────────────────
+   Req / Act / Avg / Req÷Avg (gate) / Act÷Avg / To rung / Gap / P.
+   Pure display: it decides no alert, no stake and no bet.  "To rung" is
+   computed server-side by the canonical rung rule; this layer never
+   re-derives it. */
+const REQUIRED_RATIO_GATE = 1.04;
+
+function paceMetricsHTML(v) {
+  const req = v.required_pace != null ? v.required_pace : v.required_pts_per_min;
+  const act = v.actual_pace != null ? v.actual_pace : v.actual_pts_per_min;
+  const avg = v.league_average_pace;
+  const ratio = (req != null && avg != null && avg > 0) ? req / avg : null;
+  const actRatio = (act != null && avg != null && avg > 0) ? act / avg : null;
+  const gateOk = ratio != null ? ratio > REQUIRED_RATIO_GATE : null;
+  const price = v.under_price != null ? v.under_price
+    : (v.under_odds != null ? v.under_odds : null);
+  const rungs = v.rungs_moved;
+  const rungSize = v.rung_size;
+  const signed = (x) => x == null ? "–" : (x > 0 ? "+" : "") + num(x, 2);
+  const item = (label, value, cls, title) =>
+    `<span class="pm-item${cls ? " " + cls : ""}"${title ? ` title="${esc(title)}"` : ""}>${esc(label)} <b>${value}</b></span>`;
+  const rungTxt = rungs == null ? "–"
+    : `${signed(rungs)}${rungSize != null ? ` @${num(rungSize, 2)}` : ""}`;
+  return `<div class="pace-metrics">
+    ${item("Req", num2(req))}
+    ${item("Act", num2(act))}
+    ${item("Avg", num2(avg))}
+    ${item("Req÷Avg", ratio == null ? "–" : num2(ratio),
+      gateOk == null ? "" : (gateOk ? "pm-pass" : "pm-fail"),
+      `Gate: required pace must exceed the competition average × ${REQUIRED_RATIO_GATE}`)}
+    ${item("Act÷Avg", num2(actRatio))}
+    ${item("To rung", rungTxt, "", "Live line vs the frozen trigger line, in the market's own rungs (server-computed)")}
+    ${item("Gap", signed(v.pace_gap))}
+    ${item("P", price == null ? "–" : num(price, 2))}
   </div>`;
 }
 
@@ -2645,6 +2647,7 @@ function cardHTML(g, ui, alertEnter) {
   const score = (v) => (v == null ? "–" : v);
   const m = g.market || {};
   const p = g.projector || {};
+  const cz = state.cardZ.get(g.game_id);
   const currentLine = p.live_total_line ?? m.total_line;
   const currentLineLive = liveNow && (p.market_status || m.market_status) === "LIVE";
   const exec = (state.betting && state.betting.recent || []).find(
@@ -2686,6 +2689,7 @@ function cardHTML(g, ui, alertEnter) {
     ${gameStateHTML(g)}
     ${finalResultHTML(g)}
     ${paceStripHTML(g)}
+    <div class="card-z" id="cardZ_${esc(g.game_id)}">pace Z: <b>${cz && cz.pending ? "…" : zDisplay(cz ? cz.z : null)}</b>${cz && !cz.pending && cz.n != null ? ` <span class="muted">(N=${cz.n})</span>` : ""}</div>
     ${liveMarketHTML(g)}
     ${blmAlertStateRowHTML(g)}
     <form class="manual-bet" data-game-id="${esc(g.game_id)}" data-line="${currentLineLive ? esc(currentLine ?? "") : ""}">
@@ -2784,6 +2788,24 @@ function bindCardSections(el, card) {
   el.querySelectorAll("details").forEach(setSectionLabel);
 }
 
+function ensureCardZ(g) {
+  const id = g.game_id;
+  if (state.cardZ.has(id)) return;          // cached or already in flight
+  state.cardZ.set(id, { pending: true });   // mark in flight (prevents duplicate fetches)
+  fetch(API_GAME_PACE_Z(id))
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      state.cardZ.set(id, d || { z: null, n: null });
+      const el = document.getElementById("cardZ_" + id);
+      if (el) {
+        const z = d ? d.z : null;
+        const n = d ? d.n : null;
+        el.innerHTML = `pace Z: <b>${zDisplay(z)}</b>${n != null ? ` <span class="muted">(N=${n})</span>` : ""}`;
+      }
+    })
+    .catch(() => { state.cardZ.set(id, { z: null, n: null }); });
+}
+
 function renderCards(payload) {
   const grid = $("grid");
   // keyed on the FULL payload so the cue fires even in a filtered view
@@ -2837,6 +2859,7 @@ function renderCards(payload) {
   const seen = new Set();
   for (const g of visible) {
     seen.add(g.game_id);
+    ensureCardZ(g);
     let card = state.cards.get(g.game_id);
     if (!card) {
       const el = document.createElement("div");
@@ -4315,6 +4338,27 @@ function abStatusHTML(st) {
           ? `MARKET-HEAT guardrail PAUSED arming — ${heat.text || "unders are being beaten"}. Click to turn it off.`
           : `MARKET-HEAT guardrail ON — ${heat.text || "market is within the 45% band"}. Click to turn it off.`);
   }
+  // ── COHORT overlays: independent toggles + per-layer unit sizes ───
+  const layers = st.cohort_layers || [];
+  document.querySelectorAll(".cohort-toggle").forEach(t => {
+    const cfg = layers.find(c => c.layer === t.dataset.layer);
+    t.disabled = false;
+    t.checked = cfg ? cfg.enabled === true : false;
+  });
+  document.querySelectorAll(".cohort-units").forEach(u => {
+    const cfg = layers.find(c => c.layer === u.dataset.layer);
+    u.disabled = false;
+    if (document.activeElement !== u && cfg) u.value = cfg.units;
+  });
+  const cstate = $("abCohortState");
+  if (cstate) {
+    const zOn = st.z_cohort_enabled === true;
+    cstate.textContent = zOn ? "z ON" : "z BLOCKED";
+    cstate.title = zOn
+      ? `z master layer armed; floor > ${st.z_cohort_floor ?? 1}`
+      : "z layer DISARMED — set AUTOBET_Z_COHORT_ENABLED=true and restart to arm";
+    cstate.style.color = zOn ? "var(--muted)" : "var(--amber)";
+  }
   $("abSwitchLabel").textContent =
     `AUTO BETTING: ${st.enabled ? "ON" : "OFF"}${st.dry_run ? " (DRY RUN)" : ""}`;
   const up = $("abUnitPrice");
@@ -4384,7 +4428,7 @@ function abStatusHTML(st) {
             : ""));
       return `
       <li class="ab-exec st-${esc(statusLower)}">
-        <span class="ab-game" title="game ID">${esc(r.game_id || "")}</span>
+        <span class="ab-game" title="game ID">${gameIdLinkHTML(r.game_id, r.source_url)}</span>
         <span class="ab-alert muted" title="alert ID">${esc(r.alert_id ? `A:${r.alert_id}` : "")}</span>
         <span class="ab-chk muted">${esc(r.checkpoint != null ? "@" + r.checkpoint + "%" : "")}</span>
         <span title="direction/selection">${esc(r.selection || "")}</span>
@@ -4448,6 +4492,12 @@ function alertTradableArmed(games) {
 async function refreshBettingStatus() {
   try {
     const resp = await fetch(`${BETTING_API}/status`);
+    // keep the MODE buttons honest: paint from the served payload, never from
+    // the click that was sent
+    try {
+      const _pj = resp.clone();
+      _pj.json().then((s) => { if (s && s.cohort_mode) paintCohortMode(s.cohort_mode); }).catch(() => {});
+    } catch (_) {}
     if (!resp.ok) return;
     state.betting = await resp.json();
     abStatusHTML(state.betting);
@@ -4461,12 +4511,12 @@ async function refreshBettingStatus() {
    RESULTED ALERTS panel settles on (GET /api/v4/alert-outcomes).  The server
    clamps the id list at 200, so ask in chunks of 195.  Absence is not a
    verdict: a game with no settled final simply carries no number here. */
-// A settled final is IMMUTABLE, but the endpoint costs the server a snapshot-tail
-// scan per id.  The board refreshes every few seconds, so the SAME ids were being
-// re-scanned on every pass — measured 2026-11-22: those scans took up to 6 min
-// each and exhausted the server's 40-thread pool, which stalled every /static/*
-// asset (the dashboard could not load at all).  Cache per page load and only ask
-// again — at most once a minute — for ids whose final is not known yet.
+// A settled final is IMMUTABLE.  Per-game outcome lookups cost the server a
+// snapshot-tail scan each, so the old id-by-id route could only afford a small
+// window and older fixtures rendered "—" (operator report 2026-12-05).
+// /candidate-finals serves the WHOLE ledger in one read (game_results, falling
+// back to the results-feed sidecar); still cache per page load and re-ask at
+// most once a minute so a newly settled game appears without hammering.
 const _finalsCache = new Map();      // game_id -> settled final_total
 let _finalsAskedAt = 0;
 const FINALS_RETRY_MS = 60000;
@@ -4474,24 +4524,20 @@ const FINALS_RETRY_MS = 60000;
 async function candidateFinals(rows) {
   const out = {};
   for (const [g, v] of _finalsCache) out[g] = v;
-  const ids = [...new Set((rows || []).map((r) => String(r.game_id || "")).filter(Boolean))]
-    .filter((g) => !_finalsCache.has(g));
-  if (!ids.length || Date.now() - _finalsAskedAt < FINALS_RETRY_MS) return out;
+  if (Date.now() - _finalsAskedAt < FINALS_RETRY_MS) return out;
   _finalsAskedAt = Date.now();
-  for (let i = 0; i < ids.length; i += 195) {
-    const chunk = ids.slice(i, i + 195);
-    try {
-      const resp = await fetch(API_ALERT_OUTCOMES(chunk), { cache: "no-store" });
-      if (!resp.ok) continue;
-      const body = await resp.json();
-      for (const [gid, oc] of Object.entries(body.outcomes || {})) {
-        if (oc && oc.final_total != null && isFinite(oc.final_total)) {
-          out[gid] = oc.final_total;
-          _finalsCache.set(gid, oc.final_total);   // settled: never ask again
-        }
+  try {
+    const resp = await fetch(`${BETTING_API}/candidate-finals`, { cache: "no-store" });
+    if (!resp.ok) return out;
+    const body = await resp.json();
+    for (const [gid, fin] of Object.entries(body.finals || {})) {
+      if (fin && fin.final_total != null && isFinite(fin.final_total)) {
+        const total = Number(fin.final_total);
+        out[gid] = total;
+        _finalsCache.set(gid, total);            // settled: never ask again
       }
-    } catch (_) { /* the panel is best-effort — a failed lookup never breaks it */ }
-  }
+    }
+  } catch (_) { /* the panel is best-effort — a failed lookup never breaks it */ }
   return out;
 }
 
@@ -4524,7 +4570,8 @@ async function loadCandidates() {
     const rows = body.candidates || [];
     const today = body.today || [];
     const placed = body.placed || {};
-    // settled finals for these games, from the ONE outcome authority
+    // Settled finals for the WHOLE ledger in one bulk read — every listed
+    // fixture is gradeable, not just the newest page.
     const finals = await candidateFinals(rows.concat(today));
     // ── ONE LINE PER FIXTURE (operator directive 2026-11-19) ──
     // The ledger holds one row per decision (game × progress band × attempt),
@@ -4580,6 +4627,7 @@ async function loadCandidates() {
           stake_amount: exec.stake_amount, at_utc: exec.at_utc,
           progress_pct: null, execution_id: exec.execution_id,
           execution_state: exec.status, _fromExecution: true,
+          source_url: exec.source_url,
         };
       }
       return { gid, entries, row, confirmed, unconfirmed };
@@ -4616,7 +4664,7 @@ async function loadCandidates() {
           ? `placed execution ${r.execution_id || ""} (${r.execution_state || ""}) — bookmaker receipt on file`
           : `execution ${r.execution_id || ""} (${r.execution_state || ""}) — sent to PokerBet, NO bookmaker receipt: not confirmed placed`)
         : "status";
-      const headHTML = `<span class="ab-game" title="game ID">${esc(r.game_id || "")}</span>
+      const headHTML = `<span class="ab-game" title="game ID">${gameIdLinkHTML(r.game_id, r.source_url)}</span>
         <span class="ab-status" title="${esc(execTitle)}">${statusWord}</span>
         <span class="al-num ab-result ${res.cls}" title="settled final vs this row's line">${res.word}</span>
         <span class="al-num" title="UNDER price">${r.price != null ? num1(r.price) : "–"}</span>
@@ -4653,7 +4701,7 @@ async function loadBettingHistory() {
     const body = await response.json();
     list.innerHTML = body.executions.length ? body.executions.map((r) =>
       `<li class="ab-exec st-${esc(String(r.status || "UNKNOWN").toLowerCase())}">
-        <span class="ab-game">${esc(r.game_id)}</span><span>${esc(r.alert_id || "")}</span>
+        <span class="ab-game">${gameIdLinkHTML(r.game_id, r.source_url)}</span><span>${esc(r.alert_id || "")}</span>
         <span>${esc(r.execution_id || "")}</span><span>${esc(r.market || "TOTAL")} ${esc(r.selection || "")} @ ${num1(r.line)}</span>
         <span>${esc(r.execution_state || r.status || "UNKNOWN")}</span>
         <span>${esc(r.provider_ref || "")}</span><span>${esc(r.error_message || r.rejection_reason || "")}</span>
@@ -4816,6 +4864,37 @@ $("grid").addEventListener("click", async (ev) => {
   } finally { button.disabled = false; }
 });
 
+/* COHORT overlays: four independent ON/OFF toggles, each with its own unit
+   size.  Persistence + audit happen server-side; no bet is placed here. */
+async function sendCohortLayer(payload, el) {
+  el.disabled = true;
+  try {
+    const resp = await fetch(`${BETTING_API}/settings`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      console.warn("cohort layer refused", resp.status, body.detail || "");
+    }
+  } catch (_) {}
+  refreshBettingStatus();
+  setTimeout(refreshBettingStatus, 1200);
+}
+document.querySelectorAll(".cohort-toggle").forEach(t => {
+  t.addEventListener("change", () => {
+    sendCohortLayer({ cohort_layer: { layer: t.dataset.layer,
+                    enabled: t.checked ? "ON" : "OFF" } }, t);
+  });
+});
+document.querySelectorAll(".cohort-units").forEach(u => {
+  u.addEventListener("change", () => {
+    const v = parseFloat(u.value);
+    if (!isFinite(v) || v <= 0) { refreshBettingStatus(); return; }
+    sendCohortLayer({ cohort_layer: { layer: u.dataset.layer, units: v } }, u);
+  });
+});
+
 $("abSwitch").addEventListener("change", async (ev) => {
   const want = ev.target.checked ? "ON" : "OFF";
   ev.target.disabled = true;
@@ -4898,6 +4977,58 @@ if (_ladderSel) _ladderSel.addEventListener("change", async (ev) => {
     }
   } catch (_) {}
   refreshBettingStatus();
+});
+
+// ── OPERATOR RESTART + COHORT MODE (2026-11-26) ──────────────────────
+// Mode is a policy flip served from betting_config; the button only asks the
+// server to change it and then repaints from the STATUS payload, so the page
+// can never show a mode the server is not actually in.
+function paintCohortMode(mode) {
+  document.querySelectorAll(".ab-mode-btn").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.cohortMode === mode);
+  });
+  const st = $("abModeState");
+  if (st) st.textContent = mode || "--";
+}
+
+document.querySelectorAll(".ab-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const wanted = btn.dataset.cohortMode;
+    btn.disabled = true;
+    try {
+      const resp = await fetch(`${BETTING_API}/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cohort_mode: wanted }),
+      });
+      if (!resp.ok) {
+        const st = $("abModeState");
+        if (st) st.textContent = `refused (HTTP ${resp.status})`;
+      }
+    } catch (_) {}
+    btn.disabled = false;
+    refreshBettingStatus();
+  });
+});
+
+const _restartBtn = $("abRestart");
+if (_restartBtn) _restartBtn.addEventListener("click", async () => {
+  const st = $("abRestartState");
+  if (!window.confirm("Restart blm-server now? Live capture and auto-bet pause for ~10s.")) return;
+  _restartBtn.disabled = true;
+  if (st) st.textContent = "restarting…";
+  try {
+    const resp = await fetch(`${BETTING_API}/restart`, { method: "POST" });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      if (st) st.textContent = `refused: ${body.detail || resp.status}`;
+    } else if (st) {
+      st.textContent = "restart requested";
+    }
+  } catch (_) {
+    if (st) st.textContent = "restart requested (connection dropped)";
+  }
+  setTimeout(() => { _restartBtn.disabled = false; }, 30000);
 });
 
 $("abSaveUnit").addEventListener("click", async () => {

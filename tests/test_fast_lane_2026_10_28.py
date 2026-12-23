@@ -36,7 +36,7 @@ def _clean_db(tmp_path, rows) -> str:
         source_game_id TEXT, captured_at TEXT, total_points REAL,
         progress_pct REAL, required_pts_per_min REAL, actual_pts_per_min REAL,
         live_total_line REAL, under_price REAL, market_captured_at TEXT,
-        status TEXT, terminal INTEGER)""")
+        status TEXT, terminal INTEGER, classification TEXT)""")
     for r in rows:
         con.execute(
             "INSERT INTO clean_observations (source_game_id, captured_at, "

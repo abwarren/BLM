@@ -77,7 +77,6 @@ from blm_v4.result_policy import (
     validate_page_result,
 )
 from blm_v4.scorecard import SCORECARD_SCHEMA
-from blm_v4.workers import PeriodicWorker
 
 logger = logging.getLogger("blm_v4.result_reconciler")
 
@@ -92,6 +91,18 @@ SRC_MANUAL_REVIEW = "MANUAL_REVIEW"
 #: NEEDS_RECONCILIATION is the directive's new state: the game left the
 #: live market without a verified final — reconciliation REQUIRED.
 STATUS_NEEDS_RECONCILIATION = "NEEDS_RECONCILIATION"
+
+#: A REJECTED attempt taken while the game was STILL IN PROGRESS cannot be a
+#: final: the results page renders the live scoreboard until the game ends, so
+#: those pre-completion rejections say nothing about the post-completion page.
+#: They must not consume the whole budget, or the one pass that matters — after
+#: the game has left the live board — never runs (measured 2026-11-25: 23 of
+#: the 500 newest qualifying-bet games sat at attempt=3/REJECTED with every
+#: attempt taken mid-game, so their result could never be recovered).  An
+#: ENDED game therefore gets a SECOND, still-bounded budget.  This is additive:
+#: the pre-completion cap, the TEMPLATE_FAILED terminal state and the
+#: VERIFIED/OK immutability rules are all unchanged.
+POST_END_ATTEMPT_MULTIPLIER = 2
 
 #: the state machine (directive §7), for docs/API surfaces.
 RESULT_STATUS_NOTE = (
@@ -110,11 +121,7 @@ CREATE TABLE IF NOT EXISTS result_reconciliation (
     classification     TEXT,
     attempt            INTEGER NOT NULL DEFAULT 0,
     outcome            TEXT NOT NULL,          -- VERIFIED | FAILED_ATTEMPT |
-                                               -- TEMPLATE_FAILED | CONFLICT |
-                                               -- REJECTED (the page was
-                                               -- fetched and refused: no
-                                               -- match, or a render that
-                                               -- failed verification)
+                                               -- TEMPLATE_FAILED | CONFLICT
     rendered_home      TEXT,
     rendered_away      TEXT,
     final_home         INTEGER,
@@ -133,8 +140,6 @@ CREATE INDEX IF NOT EXISTS idx_rr_game
 CREATE TABLE IF NOT EXISTS result_reconciliation_state (
     source_game_id   TEXT PRIMARY KEY,
     classification   TEXT,
-    -- same vocabulary as result_reconciliation.outcome (REJECTED included);
-    -- this table records the ATTEMPT, game_results records the RESULT
     outcome          TEXT NOT NULL,
     attempt          INTEGER NOT NULL DEFAULT 0,
     final_home       INTEGER,
@@ -411,6 +416,9 @@ class ResultReconciler:
         # it matches game_id exactly and returns a structured score line.
         self._swarm = swarm
         self._max_attempts = max(1, int(max_attempts))
+        #: the post-completion budget — see POST_END_ATTEMPT_MULTIPLIER
+        self._post_end_max_attempts = (
+            self._max_attempts * POST_END_ATTEMPT_MULTIPLIER)
         self._batch_limit = max(1, int(batch_limit))
         self._log = log or logger
         self._lock = threading.Lock()
@@ -438,8 +446,30 @@ class ResultReconciler:
                     conn.execute(
                         "ALTER TABLE game_results ADD COLUMN result_source TEXT")
                 conn.executescript(SCHEMA)
-                self.repair_stale_provenance(conn)
-                conn.commit()
+                try:
+                    self.repair_stale_provenance(conn)
+                    conn.commit()
+                except sqlite3.DatabaseError as exc:
+                    # FOUND 2026-11-30: a malformed game_results page made
+                    # this STARTUP-ONLY hygiene UPDATE raise, and because it
+                    # runs inside app startup the whole API refused to start
+                    # (healthz 000, slate 000) — a page-level data fault
+                    # turning into a total outage.  The repair is
+                    # best-effort hygiene (it only ever removes a FALSE
+                    # provenance claim), so record it and keep serving; the
+                    # worker's own passes retry once the file is rebuilt
+                    # (blm-vacuum-rebuild at 01:00 SAST is armed for it).
+                    # The aborted statement poisons the transaction: a later
+                    # COMMIT would raise the same DatabaseError and fail the
+                    # whole startup, so drop the transaction here.
+                    try:
+                        conn.rollback()
+                    except sqlite3.Error:
+                        pass
+                    self._log.error(
+                        "result_provenance_repair_failed error=%s:%s "
+                        "(startup continues; DB integrity repair pending)",
+                        type(exc).__name__, exc)
             finally:
                 conn.close()
 
@@ -479,6 +509,11 @@ class ResultReconciler:
         scorecard's own rules, and whose latest attempt is retryable:
           * never attempted, or
           * last attempt FAILED_ATTEMPT/REJECTED with attempts < max, or
+          * last attempt REJECTED on an ENDED game inside the second,
+            post-completion budget (attempts < max ×
+            POST_END_ATTEMPT_MULTIPLIER) — a rejection taken while the
+            game was still being played says nothing about the finished
+            results page and must not use up the pass that matters, or
           * last attempt CONFLICT (re-checked; flagged again, never
             silently overwritten), or
           * last attempt VERIFIED while the OK row it produced is NO
@@ -520,7 +555,11 @@ class ResultReconciler:
               AND (st.source_game_id IS NULL
                    OR st.outcome IN ('FAILED_ATTEMPT', 'CONFLICT',
                                      'REJECTED', 'VERIFIED'))
-              AND (st.attempt IS NULL OR st.attempt < ?)
+              AND (st.attempt IS NULL
+                   OR st.attempt < ?
+                   OR (g.status = 'ended'
+                       AND st.outcome = 'REJECTED'
+                       AND st.attempt < ?))
               AND NOT EXISTS (
                   SELECT 1 FROM snapshots s2
                   WHERE s2.source_game_id = g.source_game_id
@@ -545,7 +584,8 @@ class ResultReconciler:
             ORDER BY __ORDER__
             LIMIT ?
             """.replace("__ORDER__", order_sql),
-            (self._max_attempts, *order_params, self._batch_limit),
+            (self._max_attempts, self._post_end_max_attempts,
+             *order_params, self._batch_limit),
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -949,19 +989,7 @@ class ResultReconciler:
         silent absence.  Existing rows are never downgraded, and a row
         that is NOT OK never keeps a stale RESULTS_PAGE provenance (the
         column would claim a verified result the row does not hold — the
-        exact lie the pre-2026-09-24 clobber left behind).
-
-        AN ATTEMPTED GAME CAN STILL READ ``UNKNOWN``, and that is not a
-        gap.  The stamp is conditional on the row being ABSENT, so a game
-        the settle worker already stamped ``UNKNOWN`` (it ended and no
-        final was derivable from its own observations) keeps that status
-        when its results-page attempt later fails: the attempt is recorded
-        in ``result_reconciliation_state`` by ``_record`` regardless, and
-        ``UNKNOWN`` remains the accurate RESULT state — no final exists.
-        ``NEEDS_RECONCILIATION`` is the state for a game with NO result row
-        at all; the two tables separate the ATTEMPT from the RESULT, and
-        ``candidate_games()`` re-attempts both (any non-OK row qualifies).
-        """
+        exact lie the pre-2026-09-24 clobber left behind)."""
         with self._lock:
             conn = self._connect()
             try:
@@ -1327,15 +1355,12 @@ class ResultReconciler:
 
 # ── Daemon wrapper (mirrors SettleWorker's shape) ──────────────────────
 
-class ResultReconcilerWorker(PeriodicWorker):
+class ResultReconcilerWorker:
     """Background reconciliation loop — a daemon sibling of SettleWorker.
 
     Cadence + bounds are env-tunable; the loop never dies (a failed
     pass is logged and retried on the next tick).
     """
-
-    thread_name = "blm-result-reconciler"
-    failure_event = "result_reconciliation_pass_failed"
 
     def __init__(self, db_path: Path | str, *,
                  interval_s: float = 900.0,
@@ -1350,7 +1375,8 @@ class ResultReconcilerWorker(PeriodicWorker):
         self._interval_s = float(interval_s)
         self._mark_batch = int(mark_batch)
         self._log = log or logger
-        super().__init__(interval_s=interval_s, log=self._log)
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
         # The authoritative source is WIRED IN by the composition root
         # (server.main), never opened implicitly: a library default that
         # dials the network would make every test and probe hit the live
@@ -1382,7 +1408,47 @@ class ResultReconcilerWorker(PeriodicWorker):
             conn.commit()
         finally:
             conn.close()
+        if not stamped:
+            # Nothing new to reconcile: running the pass anyway re-scans and
+            # re-rejects the same rows forever, and each scan opens the swarm
+            # browser.  Skip the work entirely; the next tick re-marks.
+            #
+            # VISIBILITY (2026-11-26): a debug-only line makes a long skip run
+            # indistinguishable from a dead worker — the journal shows neither.
+            # Log at INFO on the FIRST skip and then every 10th, so a quiet
+            # window proves the guard is running without flooding the log with
+            # one line per 30 s tick.
+            self._consecutive_skips = getattr(self, "_consecutive_skips", 0) + 1
+            n = self._consecutive_skips
+            if n == 1 or n % 10 == 0:
+                self._log.info("result_reconciliation_skipped needs_stamped=0 "
+                               "consecutive=%d", n)
+            else:
+                self._log.debug("result_reconciliation_skipped needs_stamped=0 "
+                                "consecutive=%d", n)
+            return {"needs_stamped": 0, "skipped": True,
+                    "consecutive_skips": n}
+        self._consecutive_skips = 0
         stats = self._reconciler.run_pass()
         out = {"needs_stamped": stamped, **stats}
         self._log.info("result_reconciliation_pass %s", json.dumps(out))
         return out
+
+    def loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.run_once()
+            except Exception:
+                self._log.exception("result_reconciliation_pass_failed")
+            self._stop.wait(self._interval_s)
+
+    def start(self) -> threading.Thread:
+        self._thread = threading.Thread(
+            target=self.loop, name="blm-result-reconciler", daemon=True)
+        self._thread.start()
+        return self._thread
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)

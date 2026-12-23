@@ -366,7 +366,6 @@ class ResolverBrowserBridge(BrowserBridge):
 
     def place(self, *, command: dict, stake_amount: float) -> dict:
         import time as _time
-        from blm_v4.timing import StageTimer, timed_stages
         event = self._event(command)
         market = str(command.get("market") or "TOTAL")
         position = str(command.get("selection") or "UNDER")
@@ -400,7 +399,6 @@ class ResolverBrowserBridge(BrowserBridge):
                     _over and _attempt >= self._place_attempts):
                 break
             _attempt += 1
-            timer = StageTimer()
             # 0. CLEAR stale UNSUBMITTED legs (ALWAYS, before every attempt)
             clear = getattr(self.adapter, "clear_betslip", None)
             if callable(clear):
@@ -422,21 +420,16 @@ class ResolverBrowserBridge(BrowserBridge):
                 res = resolve_selection(self.adapter, sel)
             except AdapterUnavailable as e:
                 raise BridgeUnavailable(str(e))
-            # the resolve is where the adapter navigates + hydrates the event
-            # page, so this lap IS "navigate → market found" for this attempt
-            timer.mark("market")
             if not res.ok:
                 last = {"status": FAILED, "provider_ref": None,
-                        "error_code": res.reason, "error_message": res.reason,
-                        "timings": timed_stages(timer)}
+                        "error_code": res.reason, "error_message": res.reason}
                 _time.sleep(self._retry_delay_s)
                 continue
             obs = res.observation
             if obs is None:  # defensive; fail closed and retry
                 last = {"status": FAILED, "provider_ref": None,
                         "error_code": "DOM_CHANGED",
-                        "error_message": "resolution returned no observation",
-                        "timings": timed_stages(timer)}
+                        "error_message": "resolution returned no observation"}
                 _time.sleep(self._retry_delay_s)
                 continue
 
@@ -447,12 +440,10 @@ class ResolverBrowserBridge(BrowserBridge):
                 raise BridgeUnavailable(str(e))
             except Exception:  # noqa: BLE001
                 clicked = False
-            timer.mark("click")
             if not clicked:
                 last = {"status": FAILED, "provider_ref": None,
                         "error_code": "CLICK_NOT_REGISTERED",
-                        "error_message": "click not registered",
-                        "timings": timed_stages(timer)}
+                        "error_message": "click not registered"}
                 _time.sleep(self._retry_delay_s)
                 continue
 
@@ -477,13 +468,11 @@ class ResolverBrowserBridge(BrowserBridge):
                 if _time.monotonic() >= deadline:
                     break
                 _time.sleep(self._verify_poll_s)
-            timer.mark("verify")
             if check is None or check.outcome != VERIFIED:
                 oc = check.outcome if check is not None else "BETSLIP_UNREADABLE"
                 last = {"status": FAILED, "provider_ref": None,
                         "error_code": oc,
-                        "error_message": f"betslip not verified: {oc}",
-                        "timings": timed_stages(timer)}
+                        "error_message": f"betslip not verified: {oc}"}
                 _time.sleep(self._retry_delay_s)
                 continue
 
@@ -495,9 +484,6 @@ class ResolverBrowserBridge(BrowserBridge):
             out = dict(out or {})
             out.setdefault("status", UNKNOWN)
             out.setdefault("provider_ref", None)
-            # place_parlay enters the stake, clicks and reads the book's answer
-            timer.mark("response")
-            out["timings"] = timed_stages(timer)
             # the LIVE observation actually resolved+clicked — the current
             # betting LINE and the DECIMAL ODDS (distinct; never line as odds)
             out["observed_line"] = obs.line

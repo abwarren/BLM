@@ -90,6 +90,14 @@
        background:var(--accent);margin-right:6px;vertical-align:middle}
   .dot.stale{background:var(--amber)}
   .dot.dead{background:var(--red)}
+  /* per-game projection error tracker */
+  .proj{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+  .proj-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+  .proj-head h2{font-size:11px;letter-spacing:.13em;color:var(--muted);margin:0;font-weight:600}
+  .proj-head .chips{margin-left:auto}
+  .p-settled{background:rgba(85,101,122,.14);color:var(--muted);border-color:var(--line)}
+  .err{font-variant-numeric:tabular-nums}
+  .err.big{color:var(--amber)}
 </style>
 </head>
 <body>
@@ -112,6 +120,7 @@
         <th>Prog %</th>
         <th>Pts</th>
         <th title="live market total line for this game (same value the gate reads)">Line</th>
+        <th title="live deviation z = (line − projected final − trajectory bucket mean) / bucket std — THE SAME trajectory model the runtime grades on (fair=False), for every live game whether or not the legs arm it. z>=2 with TC-X = PREMIUM+ 3.5u · z>=2 = PREMIUM 2.5u · 1.5-2 = STANDARD 2u · 1-1.5 = BASE 1u · <1 = NO_BET. 'copied' = this exact value is already serving several games, so it is refused and shows no number.">z</th>
         <th>Req</th>
         <th>Act</th>
         <th title="competition league-average pace — the denominator of Ratio">Avg</th>
@@ -126,6 +135,30 @@
     </thead>
     <tbody id="rows"></tbody>
   </table>
+  <section class="proj" id="projSection">
+    <div class="proj-head">
+      <h2>PROJECTION ERROR · LIVE → FINAL</h2>
+      <div class="chips" id="projChips"></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="l">Game</th>
+          <th class="l">State</th>
+          <th>Prog %</th>
+          <th title="the projected final the board last showed for this game">Projected</th>
+          <th title="live game: points on the board now · settled game: final total">Current / Final</th>
+          <th title="Error = final − projected final. Negative = projection was too high; positive = the game ran past the projection.">Error</th>
+        </tr>
+      </thead>
+      <tbody id="projRows"></tbody>
+    </table>
+    <div class="foot">
+      <b>Error</b> = final − projected final (per game). Negative = the projection was too high;
+      positive = the final ran past it. Live rows show the projection against the current score;
+      only settled games carry an error, and <b>MAE</b> is the mean absolute error of those finals.
+    </div>
+  </section>
   <div class="foot" id="foot">
     <b>Ratio (Req÷Avg) · gate</b> = required pace ÷ league-average pace — the auto-bet PACE leg, must exceed the PACE chip above.
     <b>Act÷Avg · display</b> = actual pace ÷ league-average pace — how fast the game is running vs its league; informational, never gates.
@@ -163,6 +196,13 @@ function verdict(g, gate){
             <span class="muted"> in ${eta} min · pace ${fmt(g.ratio,2)} / needs ${(gate.pace_ratio).toFixed(2)}</span>`;
   }
   if (g.band === "above") return `<span class="pill p-refuse">PAST BAND</span>`;
+  // A row with NO market line has no required pace, so the pace leg fails
+  // closed and reports "pace below execution threshold".  That blame is
+  // wrong: the pace was never measured.  Name the missing input instead, so
+  // a blank Req/Ratio/To rung reads as "no line yet", not as a failed gate.
+  if (g.required_pace === null || g.required_pace === undefined)
+    return `<span class="pill p-refuse">NO LINE</span>
+            <span class="muted"> no market line on this tick — Req, Ratio and To rung need one</span>`;
   const close = g.need !== null && g.need <= 0.10;
   const pill = close ? `<span class="pill p-close">CLOSE</span>`
                      : `<span class="pill p-refuse">REFUSED</span>`;
@@ -267,8 +307,19 @@ async function tick(){
     const newest = d.games.reduce((m,g)=> Math.max(m, g.age_s), 0);
     const dot = $("#liveDot");
     dot.className = "dot" + (newest > 90 ? " dead" : newest > 30 ? " stale" : "");
+    // WHERE these rows came from matters: "live" is the collector's own
+    // tick (straight from the PokerBet capture, no DB read); "db" means the
+    // collector is not publishing and the board was rebuilt from
+    // blm_metrics_clean.db, so the rows are as old as that game's last
+    // persisted observation.  The snapshot age makes the difference visible
+    // instead of leaving a quiet board looking healthy.
+    const src = d.source === "live" ? "live capture" : "DB rebuild";
+    const snapAge = (d.live_slate && d.live_slate.age_s != null)
+      ? ` · snapshot ${fmt(d.live_slate.age_s,1)}s` : "";
     $("#stamp").textContent = `updated ${new Date().toLocaleTimeString()}  ·  `
-      + `${d.games.length} live games  ·  newest capture ${fmt(newest,0)}s old`;
+      + `${d.games.length} live games  ·  newest capture ${fmt(newest,0)}s old`
+      + `  ·  source ${src}${snapAge}`;
+    if (d.source !== "live") dot.className = "dot stale";
 
     if (!d.games.length){
       $("#rows").innerHTML = `<tr><td colspan="15" class="empty">no live captures in the last ${d.lookback_s}s</td></tr>`;
@@ -280,15 +331,10 @@ async function tick(){
         ? g.actual_pace / g.avg_pace : null;
       const need = g.need === null ? "–" : (g.need <= 0 ? "+" + fmt(-g.need,3) : "−" + fmt(g.need,3));
       const needColor = g.need !== null && g.need <= 0 ? "var(--accent)" : (g.need !== null && g.need <= 0.10 ? "var(--amber)" : "inherit");
-      // Clickable Game id -> the PokerBet event view for THIS fixture.  Prefer the
-      // canonical source_url when the payload carries one; otherwise the id-path form
-      // (PokerBet's SPA resolves the trailing event id; same shape the explorer ships).
-      const gidKey = String(g.game_id ?? "").split("#")[0];
-      const gidUrl = g.url && /^https?:\/\//.test(String(g.url)) ? String(g.url)
-        : (/^\d+$/.test(gidKey)
-          ? "https://www.pokerbet.co.za/en/sports/live/event-view/Basketball/Virtual%20Matches/18296900-betual-tbsl/"
-            + encodeURIComponent(gidKey)
-          : "");
+      // Link only to the exact fixture URL supplied by the server. Never guess a
+      // competition path from the numeric game ID.
+      const sourceUrl = g.source_url || g.url || "";
+      const gidUrl = /^https?:\/\//i.test(String(sourceUrl)) ? String(sourceUrl) : "";
       return `<tr class="${cls}">
         <td class="l">
           <div class="team">${g.home ?? "?"} <span class="muted">v</span> ${g.away ?? "?"}</div>
@@ -300,9 +346,18 @@ async function tick(){
         <td class="num">${fmt(g.progress_pct,1)}</td>
         <td class="num">${g.total_points ?? "–"}</td>
         <td class="num" title="${g.line_age_s == null ? "line age unreadable — refused" : "captured " + fmt(g.line_age_s,1) + "s after the market line"}">${fmt(g.line,1)}</td>
+        <td class="num" title="${g.z == null
+          ? (g.z_reason === "DEGENERATE_Z" ? "refused: this exact value is already serving several games (copied z)"
+             : g.z_reason === "NO_PROJECTION" ? "no projection row for this game yet"
+             : g.z_reason === "NO_BENCHMARK" ? "no trajectory benchmark for this period"
+             : "z unavailable")
+          : "model " + (g.z_source || "?") + (g.z_band ? " · " + g.z_band : " · below BASE 1.0")}"
+          style="color:${g.z == null ? "var(--muted)" : (g.z >= 2 ? "var(--accent)" : (g.z >= 1 ? "var(--blue)" : "inherit"))}">${g.z == null && g.z_reason ? "<span class=muted>" + (g.z_reason === "DEGENERATE_Z" ? "copied" : "–") + "</span>" : fmt(g.z,2)}</td>
         <td class="num">${fmt(g.required_pace,2)}</td>
         <td class="num">${fmt(g.actual_pace,2)}</td>
-        <td class="num muted">${fmt(g.avg_pace,2)}</td>
+        <td class="num muted" title="${g.avg_pace == null
+          ? "no readable league-average pace for " + (g.competition || "this competition") + " — it is built from settled results, so the results table must be readable"
+          : "competition league-average pace — the denominator of Ratio"}">${fmt(g.avg_pace,2)}</td>
         <td class="num"><b>${fmt(g.ratio,3)}</b></td>
         <td class="num muted">${actAvg === null ? "–" : fmt(actAvg,2)}</td>
         <td class="num" style="color:${needColor}">${need}</td>
@@ -316,7 +371,58 @@ async function tick(){
     $("#stamp").textContent = "fetch failed: " + e;
   }
 }
-tick(); setInterval(function(){ if (!document.hidden) tick(); }, 10000);
+async function tickProj(){
+  try {
+    const r = await fetch(`/api/projection_errors`, {cache:"no-store"});
+    if (!r.ok){ $("#projChips").innerHTML = `<span class="chip">ERROR ${r.status}</span>`; return; }
+    const d = await r.json();
+    if (!d || !d.ok){
+      $("#projChips").innerHTML = `<span class="chip">tracker ${(d && d.error) || "unavailable"}</span>`;
+      return;
+    }
+    const s = d.summary || {};
+    const sgn = v => (v == null ? "–" : (v > 0 ? "+" : "") + fmt(v, 2));
+    $("#projChips").innerHTML = [
+      `TRACKED <b>${s.tracked ?? 0}</b>`, `LIVE <b>${s.live ?? 0}</b>`,
+      `SETTLED <b>${s.settled ?? 0}</b>`,
+      `MAE <b>${s.mae == null ? "–" : fmt(s.mae, 2)}</b>`,
+      `BIAS <b>${sgn(s.bias)}</b>`,
+      `RMSE <b>${s.rmse == null ? "–" : fmt(s.rmse, 2)}</b>`,
+    ].map(t => `<span class="chip">${t}</span>`).join("");
+    const gs = (d.games || []).slice(0, 25);
+    if (!gs.length){
+      $("#projRows").innerHTML = `<tr><td colspan="6" class="empty">no projections tracked yet — waiting for live games</td></tr>`;
+      return;
+    }
+    $("#projRows").innerHTML = gs.map(g => {
+      const live = g.state === "LIVE";
+      const actual = live ? g.total_points : g.final_total;
+      const err = live ? null : g.error;
+      const state = live
+        ? `<span class="pill p-armed">LIVE</span>`
+        : (g.state === "SETTLED"
+            ? `<span class="pill p-settled">SETTLED</span>`
+            : `<span class="pill p-close">AWAITING</span>`);
+      const big = err != null && Math.abs(err) >= 10;
+      const errTxt = (err == null) ? `<span class="muted">—</span>`
+        : `<span class="err${big ? " big" : ""}">${sgn(err)}</span>`;
+      return `<tr>
+        <td class="l"><div class="team">${g.home ?? "?"} <span class="muted">v</span> ${g.away ?? "?"}</div>
+          <div class="comp">${g.competition ?? "?"} · <span class="gid">${g.game_id}</span></div></td>
+        <td class="l">${state}</td>
+        <td class="num">${fmt(g.progress_pct, 1)}</td>
+        <td class="num">${fmt(g.projected_final, 1)}</td>
+        <td class="num">${actual == null ? "–" : actual}</td>
+        <td class="num">${errTxt}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) {
+    $("#projChips").innerHTML = `<span class="chip">tracker fetch failed</span>`;
+  }
+}
+
+tick(); tickProj();
+setInterval(function(){ if (!document.hidden){ tick(); tickProj(); } }, 10000);
 </script>
 </body>
 </html>

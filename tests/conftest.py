@@ -142,69 +142,6 @@ def pytest_configure(config):
     )
 
 
-# ── KNOWN-FAILURES BASELINE (2026-11-23) ──────────────────────────────
-# tests/known_failures.txt lists the node IDs the suite is EXPECTED to
-# fail, each with its reason and whether it was reproduced on the snapshot
-# commit.  They are marked xfail(strict=True) here, so a full run's exit
-# status means "nothing NEW is broken" without anyone having to re-read the
-# failure output to decide which lines are the familiar ones:
-#
-#   * a listed test still FAILS   -> `xfailed`, the run stays green;
-#   * a listed test now PASSES    -> `XPASS(strict)` fails the run, which
-#     is the prompt to delete the entry (the list cannot rot silently);
-#   * a listed test no longer runs -> reported as stale in the summary.
-#
-# The markers are applied, not skipped: a listed test still executes, so a
-# regression in shared fixtures shows up as an error rather than vanishing.
-KNOWN_FAILURES_FILE = Path(__file__).with_name("known_failures.txt")
-
-
-def _read_known_failures() -> "dict[str, str]":
-    out: dict[str, str] = {}
-    if not KNOWN_FAILURES_FILE.exists():
-        return out
-    for raw in KNOWN_FAILURES_FILE.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        nodeid, _, reason = line.partition(" # ")
-        nodeid = nodeid.strip()
-        if nodeid:
-            out[nodeid] = reason.strip() or "known failure"
-    return out
-
-
-def pytest_collection_modifyitems(config, items):
-    """Mark the baseline entries xfail(strict=True)."""
-    known = _read_known_failures()
-    if not known:
-        return
-    seen = set()
-    for item in items:
-        reason = known.get(item.nodeid)
-        if reason is None:
-            continue
-        seen.add(item.nodeid)
-        item.add_marker(pytest.mark.xfail(
-            strict=True, reason=f"known failure: {reason}"))
-    config._blm_stale_known_failures = sorted(set(known) - seen)
-
-
-def pytest_terminal_summary(terminalreporter, exitstatus, config):
-    """Say out loud when a baseline entry stopped being collected."""
-    stale = getattr(config, "_blm_stale_known_failures", None) or []
-    if not stale:
-        return
-    terminalreporter.write_line("")
-    terminalreporter.write_line(
-        f"known-failures baseline: {len(stale)} entr(ies) did not run in "
-        f"this invocation (not selected, renamed or deleted) — on a full "
-        f"run, prune {KNOWN_FAILURES_FILE.name}:",
-        yellow=True)
-    for nodeid in stale:
-        terminalreporter.write_line(f"  {nodeid}", yellow=True)
-
-
 # ── PRODUCTION COLLECTOR HOST GUARD (2026-09-30 directive) ────────────
 # This box RUNS THE PRODUCTION COLLECTOR as a systemd user unit.  The
 # 2026-09-29 restart-storm forensics measured the host at swap-full

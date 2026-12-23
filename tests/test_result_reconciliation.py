@@ -781,3 +781,71 @@ def test_status_note_constant_documented():
     """The new status is part of the module's public vocabulary."""
     assert STATUS_NEEDS_RECONCILIATION == "NEEDS_RECONCILIATION"
     assert "NEEDS_RECONCILIATION" in RESULT_STATUS_NOTE
+
+
+# ── The attempt budget must survive the live phase (2026-11-25) ───────
+
+def _seed_state(env, gid, outcome, attempt):
+    """Write one result_reconciliation_state row (the audit counter)."""
+    c = sqlite3.connect(str(env["db"]))
+    try:
+        c.execute(
+            """INSERT INTO result_reconciliation_state
+                   (source_game_id, classification, outcome, attempt,
+                    updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(source_game_id) DO UPDATE SET
+                   outcome = excluded.outcome,
+                   attempt = excluded.attempt,
+                   updated_at = excluded.updated_at""",
+            (gid, "BETUAL_NBA", outcome, attempt,
+             _iso(datetime.now(timezone.utc))))
+        c.commit()
+    finally:
+        c.close()
+
+
+def test_rejections_taken_while_live_do_not_exhaust_the_post_end_budget(env):
+    """An attempt the results page rejected mid-game must not use up the
+    post-completion budget: when the game ends, reconciliation runs again."""
+    ended, live = "30990001", "30990002"
+    env["add_game"](ended, status="ended")
+    env["add_game"](live, status="live")
+    rr = env["reconciler"]({})            # creates the state table
+    _seed_state(env, ended, "REJECTED", 3)   # pre-end cap already reached
+    _seed_state(env, live, "REJECTED", 3)
+    conn = rr._connect()
+    try:
+        ids = {g["source_game_id"] for g in rr.candidate_games(conn)}
+    finally:
+        conn.close()
+    assert ended in ids          # ended: a second, post-end budget applies
+    assert live not in ids       # still in progress: no extra budget
+
+
+def test_post_end_budget_is_bounded(env):
+    """The second budget is finite — an ended game stops being retried."""
+    gid = "30990003"
+    env["add_game"](gid, status="ended")
+    rr = env["reconciler"]({})
+    _seed_state(env, gid, "REJECTED", 6)     # 2 × max_attempts
+    conn = rr._connect()
+    try:
+        ids = {g["source_game_id"] for g in rr.candidate_games(conn)}
+    finally:
+        conn.close()
+    assert gid not in ids
+
+
+def test_post_end_budget_does_not_revive_template_failed(env):
+    """TEMPLATE_FAILED stays terminal: the extra budget is REJECTED-only."""
+    gid = "30990004"
+    env["add_game"](gid, status="ended")
+    rr = env["reconciler"]({})
+    _seed_state(env, gid, "TEMPLATE_FAILED", 3)
+    conn = rr._connect()
+    try:
+        ids = {g["source_game_id"] for g in rr.candidate_games(conn)}
+    finally:
+        conn.close()
+    assert gid not in ids

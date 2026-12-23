@@ -8,7 +8,8 @@ against a purpose-built deployment directory.
 import sqlite3
 from datetime import datetime, timezone
 
-from blm_v4.betting.fixture_context import CONTEXT_FIELDS, fixture_context
+from blm_v4.betting.fixture_context import (CONTEXT_FIELDS, fixture_context,
+                                            source_urls)
 
 
 def _deployment(tmp_path):
@@ -53,6 +54,14 @@ def _deployment(tmp_path):
     pokerbet.execute("INSERT INTO game_results VALUES (2,'evt-2','CYBER_2K26',"
                      "NULL,NULL,NULL,'2026-11-02T14:51:00Z',"
                      "'NEEDS_RECONCILIATION',NULL)")
+    # canonical event URL, exactly as the board recorded it; the competition
+    # path is part of the URL, so it can never be rebuilt from the id
+    pokerbet.execute("CREATE TABLE games (id INTEGER PRIMARY KEY, "
+                     "source_game_id TEXT, source_url TEXT)")
+    pokerbet.execute("INSERT INTO games (source_game_id, source_url) "
+                     "VALUES ('evt-1','https://www.pokerbet.co.za/en/sports/live/"
+                     "event-view/Basketball/Virtual%20Matches/18296756-betual-nba/"
+                     "evt-1-denver-nuggets-virtual-cleveland-cavaliers-virtual')")
     pokerbet.commit()
     pokerbet.close()
     return root
@@ -90,6 +99,23 @@ def test_unknown_and_manual_ids_are_blank_not_dropped(tmp_path):
     ctx = fixture_context(root, ["manual:ui-abc", "evt-404"])
     assert set(ctx) == {"manual:ui-abc", "evt-404"}
     assert all(v is None for v in ctx["evt-404"].values())
+
+
+def test_canonical_source_url_is_joined_or_none(tmp_path):
+    """The fixture link comes from the board's own URL, never from the id."""
+    ctx = fixture_context(_deployment(tmp_path), ["evt-1", "evt-2"])
+    assert ctx["evt-1"]["source_url"].endswith(
+        "18296756-betual-nba/evt-1-denver-nuggets-virtual-cleveland-cavaliers-virtual")
+    assert ctx["evt-2"]["source_url"] is None, "no recorded URL -> None, not a guess"
+
+
+def test_source_urls_is_batched_and_fails_soft(tmp_path):
+    root = _deployment(tmp_path)
+    urls = source_urls(root, ["evt-1", "evt-1#i2", "evt-2", None, "manual:ui-1"])
+    assert set(urls) == {"evt-1", "evt-1#i2"}
+    assert urls["evt-1"] == urls["evt-1#i2"]
+    assert source_urls(tmp_path / "nowhere", ["evt-1"]) == {}
+    assert source_urls(root, []) == {}
 
 
 def test_missing_database_yields_blank_context(tmp_path):

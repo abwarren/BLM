@@ -41,6 +41,12 @@ COHORTS: dict[str, dict[str, Any]] = {
                  blurb="shortfall route: game is half a point/min under its required rate"),
     "TC-C+": dict(name="CORE+", pace=1.04, shortfall=0.25, price=1.80,
                   blurb="CORE pace plus shortfall plus a price floor"),
+    # operator directive 2026-11-26: the fair-vs-market z rule is a cohort too.
+    # It is a SIDE route (z, not pace) with its own late band, because the rule was
+    # measured at 75-92 and widening it would change the population it describes.
+    "TC-Z": dict(name="ZONE", pace=1.04, shortfall=-0.50, price=1.60, z=2.0,
+                 progress=(75.0, 92.0),
+                 blurb="fair-vs-real z >= 2.0 in the late progress band"),
 }
 
 #: The CLASSIFICATION order: strictest first, derived from the legs so it can
@@ -48,7 +54,7 @@ COHORTS: dict[str, dict[str, Any]] = {
 COHORT_ORDER = tuple(sorted(
     COHORTS,
     key=lambda c: (-COHORTS[c]["pace"], -COHORTS[c]["shortfall"],
-                   -COHORTS[c]["price"]),
+                   -COHORTS[c]["price"], -COHORTS[c].get("z", 0.0)),
 ))
 
 
@@ -63,14 +69,15 @@ def _num(v) -> Optional[float]:
 def cohort_legs(code: str) -> dict[str, Any]:
     """The full leg set of one cohort (shared band + points floor included)."""
     c = COHORTS[code]
-    return dict(progress_min=TRADE_MIN_PROGRESS_PCT, progress_max=TRADE_MAX_PROGRESS_PCT,
+    lo, hi = c.get("progress", (TRADE_MIN_PROGRESS_PCT, TRADE_MAX_PROGRESS_PCT))
+    return dict(progress_min=lo, progress_max=hi,
                 total_points_min=TRADE_MIN_SCORED_POINTS, pace_ratio=c["pace"],
                 shortfall=c["shortfall"], under_price=c["price"],
-                name=c["name"], blurb=c["blurb"])
+                z_min=c.get("z"), name=c["name"], blurb=c["blurb"])
 
 
 def resolve_cohort(*, progress_pct, total_points, required_pace, avg_pace, actual_pace,
-                   under_price, competition_slug=None) -> dict[str, Any]:
+                   under_price, competition_slug=None, z_score=None) -> dict[str, Any]:
     """Which named cohort(s) this game satisfies.
 
     Fails CLOSED: an unprovable input (missing / non-finite) refuses that leg, so a
@@ -90,8 +97,14 @@ def resolve_cohort(*, progress_pct, total_points, required_pace, avg_pace, actua
     if pts < TRADE_MIN_SCORED_POINTS:
         return out
     ratio = (req / ap) if (ap is not None and ap > 0) else None
+    z = _num(z_score)
     for code in COHORT_ORDER:
         c = COHORTS[code]
+        lo, hi = c.get("progress", (TRADE_MIN_PROGRESS_PCT, TRADE_MAX_PROGRESS_PCT))
+        if not (lo <= prog <= hi):
+            continue
+        if c.get("z") is not None and (z is None or z < c["z"]):
+            continue
         if ratio is None or ratio <= c["pace"]:
             continue
         if (req - act) < c["shortfall"]:

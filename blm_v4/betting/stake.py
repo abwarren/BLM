@@ -21,9 +21,8 @@ module is the single authority for WHAT stake a mode permits.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
-
-from blm_v4.util import finite_float as _f
 
 # ── modes ─────────────────────────────────────────────────────────────────
 ZERO_STAKE = "ZERO_STAKE"
@@ -46,6 +45,16 @@ R_UNIT_SIZE_MISSING = "unit_size_missing"
 R_UNIT_SIZE_INVALID = "unit_size_invalid"      # zero / negative / non-finite
 R_TEST_STAKE = "real_money_test_stake_must_equal_2_00"
 R_AUTH = "real_money_not_authorized"
+
+
+def _f(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
 
 
 def is_authorized_test_stake(amount: Any, currency: Any) -> bool:

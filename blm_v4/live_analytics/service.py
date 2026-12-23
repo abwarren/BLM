@@ -85,6 +85,42 @@ def attach_clean_ro(conn: sqlite3.Connection,
     return "clean"
 
 
+def _resolve_competition(clean_path: Path, main_conn: sqlite3.Connection,
+                         source_game_id: str) -> tuple:
+    """Resolve (competition_slug, competition_id) for a game.
+
+    Authoritative source is the production ``games`` table.  For brand-new
+    live games the collector has not yet upserted the row there, so fall
+    back to the collector's published live slate (which carries the slug)
+    before honestly returning (None, None).  Never fabricates a slug.
+    """
+    try:
+        g = main_conn.execute(
+            "SELECT competition_slug, competition_id FROM games "
+            "WHERE source_game_id=?", (str(source_game_id),)).fetchone()
+        if g and (g[0] or g[1]):
+            return (g[0], g[1])
+    except sqlite3.Error:
+        pass
+    # Fallback: collector's published live slate carries competition_slug
+    # for games that have not yet landed in the games table.
+    try:
+        import json
+        slate_path = Path(clean_path).parent / "blm_v4" / "state" / "live_slate.json"
+        if slate_path.exists():
+            data = json.loads(slate_path.read_text())
+            games = data.get("games") if isinstance(data, dict) else None
+            if isinstance(games, list):
+                for gg in games:
+                    if str(gg.get("source_game_id")) == str(source_game_id):
+                        slug = gg.get("competition_slug") or gg.get("competition")
+                        if slug:
+                            return (str(slug), gg.get("competition_id"))
+    except (OSError, ValueError, TypeError):
+        pass
+    return (None, None)
+
+
 def pace_z_payload(main_conn: sqlite3.Connection, clean_path: Path,
                    source_game_id: str,
                    history: int = 0) -> dict:
@@ -107,10 +143,8 @@ def pace_z_payload(main_conn: sqlite3.Connection, clean_path: Path,
             row = ro.execute(_PACE_ROW_SQL, (source_game_id,)).fetchone()
         finally:
             ro.close()
-        g = main_conn.execute(
-            "SELECT competition_slug, competition_id FROM games "
-            "WHERE source_game_id=?", (str(source_game_id),)).fetchone()
-        slug, comp_id = (g[0], g[1]) if g else (None, None)
+        slug, comp_id = _resolve_competition(clean_path, main_conn,
+                                             str(source_game_id))
         if row is None:
             return {"game_id": source_game_id, "z": None,
                     "benchmark_status": "no_observations",
@@ -171,10 +205,8 @@ def _history(main_conn: sqlite3.Connection, side: sqlite3.Connection,
     (cutoff = the point's own captured_at)."""
     if limit <= 0:
         return []
-    g = main_conn.execute(
-        "SELECT competition_slug, competition_id FROM games "
-        "WHERE source_game_id=?", (str(source_game_id),)).fetchone()
-    slug, comp_id = (g[0], g[1]) if g else (None, None)
+    slug, comp_id = _resolve_competition(clean_path, main_conn,
+                                         str(source_game_id))
     ro = sqlite3.connect("file:%s?mode=ro" % clean_path, uri=True,
                          timeout=30)
     ro.row_factory = sqlite3.Row

@@ -104,6 +104,11 @@ def stake_units(rung: int, base_units: float = 1.0,
     Clamped at MAX_DEPTH so a corrupt rung cannot stair-step past the deepest
     permitted stake.  The executor's max_stake_per_bet and the account balance
     still bound the result — this function never widens a risk limit.
+
+    NO UNIT CEILING (operator ruling 2026-11-26): "1 unit" is the variable
+    unit price, not a maximum.  The ladder may carry several units; the
+    executor's per-bet money cap (BETTING_MAX_STAKE_PER_BET) and the balance
+    are the binding bounds.
     """
     try:
         b = float(base_units)
@@ -114,9 +119,11 @@ def stake_units(rung: int, base_units: float = 1.0,
     r = max(1, min(int(rung), MAX_DEPTH))
     if mode() == "step":
         s = step_units() if step is None else float(step)
-        return round(b + s * (r - 1), 4)
-    f = factor()
-    return round(b * (f ** (r - 1)), 4)
+        raw = b + s * (r - 1)
+    else:
+        f = factor()
+        raw = b * (f ** (r - 1))
+    return round(raw, 4)
 
 
 def advance(rung: int, result: str, depth_value) -> int:
