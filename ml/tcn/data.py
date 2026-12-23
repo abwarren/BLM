@@ -57,8 +57,13 @@ def load_game_rows(db_path: str, game_id: str) -> pd.DataFrame:
     conn = connect(db_path)
     df = pd.read_sql_query(
         "SELECT * FROM clean_observations WHERE source_game_id = ? "
-        "ORDER BY captured_at", conn, params=(game_id,))
+        "AND status = 'VALID' AND captured_at IS NOT NULL "
+        "ORDER BY captured_at, id", conn, params=(game_id,))
     conn.close()
+    # Dedup rule: keep earliest row by id for identical observation snapshots.
+    dup_cols = [c for c in ["captured_at","progress_pct","live_total_line","home_score","away_score"] if c in df.columns]
+    if dup_cols:
+        df = df.drop_duplicates(subset=dup_cols, keep="first")
     return df
 
 
