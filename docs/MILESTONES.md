@@ -1,0 +1,15 @@
+# BLM Milestone Register
+
+## M1 — Infrastructure and storage audit (2026-12-24) — COMPLETE
+- EC2 t3.2xlarge audited. EBS gp3 expanded to 400 GB after snapshot.
+- Root free space raised to 8.7 GB. DB integrity verified.
+
+## M2 — Local 7B model (2026-12-24) — COMPLETE
+- Ollama active. `blm-expert:latest` verified on CPU (8K context, 5.5 GB RAM).
+
+## M3 — TCN and prediction ledger (2026-12-24) — IN PROGRESS
+- Multi-stage TCN with prediction ledger wired.
+- 10,000-game CPU run started; results pending.
+
+## M4 — Live feedback loop and production verification — PENDING
+- Capture live outcomes, evaluate errors, controlled retraining, full tests.

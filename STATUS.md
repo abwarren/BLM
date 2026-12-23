@@ -1,4 +1,17 @@
 
+## 2026-12-24 — CPU INFRASTRUCTURE READINESS AND TCN RESUME
+
+- Infrastructure audit complete: t3.2xlarge, 8 vCPU, 30 GiB RAM, no GPU, EBS gp3.
+- Volume `vol-07e854ea322adb1a5` expanded 200 GB -> 400 GB. Snapshot `snap-0ba7f0a9b01e4ef2d` completed first.
+- Data disk `/srv/blm/data` now 364 GB with 274 GB free. Root free space raised to 8.7 GB by moving Ollama models to `/srv/blm/data/ollama/models` via `OLLAMA_MODELS`.
+- EBS volume status `ok`; no ATA/NVMe/I/O errors in current or previous boot logs.
+- All key SQLite databases passed `quick_check`.
+- Git working tree (123 files) protected in commit `75a89556`; full bundle/tar backup in `/srv/blm/data/backups/git-safe-2026-12-24/`.
+- Local 7B model `blm-expert:latest` verified: 8192 context, about 5.5 GB RAM, 23.3 s cold response, 100% CPU.
+- TCN multi-stage run started on 10,000 games, 8 epochs, 5 cutoffs, low priority. Prediction ledger wired to validation predictions.
+- Report: `docs/analysis/BLM_CPU_INFRASTRUCTURE_READINESS_2026-12-24.md`.
+
+
 ## INCIDENT 2026-11-29 04:30–04:53 SAST — WAL pin / collector stall (RESOLVED; stats worker temporarily OFF)
 
 **Symptom:** perceived capture delay; blm-collector self-watchdog firing repeatedly
