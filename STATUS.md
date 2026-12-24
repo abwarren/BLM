@@ -1,3 +1,27 @@
+## 2026-12-24 — BEST UNDER V3 PHASE 0-3: PEAK MARKET-LINE TARGET + DATA READINESS (research only)
+
+- New branch `research/best-under-opportunity-v3`. Research only; no production
+  code, model, threshold, collector or DB changed. No model trained.
+- Phase 0: EC2 audit (`docs/analysis/EC2_TRAINING_ENVIRONMENT_AUDIT.md`):
+  blm-stage-cpt, 8 vCPU, 30 GiB RAM, no GPU, 274 GiB free on /srv/blm/data,
+  Python 3.12 / lightgbm 4.7 / torch 2.16 CPU, Ollama with 7B/0.5B models.
+- Phase 1-2: market-line data audit over 76,351 Second-Half Peak V1 eligible
+  games. 63,832 (83.6%) meet full sufficiency; 75,714 (99.17%) have >=1 valid
+  live line row. 0 exact duplicates, 0 same-timestamp conflicts,
+  99.98% line rows have both prices. 500-game provenance check: 47,881/47,881
+  rows match clean_market_observations at market_captured_at.
+- Phase 3: new target definitions in `ml/best_under_v3/market_line_targets.py`:
+  future_peak_line, future_min_line, line_retracement, peak_timing (plus
+  cumulative/velocity/acceleration reference targets). Decision checkpoints
+  40-50..90-95% with >=3 future rows: 368,914 labels across 74,342 games.
+- Feasibility: chronological split 53,445/11,453/11,453 games,
+  264,355/53,800/50,759 checkpoints. Naive peak MAE 7.21 (40-50) to 1.79 (90-95).
+  No model trained pending approval.
+- Report: `docs/analysis/PEAK_MARKET_LINE_TARGET_DEFINITION.md`;
+  JSON: `docs/analysis/BEST_UNDER_V3/data_audit_v1.json`.
+- Tests: 11 passed (`tests/best_under_v3/test_market_line_targets.py`).
+- Next: Phase 4 RAG audit; then Phase 5-7 training after approval.
+
 ## 2026-12-24 — SECOND-HALF PEAK V1 STATISTICAL KNOWLEDGE LAYER (research only)
 
 - Built full statistical knowledge report from 76,351 eligible games (source pool 88,021).
