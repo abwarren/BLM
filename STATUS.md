@@ -20,6 +20,14 @@
 **Outstanding:** independent QA; full-population rerun; calibration; TCN scale-up;
 value wiring into dashboard/API; settlement coverage.
 
+## Git State
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: b9f71e2
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files untouched
+Next agent should start from: `blm_v4/peak_value_model.py` and `tests/test_peak_value_model.py`
+
 ## 2026-12-22 (latest) — COLLECTOR RE-ENABLED ON LOCAL HOST (RAW WRITES BLOCKED BY TORN DB)
 
 **Trigger:** operator — "on ec2" / "enable collector" / "make sure its running and always collecting data".
