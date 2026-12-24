@@ -1,3 +1,13 @@
+## 2026-12-24 — SECOND-HALF PEAK V1 STATISTICAL KNOWLEDGE LAYER (research only)
+
+- Built full statistical knowledge report from 76,351 eligible games (source pool 88,021).
+- Historical peaks: mean 184.03, median 179.0; increment mean 90.79, median 90.0; Q4 97.9%, Q3 2.1%.
+- Added conditional averages by halftime total, Q1/Q2 scoring patterns, and high/low peak groups.
+- Added time-aware comparable-game retriever: only prior games with last_seen_at < first_seen_at; query game excluded; RAG retrieves methodology text only.
+- V1 halftime-only model and chronological validation unchanged: LightGBM peak MAE 8.04 vs baseline 14.54; test n=11,454.
+- Tests: 17 passed.
+- Report: docs/analysis/SECOND_HALF_PEAK_V1_KNOWLEDGE_RESULTS.md. Not deployed.
+
 ## 2026-12-24 — SECOND-HALF PEAK V2 — STATISTICAL KNOWLEDGE LAYER + RAG (research only)
 
 - Added time-aware knowledge layer: only games with last_seen_at < query first_seen_at are used.

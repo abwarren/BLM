@@ -26,3 +26,8 @@
 - Stable knowledge features: no material gain; raw global stats drift and hurt.
 - Report: SECOND_HALF_PEAK_V2_KNOWLEDGE_LAYER.md. Tests: 15 passed.
 - Not deployed.
+
+## M7 — Second-Half Peak V1 statistical knowledge layer (2026-12-24) — COMPLETE (research only)
+- Distributions, halftime-conditioned averages, Q1/Q2 patterns, comparable retrieval + RAG.
+- Report: SECOND_HALF_PEAK_V1_KNOWLEDGE_RESULTS.md. Tests: 17 passed.
+- Not deployed.

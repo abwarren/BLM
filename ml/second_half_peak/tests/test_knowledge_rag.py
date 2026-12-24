@@ -93,3 +93,29 @@ def test_rag_safety_filters():
         assert res4 == []
         res5 = retrieve(db, "halftime boundary", max_created_before="2026-12-25T00:00:00Z")
         assert res5
+
+
+def test_retrieve_comparables_prior_only():
+    from ml.second_half_peak.knowledge import retrieve_comparables
+    df = _frame()
+    res = retrieve_comparables(df, "B", k=10)
+    # B starts at 02:00. Only A ended before 02:00. C ends at 04:00.
+    assert res["n_eligible_prior_games"] == 1
+    assert [c["game_id"] for c in res["comparables"]] == ["A"]
+    res_d = retrieve_comparables(df, "D", k=10)
+    assert res_d["n_eligible_prior_games"] == 3
+    assert set(c["game_id"] for c in res_d["comparables"]) == {"A", "B", "C"}
+
+
+def test_retrieve_comparables_does_not_use_own_or_future_outcome():
+    from ml.second_half_peak.knowledge import retrieve_comparables
+    df = _frame()
+    r1 = retrieve_comparables(df, "B", k=5)
+    df2 = df.copy()
+    df2.loc[1, "second_half_peak_increment"] = 999.0  # B own outcome
+    df2.loc[2, "second_half_peak_increment"] = 888.0  # C future outcome
+    r2 = retrieve_comparables(df2, "B", k=5)
+    assert [c["game_id"] for c in r1["comparables"]] == [c["game_id"] for c in r2["comparables"]]
+    assert r1["comparables"][0]["second_half_peak_increment"] == 60.0
+    assert r2["comparables"][0]["second_half_peak_increment"] == 60.0
+    assert all(c["game_id"] != "B" for c in r1["comparables"])

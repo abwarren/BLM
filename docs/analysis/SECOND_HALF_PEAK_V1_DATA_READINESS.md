@@ -76,3 +76,16 @@ Available for all kept games: halftime total, Q1/Q2 points, first-half rate, rec
 
 ## 9. Data readiness conclusion
 The data is sufficient for a V1 halftime model: 76,351 eligible games, reliable period-based halftime boundary, and complete target records. Main limitations: cumulative total makes the target nearly equal to final total; Q3 peak anomalies exist; no OT peak samples; market line missing for 4.2% of games.
+
+## 10. Statistical knowledge layer and comparable-game retrieval (methodology)
+
+Historical second-half peak distributions, conditional averages by halftime
+total, and Q1/Q2 scoring patterns are computed by reproducible SQL/Python from
+the eligible dataset. Comparable prior games are retrieved by a time-aware
+retriever. Only games with last_seen_at < first_seen_at of the query game are
+eligible. The query game is excluded. The candidate pool is the most recent 500
+eligible prior games. Similarity uses halftime total, first-half rate, recent
+momentum, imbalance, volatility, and the halftime market total. The retriever
+returns the nearest k games for explanation and context. RAG retrieves this
+methodology text. RAG does not compute averages or predictions. Numerical
+statistics and comparable-game averages come from reproducible Python/SQL.

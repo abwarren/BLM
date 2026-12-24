@@ -177,13 +177,94 @@ def build_knowledge_features(df: pd.DataFrame, max_pool: int = 500, k: int = 25)
     return out
 
 
+def _safe_num(v):
+    return None if pd.isna(v) else float(v)
+
+
+def retrieve_comparables(df: pd.DataFrame, game_id, k: int = 10, max_pool: int = 500):
+    """Return prior comparable games for one query game.
+
+    Only games with last_seen_at < query first_seen_at are eligible. The query
+    game itself is excluded. Distances use the same features and scales as
+    build_knowledge_features. This function does not use the query game outcome.
+    The returned outcome fields are for inspection only, never for features.
+    """
+    n = len(df)
+    ids = df["game_id"].astype(str).to_numpy()
+    matches = np.where(ids == str(game_id))[0]
+    if len(matches) == 0:
+        raise ValueError(f"game_id not found: {game_id}")
+    qidx = int(matches[0])
+    first_ns = pd.to_datetime(df["first_seen_at"], utc=True).astype("int64").to_numpy()
+    last_ns = pd.to_datetime(df["last_seen_at"], utc=True).astype("int64").to_numpy()
+    eligible = np.where((last_ns < first_ns[qidx]) & (np.arange(n) != qidx))[0]
+    query = {
+        "game_id": str(df.iloc[qidx]["game_id"]),
+        "first_seen_at": str(df.iloc[qidx]["first_seen_at"]),
+        "last_seen_at": str(df.iloc[qidx]["last_seen_at"]),
+        "halftime_total": _safe_num(df.iloc[qidx].get("halftime_total")),
+        "q1_points": _safe_num(df.iloc[qidx].get("q1_points")),
+        "q2_points": _safe_num(df.iloc[qidx].get("q2_points")),
+        "first_half_rate": _safe_num(df.iloc[qidx].get("first_half_rate")),
+        "recent_momentum": _safe_num(df.iloc[qidx].get("recent_momentum")),
+        "imbalance": _safe_num(df.iloc[qidx].get("imbalance")),
+        "volatility": _safe_num(df.iloc[qidx].get("volatility")),
+        "market_total_at_halftime": _safe_num(df.iloc[qidx].get("market_total_at_halftime")),
+    }
+    if len(eligible) == 0:
+        return {"query": query, "n_eligible_prior_games": 0, "comparables": []}
+    order = np.argsort(last_ns[eligible], kind="stable")
+    pool_idx = eligible[order[-max_pool:]] if len(eligible) > max_pool else eligible[order]
+    Xc = _comp_vectors(df)
+    dist = np.sum((Xc[pool_idx] - Xc[qidx]) ** 2, axis=1)
+    kk = min(int(k), len(pool_idx))
+    nearest = np.argsort(dist, kind="stable")[:kk]
+    comps = []
+    for pos in nearest:
+        r = int(pool_idx[pos])
+        row = df.iloc[r]
+        comps.append({
+            "game_id": str(row["game_id"]),
+            "first_seen_at": str(row["first_seen_at"]),
+            "last_seen_at": str(row["last_seen_at"]),
+            "distance": float(dist[pos]),
+            "halftime_total": _safe_num(row.get("halftime_total")),
+            "q1_points": _safe_num(row.get("q1_points")),
+            "q2_points": _safe_num(row.get("q2_points")),
+            "first_half_rate": _safe_num(row.get("first_half_rate")),
+            "recent_momentum": _safe_num(row.get("recent_momentum")),
+            "imbalance": _safe_num(row.get("imbalance")),
+            "volatility": _safe_num(row.get("volatility")),
+            "market_total_at_halftime": _safe_num(row.get("market_total_at_halftime")),
+            "second_half_peak": _safe_num(row.get("second_half_peak")),
+            "second_half_peak_increment": _safe_num(row.get("second_half_peak_increment")),
+            "peak_period": None if pd.isna(row.get("peak_period")) else str(row.get("peak_period")),
+            "peak_progress": _safe_num(row.get("peak_progress")),
+        })
+    return {"query": query, "n_eligible_prior_games": int(len(eligible)), "comparables": comps}
+
+
 if __name__ == "__main__":
     import argparse
+    import json
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="/home/ubuntu/blm/ml/second_half_peak/runs/dataset_all.csv")
     ap.add_argument("--out", default="/home/ubuntu/blm/ml/second_half_peak/runs/dataset_all_v2.csv")
+    ap.add_argument("--retrieve-game-id", default=None)
+    ap.add_argument("--k", type=int, default=10)
+    ap.add_argument("--rag-query", default="comparable prior games halftime")
     args = ap.parse_args()
     df = pd.read_csv(args.data)
+    if args.retrieve_game_id is not None:
+        res = retrieve_comparables(df, args.retrieve_game_id, k=args.k)
+        rag_chunks = []
+        try:
+            from .rag import DEFAULT_KB, retrieve as rag_retrieve
+            rag_chunks = rag_retrieve(DEFAULT_KB, args.rag_query, top_k=3)
+        except Exception as exc:
+            rag_chunks = [{"error": str(exc)}]
+        print(json.dumps({"comparables": res, "rag_methodology": rag_chunks}, indent=2, default=str))
+        raise SystemExit(0)
     kf = build_knowledge_features(df)
     out = pd.concat([df.reset_index(drop=True), kf.reset_index(drop=True)], axis=1)
     out.to_csv(args.out, index=False)

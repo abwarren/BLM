@@ -17,6 +17,11 @@ first-half information.
 `total_points` is cumulative, so the second-half peak equals the final total in
 99.94% of eligible games. See `docs/analysis/SECOND_HALF_PEAK_V1_RESULTS.md`.
 
+## Statistical knowledge report
+- `stats_knowledge.py` — data-driven distributions, conditional averages, Q1/Q2 patterns and comparable demo.
+- Report: `docs/analysis/SECOND_HALF_PEAK_V1_KNOWLEDGE_RESULTS.md`.
+- Comparable retrieval: `python -m ml.second_half_peak.knowledge --retrieve-game-id <game_id> --k 10`.
+
 ## Knowledge layer and RAG
 - `knowledge.py` — time-aware historical statistics and comparable games.
 - `rag.py` — FTS5 knowledge retrieval with leakage-safety filters.
