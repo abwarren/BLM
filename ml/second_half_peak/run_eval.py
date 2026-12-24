@@ -116,10 +116,12 @@ def get_models():
 
 def evaluate_target(train: pd.DataFrame, val: pd.DataFrame, test: pd.DataFrame,
                     target: str, out: Dict[str, Any], pred_rows: List[Dict[str, Any]],
-                    ledger_path: str | None = None, model_dir: Path | None = None) -> Dict[str, Any]:
-    Xtr = train[FEATURE_COLUMNS].astype(float)
-    Xva = val[FEATURE_COLUMNS].astype(float)
-    Xte = test[FEATURE_COLUMNS].astype(float)
+                    ledger_path: str | None = None, model_dir: Path | None = None,
+                    feature_cols: List[str] | None = None) -> Dict[str, Any]:
+    cols = feature_cols or FEATURE_COLUMNS
+    Xtr = train[cols].astype(float)
+    Xva = val[cols].astype(float)
+    Xte = test[cols].astype(float)
     ytr = train[target].to_numpy(dtype=float)
     yva = val[target].to_numpy(dtype=float)
     yte = test[target].to_numpy(dtype=float)
@@ -210,7 +212,7 @@ def subgroup_metrics(test: pd.DataFrame, y_true: np.ndarray, y_pred: np.ndarray)
 
 
 def classification_analysis(train: pd.DataFrame, val: pd.DataFrame, test: pd.DataFrame,
-                            out_dir: Path) -> Dict[str, Any]:
+                            out_dir: Path, feature_cols: List[str] | None = None) -> Dict[str, Any]:
     """Analyse 'meaningful additional peak' thresholds and classifier quality."""
     from sklearn.pipeline import Pipeline
     from sklearn.impute import SimpleImputer
@@ -218,9 +220,10 @@ def classification_analysis(train: pd.DataFrame, val: pd.DataFrame, test: pd.Dat
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score, accuracy_score, precision_score, recall_score, f1_score
     res = {}
-    Xtr = train[FEATURE_COLUMNS].astype(float)
-    Xva = val[FEATURE_COLUMNS].astype(float)
-    Xte = test[FEATURE_COLUMNS].astype(float)
+    cols = feature_cols or FEATURE_COLUMNS
+    Xtr = train[cols].astype(float)
+    Xva = val[cols].astype(float)
+    Xte = test[cols].astype(float)
     inc_tr = train["second_half_peak_increment"].to_numpy(dtype=float)
     inc_va = val["second_half_peak_increment"].to_numpy(dtype=float)
     inc_te = test["second_half_peak_increment"].to_numpy(dtype=float)

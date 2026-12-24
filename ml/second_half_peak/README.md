@@ -17,6 +17,12 @@ first-half information.
 `total_points` is cumulative, so the second-half peak equals the final total in
 99.94% of eligible games. See `docs/analysis/SECOND_HALF_PEAK_V1_RESULTS.md`.
 
+## Knowledge layer and RAG
+- `knowledge.py` — time-aware historical statistics and comparable games.
+- `rag.py` — FTS5 knowledge retrieval with leakage-safety filters.
+- `run_eval_v2.py` — V2 comparison (stable vs all knowledge features).
+- Model version `second-half-peak-v2-knowledge-stable-lgbm`. Artifacts in `ml/models/second_half_peak_v2/`.
+
 ## Model version
-`second-half-peak-v1-lgbm`. Artifacts in `ml/models/second_half_peak_v1/`.
+V1: `second-half-peak-v1-lgbm`. Artifacts in `ml/models/second_half_peak_v1/`.
 Not deployed to production.

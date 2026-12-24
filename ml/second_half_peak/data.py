@@ -344,7 +344,7 @@ def build_dataset(db_path: str = DEFAULT_DB, max_games: Optional[int] = None,
                   offset: int = 0, save_path: Optional[str] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     con = connect(db_path)
     games = con.execute(
-        "SELECT source_game_id, classification, final_total, status, first_seen_at "
+        "SELECT source_game_id, classification, final_total, status, first_seen_at, last_seen_at "
         "FROM clean_games ORDER BY first_seen_at"
     ).fetchall()
     con.close()
@@ -364,6 +364,7 @@ def build_dataset(db_path: str = DEFAULT_DB, max_games: Optional[int] = None,
             continue
         rec["game_id"] = gid
         rec["first_seen_at"] = g["first_seen_at"]
+        rec["last_seen_at"] = g["last_seen_at"]
         records.append(rec)
         if i % 1000 == 0:
             print(f"processed {i}/{len(games)} kept={len(records)}", flush=True)

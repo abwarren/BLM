@@ -20,3 +20,9 @@
 - Immutable halftime prediction ledger and tests.
 - Reports: SECOND_HALF_PEAK_V1_DATA_READINESS.md, SECOND_HALF_PEAK_V1_RESULTS.md.
 - Not deployed.
+
+## M6 — Second-Half Peak V2 knowledge layer + RAG (2026-12-24) — COMPLETE (research only)
+- Time-aware statistics and comparable-game retrieval; RAG safety filters.
+- Stable knowledge features: no material gain; raw global stats drift and hurt.
+- Report: SECOND_HALF_PEAK_V2_KNOWLEDGE_LAYER.md. Tests: 15 passed.
+- Not deployed.

@@ -1,3 +1,13 @@
+## 2026-12-24 — SECOND-HALF PEAK V2 — STATISTICAL KNOWLEDGE LAYER + RAG (research only)
+
+- Added time-aware knowledge layer: only games with last_seen_at < query first_seen_at are used.
+- Added comparable-game retrieval (k=25 from prior pool) and bucket statistics.
+- Added FTS5 RAG index over docs/analysis (136 chunks) with methodology/results split, game-id exclusion and time filter.
+- Finding: raw global history stats drift over time. All 15 features made LightGBM peak MAE 22.56 (V1 8.04). Stable 7 features gave 8.06 peak / 7.99 increment (V1 8.04 / 8.01). No material gain.
+- Tests: 15 passed (includes time-awareness and RAG safety tests).
+- Report: docs/analysis/SECOND_HALF_PEAK_V2_KNOWLEDGE_LAYER.md.
+- Not deployed.
+
 ## 2026-12-24 — SECOND-HALF PEAK V1 (research only)
 
 - Data audit complete: 88,021 games, 14,092,480 observations/snapshots. Period labels and clock available; 76,351 games eligible at halftime.
