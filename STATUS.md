@@ -1,3 +1,62 @@
+## 2026-12-24 — PEAK/RUNMIN FOUR-TARGET AUDIT + ADDITIVE VALUE MODULE
+
+**Status:** IMPLEMENTED — VERIFICATION COMPLETE (targeted tests).
+
+**Done this session:**
+- Audited existing peak/runmin implementations: v1/v2 logistic research,
+  production `blm_v4/peak_model.py` draft, TCN research package, 70-80 band model,
+  coverage audit. All cycles remain AWAITING_QA; no model promoted.
+- Identified gap: production code predicted progress-point (band) and done (binary)
+  but did NOT predict eventual value, despite v2 research having value models.
+- Added `blm_v4/peak_value_model.py` (new, additive; no existing file overwritten):
+  `predict_eventual_peak_value`, `predict_eventual_min_value`,
+  `predict_peak_progress`, `predict_min_progress`, `predict_all`.
+- Added `tests/test_peak_value_model.py` (6 tests).
+- Added audit report `docs/analysis/PEAK_RUNMIN_AUDIT_AND_CONTINUATION_2026-12-24.md`.
+- `blm_v4/peak_model.py` draft left untouched.
+
+**Tests:** 40 passed (6 new + 9 v1 + 14 v2 + 11 coverage) in 9.8s.
+
+**Outstanding:** independent QA; full-population rerun; calibration; TCN scale-up;
+value wiring into dashboard/API; settlement coverage.
+
+## 2026-12-22 (latest) — COLLECTOR RE-ENABLED ON LOCAL HOST (RAW WRITES BLOCKED BY TORN DB)
+
+**Trigger:** operator — "on ec2" / "enable collector" / "make sure its running and always collecting data".
+Operator chose the LOCAL laptop (`/home/ubuntu/BLM`) as the collector host.
+
+**What was checked (read-only):**
+- EC2 `i-0d6c4d01114f52bf4` (blm-stage-cpt): `blm-stage.service` active (dashboard/API only,
+  `BLM_DISABLE_COLLECTOR=1`, `BLM_V1_COLLECTOR=0`); no collector process or unit. EC2 data
+  `/srv/blm/data/blm_pokerbet.db` has 2,768 games; last snapshot 2026-11-23T00:50:22Z;
+  `blm_metrics_clean.db` 2,760 clean_games. EC2 is NOT collecting. Stray manual server.py
+  starts at 19:02/19:04Z failed to bind 127.0.0.1:2262 (port owned by blm-stage).
+- Local DB counts: `blm_metrics_clean.db` clean_games = 88,021; `blm_pokerbet.db` games = 74,619.
+  Before this session both hosts were not collecting, so the counts were unchanged.
+- Uncommitted work: local 88 entries (17 modified, 71 untracked); local branch
+  `fix/persistence-drop-window-2026-11-23` is ahead 4 of origin. EC2 `/home/ubuntu/blm`
+  117 entries (56 modified, 15 deleted, 46 untracked) on `wip/ledger-step1` (a57c0a8;
+  not on GitHub). GitHub has no uncommitted work by definition; it is behind local by 4 commits.
+
+**Actions taken (local host):**
+- `systemctl --user enable --now blm-collector` (was disabled + inactive).
+- Installed Playwright Chromium headless shell v1234 (`/usr/bin/python3 -m playwright install
+  chromium-headless-shell`); the cache was missing and the first start failed.
+- Collector active: PID 238776, fast ticks complete, clean_observations/clean_games writing
+  (latest 2026-12-22T19:12:41Z / 19:12:58Z). Linger=yes; Restart=always.
+
+**Blocking issue:** `blm_pokerbet.db` is torn. Collector logs
+`DB write deferred (torn DB)` and `row not found ... skipping event view`; raw `snapshots`
+still stop at 2026-12-18T09:42:39Z. Clean rows are written without a raw parent
+(same pattern as `CLEAN_OBSERVATIONS_FRESHNESS_2026-12-20`). Default storage is 26 GB free
+(89% used) — the DB repair (B3) is still open and needs ~80 GB free.
+
+**Files changed:** `STATUS.md` only. No code, DB or betting config changed.
+**Next actions:** repair/rebuild the torn `blm_pokerbet.db` (B3) so raw snapshots persist;
+then re-check collector journal for `deferred` counts.
+
+---
+
 ## 2026-12-21 (latest) — PEAK 70-80 BAND RECOGNITION MODEL V1 (IMPLEMENTED + EVALUATED)
 
 **Trigger:** operator — read `BLM_PEAK_70_80_BAND_RECOGNITION_MODEL_V1.md` and implement.
