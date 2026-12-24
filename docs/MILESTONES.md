@@ -14,3 +14,9 @@
 
 ## M4 — Live feedback loop and production verification — PENDING
 - Capture live outcomes, evaluate errors, controlled retraining, full tests.
+
+## M5 — Second-Half Peak V1 (2026-12-24) — COMPLETE (research only)
+- 76,351 eligible games; LightGBM peak MAE 8.04 vs baseline 14.54.
+- Immutable halftime prediction ledger and tests.
+- Reports: SECOND_HALF_PEAK_V1_DATA_READINESS.md, SECOND_HALF_PEAK_V1_RESULTS.md.
+- Not deployed.

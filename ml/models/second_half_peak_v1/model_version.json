@@ -1,0 +1,49 @@
+{
+  "model_version": "second-half-peak-v1-lgbm",
+  "created_utc": "2026-12-24T00:14:53.682106+00:00",
+  "features": [
+    "halftime_total",
+    "q1_points",
+    "q2_points",
+    "q1_q2_change",
+    "first_half_peak",
+    "first_half_peak_progress",
+    "first_half_rate",
+    "recent_momentum",
+    "recent_rate_3min",
+    "home_total",
+    "away_total",
+    "imbalance",
+    "volatility",
+    "market_total_at_halftime",
+    "market_diff",
+    "opening_total_proxy",
+    "opening_diff",
+    "total_game_minutes",
+    "n_first_half_obs",
+    "is_cyber"
+  ],
+  "targets": [
+    "second_half_peak",
+    "second_half_peak_increment"
+  ],
+  "train_rows": 53445,
+  "val_rows": 11452,
+  "test_rows": 11454,
+  "increment_interval_80_bounds": [
+    -13.340651494363863,
+    14.116761541548934
+  ],
+  "increment_interval_90_bounds": [
+    -18.744025278916734,
+    18.123910728776806
+  ],
+  "peak_interval_80_bounds": [
+    -13.340495679676962,
+    14.012103602958348
+  ],
+  "peak_interval_90_bounds": [
+    -18.8753882539339,
+    18.428157434848053
+  ]
+}

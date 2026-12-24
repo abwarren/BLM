@@ -1,3 +1,16 @@
+## 2026-12-24 — SECOND-HALF PEAK V1 (research only)
+
+- Data audit complete: 88,021 games, 14,092,480 observations/snapshots. Period labels and clock available; 76,351 games eligible at halftime.
+- Halftime boundary uses period_label (all kept games). 50% progress is not used as the only rule.
+- Target: SECOND_HALF_PEAK = max total_points after halftime; increment = peak - halftime total.
+- 20 causal first-half features. Chronological split 53,445 / 11,452 / 11,454.
+- LightGBM test peak MAE 8.04 (baseline 14.54), RMSE 10.95, peak-band accuracy 0.695 (baseline 0.483).
+- 80%/90% interval coverage 0.843/0.938. Immutable prediction ledger written (11,454 test predictions + 1 live demo).
+- Limitation: total_points is cumulative, so second-half peak equals final_total in 99.94% of games. No OT peak samples; Q3 anomalies have high error.
+- Tests: 10 passed (boundary, leakage, target, split, ledger).
+- Reports: docs/analysis/SECOND_HALF_PEAK_V1_DATA_READINESS.md, docs/analysis/SECOND_HALF_PEAK_V1_RESULTS.md.
+- Not deployed to production.
+
 
 ## 2026-12-24 — CPU INFRASTRUCTURE READINESS AND TCN RESUME
 
