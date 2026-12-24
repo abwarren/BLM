@@ -1,3 +1,35 @@
+## 2026-12-24 — BEST UNDER V3 PHASE 4.1/4.2 + RAG REBUILD + LLM BENCHMARK v2 (research only)
+
+- Four corrections addressed:
+  - Censoring audit (`docs/analysis/PEAK_LABEL_CENSORING_AND_SETTLEMENT_AUDIT.md`):
+    30.76% of 368,914 labels possibly censored (last line row < 97.5% progress);
+    mean peak rise +9.52 (full end) vs +5.71 (censored) at 40-50. Labels now
+    carry game_censor_tier, end_verified, peak_is_last_observed.
+  - Two populations: Broad 74,342 games / 368,914 labels (line movement not
+    required, 2,170 stable-line games kept); High-confidence 63,832 / 341,903.
+  - Settlement audit: 147 FINAL-verified games in eligible pool (156 DB-wide,
+    156/156 last score = final_total); 2,347 games with terminal observation
+    (2,016 with market line); 10,415 incomplete (<90% progress); 21 OT games.
+    ROI restricted to FINAL-verified games until backfill. Last observed score
+    kept as flagged evaluation target only.
+  - Future peak rise (peak_minus_current) is the primary movement target; model
+    must beat naive current-line baseline.
+- Phase 4 RAG: old 173-chunk index unsuitable (AND-only queries returned 0 for
+  5 natural-language V3 tests; no version metadata; V1 cumulative-peak definition
+  retrievable). Archived unchanged; rebuilt 101-chunk V3 KB
+  `rag/best_under_v3/best_under_v3_kb.db` with metadata (research_version,
+  target_type, model_version, doc_type, data_source, approval_status, status);
+  superseded V1 excluded by default. Retrieval eval: 36 questions, top-1 30/36,
+  top-3 36/36, MRR 0.9074, 0 superseded leaks.
+- LLM benchmark v2 (fixed evaluation): oracle-verified expected answers,
+  14 decision cases x3 repeats, 8 EV cases, 9 error cases, 6 RAG, strict JSON
+  and schema checks, consistency. 0.5B and 1B both 5/14 decisions correct,
+  EV 1/8 and 0/8, error 3/9 and 1/9; consistent (92.9%/100%) and schema-valid
+  (42/42), RAG grounded 6/6. Diagnostic: both fail 0.03 > 0.11. Decision stays
+  deterministic code; no 7B spend. Report: docs/analysis/BEST_UNDER_V3_LLM_BENCHMARK.md.
+- Tests: 64 passed (targets 11, RAG 42, LLM oracles/schema 11).
+- No model trained; no production change.
+
 ## 2026-12-24 — BEST UNDER V3 PHASE 0-3: PEAK MARKET-LINE TARGET + DATA READINESS (research only)
 
 - New branch `research/best-under-opportunity-v3`. Research only; no production

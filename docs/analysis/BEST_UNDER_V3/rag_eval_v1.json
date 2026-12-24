@@ -1,0 +1,264 @@
+{
+  "db": "/home/ubuntu/blm/rag/best_under_v3/best_under_v3_kb.db",
+  "questions": 36,
+  "top1_hits": 30,
+  "top1_rate": 0.8333,
+  "top3_hits": 36,
+  "top3_rate": 1.0,
+  "mrr": 0.9074,
+  "superseded_leaks": 0,
+  "results": [
+    {
+      "question": "What is the future peak market line?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "2. Future peak market line (primary target)",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is peak timing calculated?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "5. Peak timing",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the future minimum line?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "3. Future minimum market line",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What caused Second-Half Peak V1 to fail?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "7. Why Second-Half Peak V1 failed",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What data is available for market-line training?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "8. Historical market-line data available for training",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is expected value calculated?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "13. UNDER probability, odds and expected value",
+      "superseded_in_top": []
+    },
+    {
+      "question": "When should BLM wait rather than enter?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "14. When should BLM wait rather than enter now",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Which features are causal?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "15. Causal feature definitions",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Which model is currently approved?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "16. Model architecture and approval gates",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What are the known limitations?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "19. Known limitations",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is future peak rise?",
+      "hit_rank": 1,
+      "top_doc": "censoring_settlement_audit",
+      "top_title": "4. Issue D \u2014 Peak level vs peak opportunity",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is retracement defined?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "4. Retracement",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How are censored peak labels handled?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "11. Censoring of future peak labels",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What are the broad and high-confidence populations?",
+      "hit_rank": 2,
+      "top_doc": "censoring_settlement_audit",
+      "top_title": "2. Issue B \u2014 Sufficiency rule selection bias; two populations",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How many games have verified final scores?",
+      "hit_rank": 2,
+      "top_doc": "peak_market_line_target_definition",
+      "top_title": "3. Question 1 \u2014 How many of the 76,351 games have sufficient market-line data?",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How are pushes settled on whole-point lines?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "13. UNDER probability, odds and expected value",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the break-even probability?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "13. UNDER probability, odds and expected value",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What are the decision checkpoints and progress bands?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "9. Decision checkpoints and game progress bands",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is future-data leakage prevented?",
+      "hit_rank": 3,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "17. Training, validation and leakage rules",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Which metrics evaluate the UNDER decision engine?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "18. Evaluation metrics",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the role of the local LLM?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "21. LLM policy",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Which local LLM models are benchmarked?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_llm_benchmark",
+      "top_title": "Best UNDER V3 \u2014 Local LLM 0.5B vs 1B Benchmark v2 (corrected evaluation)",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What metadata does the RAG knowledge base store?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "20. RAG policy and obsolete definitions",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Can superseded V1 chunks be retrieved by default?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "20. RAG policy and obsolete definitions",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is the scoring velocity peak defined?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "6. Score peak vs market peak",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How do the final total and market peak targets differ?",
+      "hit_rank": 3,
+      "top_doc": "best_under_v3_rag_audit",
+      "top_title": "3. Retrieval evaluation",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What are the settlement rules for ROI?",
+      "hit_rank": 1,
+      "top_doc": "censoring_settlement_audit",
+      "top_title": "Settlement rules proposed",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How are overtime games handled?",
+      "hit_rank": 1,
+      "top_doc": "censoring_settlement_audit",
+      "top_title": "Settlement rules proposed",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What are the incomplete and abandoned game rules?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "12. Settlement verification and rules",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is the opening total defined?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "15. Causal feature definitions",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What does the UNDER probability target predict?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "13. UNDER probability, odds and expected value",
+      "superseded_in_top": []
+    },
+    {
+      "question": "How is the training data split chronologically?",
+      "hit_rank": 2,
+      "top_doc": "ec2_environment_audit",
+      "top_title": "7. Training recommendation",
+      "superseded_in_top": []
+    },
+    {
+      "question": "Why is high final-total accuracy not sufficient?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "18. Evaluation metrics",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the plan for LightGBM versus TCN?",
+      "hit_rank": 2,
+      "top_doc": "best_under_v3_rag_audit",
+      "top_title": "1. Audit of the existing RAG index",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the training approval gate?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "16. Model architecture and approval gates",
+      "superseded_in_top": []
+    },
+    {
+      "question": "What is the continuous feedback loop?",
+      "hit_rank": 1,
+      "top_doc": "best_under_v3_knowledge",
+      "top_title": "22. Continuous feedback and self-correction",
+      "superseded_in_top": []
+    }
+  ]
+}

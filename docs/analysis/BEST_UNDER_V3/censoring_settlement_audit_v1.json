@@ -1,0 +1,442 @@
+{
+  "db": "/srv/blm/data/live/blm_metrics_clean.db",
+  "labels": 368914,
+  "games": 74342,
+  "censoring": {
+    "tiers": [
+      "terminal_market_line",
+      "terminal_observed_no_line",
+      "late_line_covered",
+      "possibly_censored"
+    ],
+    "tier_totals": {
+      "terminal_market_line": {
+        "labels": 11742,
+        "games": 2016,
+        "share_pct": 3.18
+      },
+      "terminal_observed_no_line": {
+        "labels": 1476,
+        "games": 331,
+        "share_pct": 0.4
+      },
+      "late_line_covered": {
+        "labels": 242212,
+        "games": 42999,
+        "share_pct": 65.66
+      },
+      "possibly_censored": {
+        "labels": 113484,
+        "games": 28996,
+        "share_pct": 30.76
+      }
+    },
+    "peak_is_last_observed_pct_all": 5.7,
+    "by_band": {
+      "40-50": {
+        "n_labels": 67669,
+        "n_games": 67669,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 1778,
+            "games": 1778,
+            "share_pct": 2.63,
+            "peak_rise_mean": 10.057,
+            "peak_rise_median": 9.0,
+            "peak_rise_std": 7.217,
+            "peak_is_last_observed_pct": 0.11
+          },
+          "terminal_observed_no_line": {
+            "n": 312,
+            "games": 312,
+            "share_pct": 0.46,
+            "peak_rise_mean": 6.478,
+            "peak_rise_median": 6.0,
+            "peak_rise_std": 6.137,
+            "peak_is_last_observed_pct": 13.14
+          },
+          "late_line_covered": {
+            "n": 39557,
+            "games": 39557,
+            "share_pct": 58.46,
+            "peak_rise_mean": 7.526,
+            "peak_rise_median": 7.0,
+            "peak_rise_std": 5.961,
+            "peak_is_last_observed_pct": 0.87
+          },
+          "possibly_censored": {
+            "n": 26022,
+            "games": 26022,
+            "share_pct": 38.45,
+            "peak_rise_mean": 5.707,
+            "peak_rise_median": 5.0,
+            "peak_rise_std": 5.924,
+            "peak_is_last_observed_pct": 13.4
+          }
+        },
+        "ends_verified_pct": 3.15,
+        "peak_is_last_observed_pct": 5.73,
+        "full_end_peak_rise_mean": 9.522,
+        "censored_peak_rise_mean": 5.707
+      },
+      "50-60": {
+        "n_labels": 67800,
+        "n_games": 67800,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 1992,
+            "games": 1992,
+            "share_pct": 2.94,
+            "peak_rise_mean": 8.68,
+            "peak_rise_median": 8.0,
+            "peak_rise_std": 6.571,
+            "peak_is_last_observed_pct": 0.1
+          },
+          "terminal_observed_no_line": {
+            "n": 319,
+            "games": 319,
+            "share_pct": 0.47,
+            "peak_rise_mean": 5.552,
+            "peak_rise_median": 5.0,
+            "peak_rise_std": 6.107,
+            "peak_is_last_observed_pct": 14.42
+          },
+          "late_line_covered": {
+            "n": 40230,
+            "games": 40230,
+            "share_pct": 59.34,
+            "peak_rise_mean": 6.769,
+            "peak_rise_median": 6.0,
+            "peak_rise_std": 5.55,
+            "peak_is_last_observed_pct": 1.03
+          },
+          "possibly_censored": {
+            "n": 25259,
+            "games": 25259,
+            "share_pct": 37.26,
+            "peak_rise_mean": 5.049,
+            "peak_rise_median": 4.0,
+            "peak_rise_std": 5.455,
+            "peak_is_last_observed_pct": 14.84
+          }
+        },
+        "ends_verified_pct": 3.49,
+        "peak_is_last_observed_pct": 6.21,
+        "full_end_peak_rise_mean": 8.248,
+        "censored_peak_rise_mean": 5.049
+      },
+      "60-70": {
+        "n_labels": 67302,
+        "n_games": 67302,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 1988,
+            "games": 1988,
+            "share_pct": 2.95,
+            "peak_rise_mean": 7.483,
+            "peak_rise_median": 7.0,
+            "peak_rise_std": 6.013,
+            "peak_is_last_observed_pct": 0.2
+          },
+          "terminal_observed_no_line": {
+            "n": 313,
+            "games": 313,
+            "share_pct": 0.47,
+            "peak_rise_mean": 4.575,
+            "peak_rise_median": 4.0,
+            "peak_rise_std": 5.404,
+            "peak_is_last_observed_pct": 17.25
+          },
+          "late_line_covered": {
+            "n": 41017,
+            "games": 41017,
+            "share_pct": 60.94,
+            "peak_rise_mean": 5.711,
+            "peak_rise_median": 5.0,
+            "peak_rise_std": 4.985,
+            "peak_is_last_observed_pct": 1.28
+          },
+          "possibly_censored": {
+            "n": 23984,
+            "games": 23984,
+            "share_pct": 35.64,
+            "peak_rise_mean": 4.183,
+            "peak_rise_median": 4.0,
+            "peak_rise_std": 4.871,
+            "peak_is_last_observed_pct": 16.76
+          }
+        },
+        "ends_verified_pct": 3.52,
+        "peak_is_last_observed_pct": 6.84,
+        "full_end_peak_rise_mean": 7.088,
+        "censored_peak_rise_mean": 4.183
+      },
+      "70-80": {
+        "n_labels": 64502,
+        "n_games": 64502,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 2000,
+            "games": 2000,
+            "share_pct": 3.1,
+            "peak_rise_mean": 6.153,
+            "peak_rise_median": 5.0,
+            "peak_rise_std": 5.495,
+            "peak_is_last_observed_pct": 0.25
+          },
+          "terminal_observed_no_line": {
+            "n": 278,
+            "games": 278,
+            "share_pct": 0.43,
+            "peak_rise_mean": 3.831,
+            "peak_rise_median": 3.0,
+            "peak_rise_std": 4.88,
+            "peak_is_last_observed_pct": 18.35
+          },
+          "late_line_covered": {
+            "n": 41648,
+            "games": 41648,
+            "share_pct": 64.57,
+            "peak_rise_mean": 4.69,
+            "peak_rise_median": 4.0,
+            "peak_rise_std": 4.471,
+            "peak_is_last_observed_pct": 1.31
+          },
+          "possibly_censored": {
+            "n": 20576,
+            "games": 20576,
+            "share_pct": 31.9,
+            "peak_rise_mean": 3.41,
+            "peak_rise_median": 3.0,
+            "peak_rise_std": 4.416,
+            "peak_is_last_observed_pct": 18.58
+          }
+        },
+        "ends_verified_pct": 3.67,
+        "peak_is_last_observed_pct": 6.86,
+        "full_end_peak_rise_mean": 5.87,
+        "censored_peak_rise_mean": 3.41
+      },
+      "80-90": {
+        "n_labels": 56191,
+        "n_games": 56191,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 2004,
+            "games": 2004,
+            "share_pct": 3.57,
+            "peak_rise_mean": 4.492,
+            "peak_rise_median": 4.0,
+            "peak_rise_std": 4.342,
+            "peak_is_last_observed_pct": 0.3
+          },
+          "terminal_observed_no_line": {
+            "n": 177,
+            "games": 177,
+            "share_pct": 0.31,
+            "peak_rise_mean": 2.644,
+            "peak_rise_median": 2.0,
+            "peak_rise_std": 3.699,
+            "peak_is_last_observed_pct": 17.51
+          },
+          "late_line_covered": {
+            "n": 40735,
+            "games": 40735,
+            "share_pct": 72.49,
+            "peak_rise_mean": 3.359,
+            "peak_rise_median": 3.0,
+            "peak_rise_std": 3.706,
+            "peak_is_last_observed_pct": 1.15
+          },
+          "possibly_censored": {
+            "n": 13275,
+            "games": 13275,
+            "share_pct": 23.62,
+            "peak_rise_mean": 2.457,
+            "peak_rise_median": 2.0,
+            "peak_rise_std": 3.675,
+            "peak_is_last_observed_pct": 19.56
+          }
+        },
+        "ends_verified_pct": 4.06,
+        "peak_is_last_observed_pct": 5.52,
+        "full_end_peak_rise_mean": 4.342,
+        "censored_peak_rise_mean": 2.457
+      },
+      "90-95": {
+        "n_labels": 45450,
+        "n_games": 45450,
+        "by_tier": {
+          "terminal_market_line": {
+            "n": 1980,
+            "games": 1980,
+            "share_pct": 4.36,
+            "peak_rise_mean": 1.882,
+            "peak_rise_median": 1.0,
+            "peak_rise_std": 2.976,
+            "peak_is_last_observed_pct": 0.1
+          },
+          "terminal_observed_no_line": {
+            "n": 77,
+            "games": 77,
+            "share_pct": 0.17,
+            "peak_rise_mean": 0.922,
+            "peak_rise_median": 0.0,
+            "peak_rise_std": 1.834,
+            "peak_is_last_observed_pct": 24.68
+          },
+          "late_line_covered": {
+            "n": 39025,
+            "games": 39025,
+            "share_pct": 85.86,
+            "peak_rise_mean": 1.4,
+            "peak_rise_median": 1.0,
+            "peak_rise_std": 2.674,
+            "peak_is_last_observed_pct": 0.25
+          },
+          "possibly_censored": {
+            "n": 4368,
+            "games": 4368,
+            "share_pct": 9.61,
+            "peak_rise_mean": 1.269,
+            "peak_rise_median": 1.0,
+            "peak_rise_std": 2.709,
+            "peak_is_last_observed_pct": 15.89
+          }
+        },
+        "ends_verified_pct": 4.76,
+        "peak_is_last_observed_pct": 1.79,
+        "full_end_peak_rise_mean": 1.846,
+        "censored_peak_rise_mean": 1.269
+      }
+    }
+  },
+  "populations": {
+    "broad": {
+      "games": 74342,
+      "labels": 368914,
+      "by_band": {
+        "40-50": {
+          "labels": 67669,
+          "games": 67669,
+          "peak_rise_mean": 6.888,
+          "naive_mae": 7.212
+        },
+        "50-60": {
+          "labels": 67800,
+          "games": 67800,
+          "peak_rise_mean": 6.179,
+          "naive_mae": 6.524
+        },
+        "60-70": {
+          "labels": 67302,
+          "games": 67302,
+          "peak_rise_mean": 5.214,
+          "naive_mae": 5.586
+        },
+        "70-80": {
+          "labels": 64502,
+          "games": 64502,
+          "peak_rise_mean": 4.323,
+          "naive_mae": 4.733
+        },
+        "80-90": {
+          "labels": 56191,
+          "games": 56191,
+          "peak_rise_mean": 3.184,
+          "naive_mae": 3.544
+        },
+        "90-95": {
+          "labels": 45450,
+          "games": 45450,
+          "peak_rise_mean": 1.407,
+          "naive_mae": 1.789
+        }
+      }
+    },
+    "high_confidence": {
+      "games": 63832,
+      "labels": 341903,
+      "by_band": {
+        "40-50": {
+          "labels": 61526,
+          "games": 61526,
+          "peak_rise_mean": 7.152,
+          "naive_mae": 7.42
+        },
+        "50-60": {
+          "labels": 61726,
+          "games": 61726,
+          "peak_rise_mean": 6.472,
+          "naive_mae": 6.767
+        },
+        "60-70": {
+          "labels": 62163,
+          "games": 62163,
+          "peak_rise_mean": 5.469,
+          "naive_mae": 5.818
+        },
+        "70-80": {
+          "labels": 60560,
+          "games": 60560,
+          "peak_rise_mean": 4.529,
+          "naive_mae": 4.935
+        },
+        "80-90": {
+          "labels": 53323,
+          "games": 53323,
+          "peak_rise_mean": 3.337,
+          "naive_mae": 3.708
+        },
+        "90-95": {
+          "labels": 42605,
+          "games": 42605,
+          "peak_rise_mean": 1.491,
+          "naive_mae": 1.896
+        }
+      }
+    },
+    "stable_line_games_in_broad": 2170,
+    "broad_games_excluded_from_high_confidence": 10510,
+    "broad_labels_excluded_from_high_confidence": 27011,
+    "note": "Broad = all games with at least one labelled checkpoint; line movement is NOT required. High-confidence = strict audit v1 sufficiency rule."
+  },
+  "settlement": {
+    "eligible_games": 76351,
+    "verified_final_score": 147,
+    "verified_final_last_score_equals_final": {
+      "n_final": 156,
+      "last_total_equals_final": 156,
+      "missing_last_total": 0
+    },
+    "verified_final_score_note": "final_result_status='FINAL' with final_total; 156/156 equal last observed total",
+    "games_with_terminal_observation": 2347,
+    "terminal_observations_with_market_line": 2016,
+    "games_with_finished_snapshot": 1062,
+    "games_end_status_ended": 76351,
+    "game_max_line_progress_tiers": {
+      "ge_97.5": 45016,
+      "90_to_97.5": 20920,
+      "80_to_90": 6517,
+      "lt_80": 3261,
+      "null": 637
+    },
+    "incomplete_below_90_progress": 10415,
+    "possibly_abandoned_below_80_progress": 3261,
+    "overtime_games": 21,
+    "overtime_note": "21 games have an OT snapshot and all 21 are in the eligible pool; all ended.",
+    "last_observed_score_available": 76351,
+    "last_observed_progress_quantiles": {
+      "p10": 90.0,
+      "p50": 97.5,
+      "p90": 97.5
+    },
+    "rules_proposed": {
+      "roi_settlement_primary": "only final_result_status='FINAL' (n=156) until a larger updated final-score source is verified",
+      "model_evaluation_target": "last observed total, flagged end_verified/end_covered; never called verified settlement",
+      "incomplete_games": "max observed progress < 90% excluded from settlement-sensitive evaluation",
+      "abandoned_suspected": "max observed progress < 80% reported separately",
+      "overtime": "21 OT games flagged separately; settlement count includes overtime points by default (needs confirmation before ROI)"
+    }
+  }
+}

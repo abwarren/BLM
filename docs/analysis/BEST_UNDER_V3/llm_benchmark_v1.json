@@ -1,0 +1,279 @@
+{
+  "host": "http://127.0.0.1:11435",
+  "summary": [
+    {
+      "model": "qwen2.5:0.5b",
+      "tasks": 12,
+      "latency_seconds": {
+        "mean": 1.72,
+        "median": 1.03,
+        "p95": 4.11,
+        "max": 5.3
+      },
+      "tokens_per_second_median": 50.21,
+      "loaded_ram_mb": 486.1,
+      "rag_answer_grounded": "4/4",
+      "rag_grounded_rate": 1.0,
+      "structured_json_valid": "4/4",
+      "structured_has_keys": "4/4",
+      "structured_rule_correct": "1/4",
+      "error_label_correct": "1/4",
+      "error_label_accuracy": 0.25
+    },
+    {
+      "model": "llama3.2:1b",
+      "tasks": 12,
+      "latency_seconds": {
+        "mean": 4.86,
+        "median": 4.77,
+        "p95": 7.63,
+        "max": 9.81
+      },
+      "tokens_per_second_median": 20.53,
+      "loaded_ram_mb": 1523.5,
+      "rag_answer_grounded": "4/4",
+      "rag_grounded_rate": 1.0,
+      "structured_json_valid": "4/4",
+      "structured_has_keys": "4/4",
+      "structured_rule_correct": "1/4",
+      "error_label_correct": "1/4",
+      "error_label_accuracy": 0.25
+    }
+  ],
+  "models": [
+    {
+      "model": "qwen2.5:0.5b",
+      "tasks": 12,
+      "latency_seconds": {
+        "mean": 1.72,
+        "median": 1.03,
+        "p95": 4.11,
+        "max": 5.3
+      },
+      "tokens_per_second_median": 50.21,
+      "loaded_ram_mb": 486.1,
+      "rag_answer_grounded": "4/4",
+      "rag_grounded_rate": 1.0,
+      "structured_json_valid": "4/4",
+      "structured_has_keys": "4/4",
+      "structured_rule_correct": "1/4",
+      "error_label_correct": "1/4",
+      "error_label_accuracy": 0.25,
+      "rag_results": [
+        {
+          "question": "What is the future peak market line?",
+          "answer": "The future peak market line for a live observation time T is calculated as max(live_total_line for observations strictly after T until game end).",
+          "grounded": true,
+          "seconds": 5.3
+        },
+        {
+          "question": "How is expected value calculated?",
+          "answer": "Expected value is calculated using the formula: EV = p * (O - 1) - (1 - p), where p is the probability of the game final total settling below the available UNDER line, and O is the decimal odds.",
+          "grounded": true,
+          "seconds": 2.93
+        },
+        {
+          "question": "When should BLM wait rather than enter?",
+          "answer": "When BLM should wait rather than enter, it depends on the current UNDER EV and the predicted future EV.",
+          "grounded": true,
+          "seconds": 2.0
+        },
+        {
+          "question": "What caused Second-Half Peak V1 to fail?",
+          "answer": "Second-Half Peak V1 used cumulative total_points after halftime, which equals the final total in 99.94% of eligible games. V1 therefore was effectively a halftime final-total predictor, not a market-line peak predictor. It does not measure the bookmaker live total line. The V1 target definition is superseded in V3 and V1 answer text must not override V3 market-line definitions.",
+          "grounded": true,
+          "seconds": 4.11
+        }
+      ],
+      "structured_results": [
+        {
+          "case": "enter_case",
+          "expected_entry": "ENTER",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "ENTER",
+          "rule_correct": true,
+          "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.95,\n  \"reason\": \"current_ev >= future_ev and current_ev > 0\"\n}\n```",
+          "seconds": 1.26
+        },
+        {
+          "case": "wait_case",
+          "expected_entry": "WAIT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "ENTER",
+          "rule_correct": false,
+          "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"current_ev >= future_ev and current_ev > 0\"\n}\n```",
+          "seconds": 1.02
+        },
+        {
+          "case": "reject_case",
+          "expected_entry": "REJECT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "ENTER",
+          "rule_correct": false,
+          "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"current_ev >= future_ev and current_ev > 0\"\n}\n```",
+          "seconds": 1.04
+        },
+        {
+          "case": "wait_case_2",
+          "expected_entry": "WAIT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "ENTER",
+          "rule_correct": false,
+          "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"current_ev >= future_ev and current_ev > 0\"\n}\n```",
+          "seconds": 1.03
+        }
+      ],
+      "error_results": [
+        {
+          "expected": "CENSORED_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.91
+        },
+        {
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        },
+        {
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": true,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.33
+        },
+        {
+          "expected": "LATE_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        }
+      ]
+    },
+    {
+      "model": "llama3.2:1b",
+      "tasks": 12,
+      "latency_seconds": {
+        "mean": 4.86,
+        "median": 4.77,
+        "p95": 7.63,
+        "max": 9.81
+      },
+      "tokens_per_second_median": 20.53,
+      "loaded_ram_mb": 1523.5,
+      "rag_answer_grounded": "4/4",
+      "rag_grounded_rate": 1.0,
+      "structured_json_valid": "4/4",
+      "structured_has_keys": "4/4",
+      "structured_rule_correct": "1/4",
+      "error_label_correct": "1/4",
+      "error_label_accuracy": 0.25,
+      "rag_results": [
+        {
+          "question": "What is the future peak market line?",
+          "answer": "The future peak market line for a live observation time T is calculated as the maximum of the live total line observed after T until the game end, and the current line.",
+          "grounded": true,
+          "seconds": 9.81
+        },
+        {
+          "question": "How is expected value calculated?",
+          "answer": "The expected value (EV) is calculated using the formula EV = p * (O - 1) - (1 - p), where p is the win probability and O is the decimal odds.",
+          "grounded": true,
+          "seconds": 6.04
+        },
+        {
+          "question": "When should BLM wait rather than enter?",
+          "answer": "The system waits to enter when the expected value of waiting is higher than the predicted future entry opportunity, considering factors such as price, win probability, and opportunity cost.",
+          "grounded": true,
+          "seconds": 5.67
+        },
+        {
+          "question": "What caused Second-Half Peak V1 to fail?",
+          "answer": "Second-Half Peak V1 failed because it used cumulative total_points after halftime, which is not a market-line peak, and did not measure the bookmaker's live total line.",
+          "grounded": true,
+          "seconds": 7.32
+        }
+      ],
+      "structured_results": [
+        {
+          "case": "enter_case",
+          "expected_entry": "ENTER",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "REJECT",
+          "rule_correct": false,
+          "raw": "{\n  \"entry\": \"REJECT\",\n  \"confidence\": 0.0,\n  \"reason\": \"current_ev < future_ev\"\n}",
+          "seconds": 2.4
+        },
+        {
+          "case": "wait_case",
+          "expected_entry": "WAIT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "REJECT",
+          "rule_correct": false,
+          "raw": "{\n  \"entry\": \"REJECT\",\n  \"confidence\": 0.0,\n  \"reason\": \"current_ev < future_ev\"\n}",
+          "seconds": 1.78
+        },
+        {
+          "case": "reject_case",
+          "expected_entry": "REJECT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "REJECT",
+          "rule_correct": true,
+          "raw": "{\n  \"entry\": \"REJECT\",\n  \"confidence\": 0.0,\n  \"reason\": \"current_ev < future_ev\"\n}",
+          "seconds": 1.82
+        },
+        {
+          "case": "wait_case_2",
+          "expected_entry": "WAIT",
+          "json_valid": true,
+          "has_keys": true,
+          "entry": "REJECT",
+          "rule_correct": false,
+          "raw": "{\n  \"entry\": \"REJECT\",\n  \"confidence\": 0.0,\n  \"reason\": \"current_ev < future_ev\"\n}",
+          "seconds": 1.82
+        }
+      ],
+      "error_results": [
+        {
+          "expected": "CENSORED_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "Based on the given rules, I would classify the prediction error as:\n\nMODEL_OVERPREDICTED",
+          "seconds": 2.66
+        },
+        {
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "MODEL_UNDERPREDICTED",
+          "correct": true,
+          "raw": "To classify the prediction error, we need to analyze the given conditions:\n\n- Last progress is 98.0, which is greater than 90.\n- Actual rise is 9.0, which is less than the predicted rise of 2.0.\n\nBase",
+          "seconds": 3.86
+        },
+        {
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "MODEL_UNDERPREDICTED",
+          "correct": false,
+          "raw": "To classify the prediction error, we need to analyze the given conditions:\n\n- Last progress is 98.0, which is greater than 90.\n- Actual rise is 1.0, which is less than the predicted rise of 8.0.\n- Pea",
+          "seconds": 7.63
+        },
+        {
+          "expected": "LATE_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "To classify the prediction error, we need to analyze the given conditions:\n\n- Last progress is 98.0, which is greater than 90.\n- Actual rise is 2.0, which is less than the predicted rise of 2.0.\n- Pea",
+          "seconds": 7.53
+        }
+      ]
+    }
+  ]
+}

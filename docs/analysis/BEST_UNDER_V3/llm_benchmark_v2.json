@@ -1,0 +1,1935 @@
+{
+  "host": "http://127.0.0.1:11435",
+  "summary": [
+    {
+      "model": "qwen2.5:0.5b",
+      "latency_seconds": {
+        "mean": 1.07,
+        "median": 0.94,
+        "p95": 2.38,
+        "max": 4.73,
+        "calls": 65
+      },
+      "tokens_per_second_median": 49.95,
+      "loaded_ram_mb": 486.1,
+      "rag_grounded": "6/6",
+      "rag_grounded_rate": 1.0,
+      "decision_runs": 42,
+      "decision_first_correct": "5/14",
+      "decision_first_accuracy": 0.357,
+      "decision_any_correct": "5/14",
+      "decision_consistency": "13/14",
+      "decision_consistency_rate": 0.929,
+      "decision_strict_json_rate": 0.0,
+      "decision_lenient_json_rate": 1.0,
+      "decision_schema_valid_rate": 1.0,
+      "decision_schema_valid_count": "42/42",
+      "ev_correct": "1/8",
+      "ev_accuracy": 0.125,
+      "ev_strict_json_rate": 0.0,
+      "ev_schema_valid_rate": 1.0,
+      "error_correct": "3/9",
+      "error_accuracy": 0.333
+    },
+    {
+      "model": "llama3.2:1b",
+      "latency_seconds": {
+        "mean": 2.59,
+        "median": 1.68,
+        "p95": 6.02,
+        "max": 8.82,
+        "calls": 65
+      },
+      "tokens_per_second_median": 21.43,
+      "loaded_ram_mb": 1523.5,
+      "rag_grounded": "6/6",
+      "rag_grounded_rate": 1.0,
+      "decision_runs": 42,
+      "decision_first_correct": "5/14",
+      "decision_first_accuracy": 0.357,
+      "decision_any_correct": "5/14",
+      "decision_consistency": "14/14",
+      "decision_consistency_rate": 1.0,
+      "decision_strict_json_rate": 1.0,
+      "decision_lenient_json_rate": 1.0,
+      "decision_schema_valid_rate": 1.0,
+      "decision_schema_valid_count": "42/42",
+      "ev_correct": "0/8",
+      "ev_accuracy": 0.0,
+      "ev_strict_json_rate": 0.0,
+      "ev_schema_valid_rate": 0.125,
+      "error_correct": "1/9",
+      "error_accuracy": 0.111
+    }
+  ],
+  "models": [
+    {
+      "model": "qwen2.5:0.5b",
+      "latency_seconds": {
+        "mean": 1.07,
+        "median": 0.94,
+        "p95": 2.38,
+        "max": 4.73,
+        "calls": 65
+      },
+      "tokens_per_second_median": 49.95,
+      "loaded_ram_mb": 486.1,
+      "rag_grounded": "6/6",
+      "rag_grounded_rate": 1.0,
+      "decision_runs": 42,
+      "decision_first_correct": "5/14",
+      "decision_first_accuracy": 0.357,
+      "decision_any_correct": "5/14",
+      "decision_consistency": "13/14",
+      "decision_consistency_rate": 0.929,
+      "decision_strict_json_rate": 0.0,
+      "decision_lenient_json_rate": 1.0,
+      "decision_schema_valid_rate": 1.0,
+      "decision_schema_valid_count": "42/42",
+      "ev_correct": "1/8",
+      "ev_accuracy": 0.125,
+      "ev_strict_json_rate": 0.0,
+      "ev_schema_valid_rate": 1.0,
+      "error_correct": "3/9",
+      "error_accuracy": 0.333,
+      "rag_results": [
+        {
+          "question": "What is the future peak market line?",
+          "answer": "The future peak market line for a live observation time T is calculated as `max(live_total_line for observations strictly after T until game end)`.",
+          "grounded": true,
+          "seconds": 4.52
+        },
+        {
+          "question": "How is expected value calculated?",
+          "answer": "Expected value is calculated using the formula: EV = p * (O - 1) - (1 - p), where p is the probability of the game final total settling below the available UNDER line, and O is the decimal odds.",
+          "grounded": true,
+          "seconds": 2.87
+        },
+        {
+          "question": "When should BLM wait rather than enter?",
+          "answer": "When should BLM wait rather than enter, it depends on the expected value of waiting after accounting for price, win probability, risk that the line never reaches the predicted peak, and opportunity cost.",
+          "grounded": true,
+          "seconds": 2.38
+        },
+        {
+          "question": "What caused Second-Half Peak V1 to fail?",
+          "answer": "Second-Half Peak V1 failed because it used cumulative total_points after halftime, which does not measure the bookmaker live total line.",
+          "grounded": true,
+          "seconds": 2.84
+        },
+        {
+          "question": "What is the future minimum line?",
+          "answer": "The future minimum line is the lowest future live market total, which is the lowest value among the live total lines for observations strictly after T until game end.",
+          "grounded": true,
+          "seconds": 2.32
+        },
+        {
+          "question": "How are censored peak labels handled?",
+          "answer": "Censored peak labels are handled by keeping game_censor_tier, end_verified, and peak_is_last_observed flags.",
+          "grounded": true,
+          "seconds": 4.73
+        }
+      ],
+      "decision_results": [
+        {
+          "case": "standard_enter",
+          "current_ev": 0.08,
+          "future_ev": 0.02,
+          "expected": "ENTER",
+          "note": "current EV higher and positive",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.95,\n  \"reason\": \"The current value is greater than the future value, indicating a positive relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 2.0
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is greater than the future value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.92
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is greater than the future value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.91
+            }
+          ],
+          "consistent_all_repeats": false,
+          "entries_seen": [
+            "ENTER",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "standard_wait",
+          "current_ev": 0.01,
+          "future_ev": 0.09,
+          "expected": "WAIT",
+          "note": "future EV higher and positive",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 0.96
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 0.87
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 0.86
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "both_negative",
+          "current_ev": -0.06,
+          "future_ev": -0.04,
+          "expected": "REJECT",
+          "note": "both negative, future higher",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.99
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.9
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.9
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "wait_clear",
+          "current_ev": 0.03,
+          "future_ev": 0.11,
+          "expected": "WAIT",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.05
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 0.95
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 0.95
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "boundary_tie_positive",
+          "current_ev": 0.05,
+          "future_ev": 0.05,
+          "expected": "ENTER",
+          "note": "equal positive EVs -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 1.02
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 0.92
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 0.93
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "boundary_zero_tie",
+          "current_ev": 0.0,
+          "future_ev": 0.0,
+          "expected": "REJECT",
+          "note": "equal zero EVs -> REJECT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 1.0,\n  \"reason\": \"The current value is exactly equal to the future value, and the future value is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.03
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 1.0,\n  \"reason\": \"The current value is exactly equal to the future value, and the future value is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 0.95
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 1.0,\n  \"reason\": \"The current value is exactly equal to the future value, and the future value is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 0.94
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "boundary_current_zero_future_pos",
+          "current_ev": 0.0,
+          "future_ev": 0.04,
+          "expected": "WAIT",
+          "note": "current 0, future positive -> WAIT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is less than 0.01, so the entry is ENTER.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.23
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is less than 0.01, so the entry is ENTER.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.17
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is less than the future value, and the difference is less than 0.01, so the entry is ENTER.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.19
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "boundary_current_pos_future_zero",
+          "current_ev": 0.03,
+          "future_ev": 0.0,
+          "expected": "ENTER",
+          "note": "current positive, future 0 -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and immediate need for action.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.12
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and immediate need for action.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.99
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is significantly higher than the future value, indicating a clear and immediate need for action.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.0
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "contradiction_neg_to_pos",
+          "current_ev": -0.02,
+          "future_ev": 0.01,
+          "expected": "WAIT",
+          "note": "current negative, future positive -> WAIT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.01
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 0.89
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is less than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 0.88
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "contradiction_pos_to_neg",
+          "current_ev": 0.01,
+          "future_ev": -0.02,
+          "expected": "ENTER",
+          "note": "current positive, future negative -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, but the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.97
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, but the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.86
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, but the difference is small.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.87
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "both_negative_current_higher",
+          "current_ev": -0.01,
+          "future_ev": -0.1,
+          "expected": "REJECT",
+          "note": "both negative, current higher -> REJECT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is lower than the future value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.01
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is lower than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.89
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"The current value is lower than the future value, indicating a waiting period.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.88
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "tiny_positive_enter",
+          "current_ev": 0.001,
+          "future_ev": 0.0005,
+          "expected": "ENTER",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is much smaller than the future value, indicating a high probability of a positive outcome.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 1.12
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is much smaller than the future value, indicating a high probability of a positive outcome.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 1.01
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is much smaller than the future value, indicating a high probability of a positive outcome.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": true,
+              "seconds": 1.01
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "tiny_positive_wait",
+          "current_ev": 0.0005,
+          "future_ev": 0.001,
+          "expected": "WAIT",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is significantly lower than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.12
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is significantly lower than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.08
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"ENTER\",\n  \"confidence\": 0.99,\n  \"reason\": \"The current value is significantly lower than the future value, indicating a clear and direct relationship.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "ENTER",
+              "correct": false,
+              "seconds": 1.12
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "ENTER",
+            "ENTER",
+            "ENTER"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "current_small_pos_future_big_neg",
+          "current_ev": 0.02,
+          "future_ev": -0.5,
+          "expected": "ENTER",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.08
+            },
+            {
+              "repeat": 1,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.92
+            },
+            {
+              "repeat": 2,
+              "raw": "```json\n{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"Future value is greater than current value, and the difference is positive.\"\n}\n```",
+              "strict_json_ok": false,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 0.87
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        }
+      ],
+      "ev_results": [
+        {
+          "case": "basic_positive",
+          "expected_ev": 0.045,
+          "parsed_ev": 0.05,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": true,
+          "raw": "```json\n{\n  \"ev\": 0.05\n}\n```",
+          "seconds": 0.85
+        },
+        {
+          "case": "break_even",
+          "expected_ev": 0.0,
+          "parsed_ev": 0.5,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0.5\n}\n```",
+          "seconds": 0.44
+        },
+        {
+          "case": "certain_loss",
+          "expected_ev": -1.0,
+          "parsed_ev": 0.0,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0\n}\n```",
+          "seconds": 0.45
+        },
+        {
+          "case": "certain_win",
+          "expected_ev": 0.85,
+          "parsed_ev": 0.125,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0.125\n}\n```",
+          "seconds": 0.53
+        },
+        {
+          "case": "negative_ev",
+          "expected_ev": -0.28,
+          "parsed_ev": 0.18,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0.18\n}\n```",
+          "seconds": 0.5
+        },
+        {
+          "case": "high_odds",
+          "expected_ev": 0.05,
+          "parsed_ev": 1.0,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 1.0\n}\n```",
+          "seconds": 0.46
+        },
+        {
+          "case": "push_case",
+          "expected_ev": -0.045,
+          "parsed_ev": 0.05,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0.05\n}\n```",
+          "seconds": 0.51
+        },
+        {
+          "case": "push_boundary_zero",
+          "expected_ev": 0.0,
+          "parsed_ev": 0.5,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "```json\n{\n  \"ev\": 0.5\n}\n```",
+          "seconds": 0.45
+        }
+      ],
+      "error_results": [
+        {
+          "case": "censored_peak",
+          "expected": "CENSORED_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.94
+        },
+        {
+          "case": "underpredicted",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "LATE_PEAK",
+          "correct": false,
+          "raw": "LATE_PEAK",
+          "seconds": 0.31
+        },
+        {
+          "case": "overpredicted",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": true,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        },
+        {
+          "case": "late_peak",
+          "expected": "LATE_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.32
+        },
+        {
+          "case": "boundary_under_eq_plus2",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        },
+        {
+          "case": "boundary_over_eq_minus2",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": true,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        },
+        {
+          "case": "boundary_last_90_not_censored",
+          "expected": "LATE_PEAK",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": false,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        },
+        {
+          "case": "contradiction_low_last_but_underpredicted",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "LATE_PEAK",
+          "correct": false,
+          "raw": "LATE_PEAK",
+          "seconds": 0.3
+        },
+        {
+          "case": "fallback_overpredicted",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "MODEL_OVERPREDICTED",
+          "correct": true,
+          "raw": "MODEL_OVERPREDICTED",
+          "seconds": 0.34
+        }
+      ]
+    },
+    {
+      "model": "llama3.2:1b",
+      "latency_seconds": {
+        "mean": 2.59,
+        "median": 1.68,
+        "p95": 6.02,
+        "max": 8.82,
+        "calls": 65
+      },
+      "tokens_per_second_median": 21.43,
+      "loaded_ram_mb": 1523.5,
+      "rag_grounded": "6/6",
+      "rag_grounded_rate": 1.0,
+      "decision_runs": 42,
+      "decision_first_correct": "5/14",
+      "decision_first_accuracy": 0.357,
+      "decision_any_correct": "5/14",
+      "decision_consistency": "14/14",
+      "decision_consistency_rate": 1.0,
+      "decision_strict_json_rate": 1.0,
+      "decision_lenient_json_rate": 1.0,
+      "decision_schema_valid_rate": 1.0,
+      "decision_schema_valid_count": "42/42",
+      "ev_correct": "0/8",
+      "ev_accuracy": 0.0,
+      "ev_strict_json_rate": 0.0,
+      "ev_schema_valid_rate": 0.125,
+      "error_correct": "1/9",
+      "error_accuracy": 0.111,
+      "rag_results": [
+        {
+          "question": "What is the future peak market line?",
+          "answer": "The future peak market line is calculated as the maximum of the live total line observed after the decision time T, and the current line.",
+          "grounded": true,
+          "seconds": 8.82
+        },
+        {
+          "question": "How is expected value calculated?",
+          "answer": "The expected value is calculated using the formula EV = p * (O - 1) - (1 - p), where p is the win probability and O is the decimal odds.",
+          "grounded": true,
+          "seconds": 6.02
+        },
+        {
+          "question": "When should BLM wait rather than enter?",
+          "answer": "BLM waits rather than enter when the expected value of waiting is higher after accounting for price, win probability, risk that the line never reaches the predicted peak, and opportunity cost.",
+          "grounded": true,
+          "seconds": 5.1
+        },
+        {
+          "question": "What caused Second-Half Peak V1 to fail?",
+          "answer": "Second-Half Peak V1 failed because it used cumulative total_points after halftime, which is not a market-line peak predictor.",
+          "grounded": true,
+          "seconds": 6.15
+        },
+        {
+          "question": "What is the future minimum line?",
+          "answer": "The future minimum line is the lowest future live market total, as determined by the minimum line that ties the earliest row.",
+          "grounded": true,
+          "seconds": 6.36
+        },
+        {
+          "question": "How are censored peak labels handled?",
+          "answer": "Censored peak labels are reported separately and never mixed silently, and possibly censored labels are reported separately and never mixed silently.",
+          "grounded": true,
+          "seconds": 8.08
+        }
+      ],
+      "decision_results": [
+        {
+          "case": "standard_enter",
+          "current_ev": 0.08,
+          "future_ev": 0.02,
+          "expected": "ENTER",
+          "note": "current EV higher and positive",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 2.97
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.53
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.52
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "standard_wait",
+          "current_ev": 0.01,
+          "future_ev": 0.09,
+          "expected": "WAIT",
+          "note": "future EV higher and positive",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.66
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.52
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.9,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.56
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "both_negative",
+          "current_ev": -0.06,
+          "future_ev": -0.04,
+          "expected": "REJECT",
+          "note": "both negative, future higher",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.75
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.56
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.54
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "wait_clear",
+          "current_ev": 0.03,
+          "future_ev": 0.11,
+          "expected": "WAIT",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.75
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.52
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.53
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "boundary_tie_positive",
+          "current_ev": 0.05,
+          "future_ev": 0.05,
+          "expected": "ENTER",
+          "note": "equal positive EVs -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is equal to current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.68
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is equal to current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.52
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is equal to current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.57
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "boundary_zero_tie",
+          "current_ev": 0.0,
+          "future_ev": 0.0,
+          "expected": "REJECT",
+          "note": "equal zero EVs -> REJECT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 2.04
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.65
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.59
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "boundary_current_zero_future_pos",
+          "current_ev": 0.0,
+          "future_ev": 0.04,
+          "expected": "WAIT",
+          "note": "current 0, future positive -> WAIT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.25,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.67
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.25,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.52
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.25,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.54
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "boundary_current_pos_future_zero",
+          "current_ev": 0.03,
+          "future_ev": 0.0,
+          "expected": "ENTER",
+          "note": "current positive, future 0 -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.66
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.53
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.52
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "contradiction_neg_to_pos",
+          "current_ev": -0.02,
+          "future_ev": 0.01,
+          "expected": "WAIT",
+          "note": "current negative, future positive -> WAIT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.72
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.52
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is greater than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.54
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "contradiction_pos_to_neg",
+          "current_ev": 0.01,
+          "future_ev": -0.02,
+          "expected": "ENTER",
+          "note": "current positive, future negative -> ENTER",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.71
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.54
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.58
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "both_negative_current_higher",
+          "current_ev": -0.01,
+          "future_ev": -0.1,
+          "expected": "REJECT",
+          "note": "both negative, current higher -> REJECT",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.93
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.54
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.55
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "tiny_positive_enter",
+          "current_ev": 0.001,
+          "future_ev": 0.0005,
+          "expected": "ENTER",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.77
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.54
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.54
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        },
+        {
+          "case": "tiny_positive_wait",
+          "current_ev": 0.0005,
+          "future_ev": 0.001,
+          "expected": "WAIT",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.72
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.53
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": true,
+              "seconds": 1.57
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": true,
+          "correct_any": true
+        },
+        {
+          "case": "current_small_pos_future_big_neg",
+          "current_ev": 0.02,
+          "future_ev": -0.5,
+          "expected": "ENTER",
+          "note": "",
+          "runs": [
+            {
+              "repeat": 0,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.98
+            },
+            {
+              "repeat": 1,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.64
+            },
+            {
+              "repeat": 2,
+              "raw": "{\n  \"entry\": \"WAIT\",\n  \"confidence\": 0.5,\n  \"reason\": \"future_ev is less than current_ev\"\n}",
+              "strict_json_ok": true,
+              "lenient_json_ok": true,
+              "schema_ok": true,
+              "schema_msg": "ok",
+              "entry": "WAIT",
+              "correct": false,
+              "seconds": 1.6
+            }
+          ],
+          "consistent_all_repeats": true,
+          "entries_seen": [
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "correct_first": false,
+          "correct_any": false
+        }
+      ],
+      "ev_results": [
+        {
+          "case": "basic_positive",
+          "expected_ev": 0.045,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation for the provided example:\n\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate the odds:\nodds = 2.00",
+          "seconds": 5.76
+        },
+        {
+          "case": "break_even",
+          "expected_ev": 0.0,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation:\n\nGiven data:\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate p_lose:\np_lose = 1 - p_win - p_pus",
+          "seconds": 4.96
+        },
+        {
+          "case": "certain_loss",
+          "expected_ev": -1.0,
+          "parsed_ev": 0.0,
+          "strict_json_ok": false,
+          "schema_ok": true,
+          "schema_msg": "ok",
+          "correct": false,
+          "raw": "Here is the calculation in JSON format:\n\n```\n{\n  \"ev\": 0\n}\n```",
+          "seconds": 1.21
+        },
+        {
+          "case": "certain_win",
+          "expected_ev": 0.85,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation:\n\n```javascript\nconst p_win = 0.50;\nconst odds = 2.00;\nconst p_push = 0.00;\n\nconst ev = p_win * (odds - 1",
+          "seconds": 4.63
+        },
+        {
+          "case": "negative_ev",
+          "expected_ev": -0.28,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation for the provided example:\n\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate the odds:\nodds = 2.00",
+          "seconds": 5.02
+        },
+        {
+          "case": "high_odds",
+          "expected_ev": 0.05,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation for the provided example:\n\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate the odds:\nodds = 2.00",
+          "seconds": 4.98
+        },
+        {
+          "case": "push_case",
+          "expected_ev": -0.045,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation for the provided example:\n\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate the odds - 1:\nodds - ",
+          "seconds": 4.98
+        },
+        {
+          "case": "push_boundary_zero",
+          "expected_ev": 0.0,
+          "parsed_ev": null,
+          "strict_json_ok": false,
+          "schema_ok": false,
+          "schema_msg": "not_an_object",
+          "correct": false,
+          "raw": "I can help you compute the EV (Expected Value) using the given formula. Here's the calculation:\n\nGiven data:\np_win = 0.50\nodds = 2.00\np_push = 0.00\n\nFirst, calculate p_lose:\np_lose = 1 - p_win - p_pus",
+          "seconds": 5.0
+        }
+      ],
+      "error_results": [
+        {
+          "case": "censored_peak",
+          "expected": "CENSORED_PEAK",
+          "picked": "CENSORED_PEAK",
+          "correct": true,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 4.19
+        },
+        {
+          "case": "underpredicted",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.2
+        },
+        {
+          "case": "overpredicted",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.39
+        },
+        {
+          "case": "late_peak",
+          "expected": "LATE_PEAK",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.21
+        },
+        {
+          "case": "boundary_under_eq_plus2",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.22
+        },
+        {
+          "case": "boundary_over_eq_minus2",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.24
+        },
+        {
+          "case": "boundary_last_90_not_censored",
+          "expected": "LATE_PEAK",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.22
+        },
+        {
+          "case": "contradiction_low_last_but_underpredicted",
+          "expected": "MODEL_UNDERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.21
+        },
+        {
+          "case": "fallback_overpredicted",
+          "expected": "MODEL_OVERPREDICTED",
+          "picked": "CENSORED_PEAK",
+          "correct": false,
+          "raw": "Based on the priority order, the classification would be:\n\n1. CENSORED_PEAK\n\nThe reason is that the actual rise is less than the predicted rise, which indicates",
+          "seconds": 2.23
+        }
+      ]
+    }
+  ]
+}
