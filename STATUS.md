@@ -1,3 +1,24 @@
+## 2026-12-24 — PEAK VALUE API INTEGRATION COMPLETION
+
+**Status:** INTEGRATED — VERIFICATION COMPLETE (targeted tests + runtime).
+
+**Done this session:**
+- Wired `peak_value_prediction` (four targets) into the live game response
+  in `blm_v4/api.py` via `_peak_value_prediction`, using the tested
+  `blm_v4.peak_value_model.predict_all`. Fail-closed on missing inputs.
+- Verified real game (29211182): all four targets present.
+- Verified fallback, empty, None-live-line, unknown-game, no-input cases.
+- Ran `tests/test_peak_value_model.py`: 6 passed.
+- Wrote `docs/analysis/PEAK_VALUE_API_INTEGRATION_REPORT.md`.
+
+**Tests:** 6 passed (peak value model). API import OK.
+
+**Git:** api.py change left uncommitted (file carries other agents' work).
+
+**Remaining:** independent QA; dashboard rendering; settlement coverage; promotion.
+
+---
+
 ## 2026-12-24 — PEAK/RUNMIN FOUR-TARGET AUDIT + ADDITIVE VALUE MODULE
 
 **Status:** IMPLEMENTED — VERIFICATION COMPLETE (targeted tests).
