@@ -1,0 +1,46 @@
+{
+  "target": "drop_ge_3",
+  "results": {
+    "full": {
+      "n_features": 68,
+      "val_auc": 0.7850353135147985,
+      "test_auc": 0.7615700948765427,
+      "test_pr_auc": 0.7902425414417719,
+      "test_brier": 0.19092918736397924,
+      "best_iteration": 391
+    },
+    "no_cadence": {
+      "n_features": 64,
+      "val_auc": 0.7822003488957898,
+      "test_auc": 0.7587428679222227,
+      "test_pr_auc": 0.7871149627814324,
+      "test_brier": 0.19197215352772337,
+      "best_iteration": 466
+    },
+    "no_pattern_features": {
+      "n_features": 36,
+      "val_auc": 0.7850928036318727,
+      "test_auc": 0.7612788411555654,
+      "test_pr_auc": 0.7901091740301462,
+      "test_brier": 0.1910483794321113,
+      "best_iteration": 431
+    },
+    "no_cadence_no_patterns": {
+      "n_features": 32,
+      "val_auc": 0.7820825195424213,
+      "test_auc": 0.7586046442814973,
+      "test_pr_auc": 0.7871645136043418,
+      "test_brier": 0.19212017669994216,
+      "best_iteration": 427
+    },
+    "v1_21_features": {
+      "n_features": 21,
+      "val_auc": 0.7718311881251758,
+      "test_auc": 0.7352287156137085,
+      "test_pr_auc": 0.7585421637119895,
+      "test_brier": 0.20024879658796663,
+      "best_iteration": 434
+    }
+  },
+  "note": "LightGBM ablation on identical train/val/test samples; no test-based tuning."
+}
