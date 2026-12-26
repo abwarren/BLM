@@ -1,0 +1,128 @@
+{
+  "generated_by": "blm_v4/opportunity_research_v2/lifecycle_validation.py",
+  "universe": {
+    "dataset": "/srv/blm/data/research/predrop_v2/test_scored_v2.parquet",
+    "games_total": 15888,
+    "obs_total": 414554,
+    "split": "locked test (chronological last 20% of V2 pre-drop dataset)",
+    "cutoff": 92.0,
+    "candidate_rule": {
+      "min_progress": 70.0,
+      "max_progress": 92.0,
+      "min_p_drop3": 0.5,
+      "line_vs_fair": "line >= fair",
+      "first_qualifying_observation_per_game": true,
+      "one_candidate_per_game": true
+    },
+    "confirm_rule_config": {
+      "min_progress": 70.0,
+      "max_progress": 92.0,
+      "min_p_drop": 0.6,
+      "min_line_fair_edge": 1.0,
+      "min_ev": -0.1,
+      "min_under_odds": 1.3,
+      "max_under_odds": 3.0,
+      "max_market_age_sec": 15.0,
+      "max_line_vol_5": 2.0,
+      "max_line_up_jump": 2.0,
+      "max_prediction_uncertainty": 0.4,
+      "min_pace_gap": -1.0
+    },
+    "outcome_label": "final_total = clean_games.final_total else max(total_points) for ended BETUAL_NBA games; 19/19 reference matched",
+    "odds": "historical under_price at simulated entry observation"
+  },
+  "lifecycle_state_counts": {
+    "ENTERED": 26,
+    "REJECTED": 5471,
+    "EXPIRED": 65
+  },
+  "candidate_count": 5562,
+  "confirmation_rate": 0.004674577490111471,
+  "entry_rate": 0.004674577490111471,
+  "rejection_rate": 0.9836389787846098,
+  "expiry_rate": 0.011686443725278677,
+  "strategies": {
+    "immediate_entry": {
+      "bets": 5562,
+      "games": 5562,
+      "wins": 3242,
+      "losses": 2320,
+      "pushes": 0,
+      "win_rate": 0.5828838547285149,
+      "roi_pct": -5.560589715929521,
+      "net_profit_units": -309.2799999999999,
+      "avg_ev": -0.12234431183922605,
+      "avg_odds": 1.634347357065804,
+      "max_drawdown_units": -321.50999999999516,
+      "roi_ci95": [
+        -0.07614243976986695,
+        -0.0342032092772384
+      ],
+      "win_rate_wilson95": [
+        0.5698723341012081,
+        0.5957809608111012
+      ],
+      "n_boot": 2000
+    },
+    "candidate_then_confirm": {
+      "bets": 26,
+      "games": 26,
+      "wins": 17,
+      "losses": 9,
+      "pushes": 0,
+      "win_rate": 0.6538461538461539,
+      "roi_pct": 14.115384615384615,
+      "net_profit_units": 3.6700000000000004,
+      "avg_ev": 0.490562180267109,
+      "avg_odds": 1.7649999999999997,
+      "max_drawdown_units": -2.0,
+      "roi_ci95": [
+        -0.2054423076923077,
+        0.470057692307692
+      ],
+      "win_rate_wilson95": [
+        0.46220229009632996,
+        0.8058798502714788
+      ],
+      "n_boot": 2000
+    },
+    "no_entry": {
+      "bets": 0,
+      "roi_pct": 0.0,
+      "net_profit_units": 0.0,
+      "note": "baseline: no bets placed"
+    }
+  },
+  "waiting_and_warning": {
+    "confirmed_entries_with_future_drop3": 20,
+    "median_warning_min_candidate_to_drop3": 1.3483922833333333,
+    "warning_p25": 0.6674306458333333,
+    "warning_p75": 4.229234325,
+    "immediate_entries_with_future_drop3": 3699,
+    "immediate_median_warning_min": 2.000597883333333,
+    "mean_waiting_min": 0.4028802846153846,
+    "median_waiting_min": 0.24982208333333333,
+    "waiting_p25": 0.0778390875,
+    "waiting_p75": 0.5424382624999999
+  },
+  "price_effect": {
+    "mean_confirm_minus_candidate_line": 0.3076923076923077,
+    "median_confirm_minus_candidate_line": 0.0,
+    "pct_confirm_line_lower": 0.11538461538461539,
+    "pct_confirm_line_higher": 0.38461538461538464
+  },
+  "verdict": [
+    "INSUFFICIENT SAMPLE: fewer than 30 confirmed entries on locked test.",
+    "NO PROVEN PROFITABLE EDGE: confirmed ROI 95% CI includes zero (or insufficient sample).",
+    "CONFIRMATION ROI > IMMEDIATE on this test (14.12% vs -5.56%), but check CIs and sample.",
+    "NOT PRODUCTION-READY. No production integration, no automatic promotion."
+  ],
+  "notes": [
+    "One candidate per game; repeated checkpoints from one game are not independent bets.",
+    "Bootstrap CIs resample game-clustered entries with replacement (2000 draws, seed 42).",
+    "Confirmation thresholds were selected on the val split only (val candidate-row pass share 13.9%); not tuned on the locked test.",
+    "Betual final totals remain the trusted label; the 88k V2 dataset uses derived max(total_points), validated 19/19 on reference games.",
+    "Research only. No production, collector, executor or betting-machine changes.",
+    "Input distribution shifted from val to test (candidate-row line-fair median 22.0 on val vs 2.5 on test; median EV +0.42 on val vs -0.21 on test), so the val-selected confirmation config confirmed only 26 of 5,562 test candidates."
+  ]
+}
