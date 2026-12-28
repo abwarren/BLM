@@ -1,3 +1,35 @@
+## 2026-12-29 — MASTER CONSOLIDATION AUDIT (8 DELIVERABLES, READ-ONLY)
+
+**Trigger:** operator directive — BLM MASTER DIRECTIVE: consolidate all existing work.
+
+**Status:** COMPLETE (audit and documentation only; no code, model, DB, service, test or betting config changed).
+
+**Host finding:** the session ran on laptop `portable-ubuntu` (`/home/ubuntu/BLM`), NOT EC2. SSH to `blm-stage-cpt` (16.28.142.195:22) timed out; port 22 closed; AWS CLI (`default`, `capetown`) returns `InvalidClientTokenId`/`AuthFailure`; public IP matches the SG allowlist. EC2 state is prior-recorded only.
+
+**Done this session:**
+- Inventory of git state (branch `fix/persistence-drop-window-2026-11-23`, HEAD `32dc658`, 21 modified + 79 untracked, 96 refs), services (collector/server inactive; last DB write 2026-12-25T01:57), models, research branches, databases, tests and docs.
+- Wrote 8 deliverables under `docs/analysis/`: `BLM_MASTER_SYSTEM_INVENTORY.md`, `BLM_MODEL_PERFORMANCE_AUDIT.md`, `BLM_DATABASE_INVENTORY.md`, `BLM_RESEARCH_CONSOLIDATION.md`, `BLM_UNIFIED_ARCHITECTURE.md`, `BLM_TESTING_AND_VALIDATION.md`, `BLM_GAPS_AND_RECOMMENDATIONS.md`, `BLM_MASTER_STATUS.md`.
+- Read-only DB inspection (`mode=ro&immutable=1`): counts for 8 smaller DBs; schema for the two multi-GB DBs (COUNT timed out). `blm_pokerbet.db` 70.2 GB torn; `blm_metrics_clean.db` 17.8 GB (settlement ~164 rows of ~90k); `blm_betting.db` 1,758 executions; `rag/blm_context.db` 21,404 chunks.
+- Targeted tests: **58 passed, 1 failed** (`test_peak_value_model.py::test_predict_all_four_targets`, caused by another agent's uncommitted rewrite of `blm_v4/peak_value_model.py`). `ml/tcn/tests` fails at import (torch not installed; lightgbm/xgboost absent).
+- Full suite (`pytest tests -q`): **INCOMPLETE** — stalled at ~40% (≈950/2,376 tests), 51 F markers in that portion, killed by timeout. Needs a verbose rerun.
+- Found `docs/analysis/PEAK_RUNMIN_TECHNICAL_AUDIT_HANDOVER_2026-12-24.md` is 16,238 NUL bytes (corrupt); `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` is missing.
+
+**Tests run:** targeted model suites 58 passed / 1 failed; collection 2,376 tests; full suite incomplete (timeout).
+
+**Files changed:** the 8 new `docs/analysis/BLM_*.md` documents and this STATUS entry. Other agents' uncommitted files untouched.
+
+**Next actions:** restore EC2 access; free disk and repair torn `blm_pokerbet.db`; restore collector; finish 90-day window counts; evaluate Opportunity Engine v1 on the real window; consolidate research branches.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: recorded in commit message
+Remote: git@github.com:abwarren/BLM.git
+Push status: see next line
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_MASTER_STATUS.md`
+
+---
+
 ## 2026-12-24 — PEAK VALUE API INTEGRATION COMPLETION
 
 **Status:** INTEGRATED — VERIFICATION COMPLETE (targeted tests + runtime).
@@ -9552,3 +9584,132 @@ settle_worker/result_reconciler remain fail-soft until then.
 - Existing v1/v2 peak-runmin research remains `AWAITING_QA`; this standard does not approve or promote it.
 - Next: DeepSeek must inspect the standard and existing research, implement/reconcile only after auditing current schemas and working-tree state, and report exact coverage/results/tests in a dated repository report. Update the milestone register and preserve `AWAITING_QA` until independent review.
 - Environment caveat from the current audit: the latest STATUS audit reports that workspace `2424` was not present on the inspected host. Agent must verify the designated workspace before execution; do not claim work occurred there if unavailable.
+
+## 2026-12-24 — 90-DAY DATA READINESS AUDIT + ANTICIPATORY OPPORTUNITY SCAFFOLDING (RESEARCH)
+
+**Status:** IMPLEMENTED — VERIFICATION PARTIAL (direct unit checks passed; pytest refused by live-host conftest).
+
+**Done this session:**
+
+- EC2-execution gate check: confirmed the current execution host is the local laptop
+  `portable-ubuntu` (4 vCPU, 15 GiB RAM, 21 GB free on `/`), repo
+  `/home/ubuntu/BLM`, branch `fix/persistence-drop-window-2026-11-23`, remote
+  `git@github.com:abwarren/BLM.git`. No EC2 instance is currently available as the
+  execution host from this checkout; the remote `origin/fix/persistence-drop-window-2026-11-23`
+  is up to date. Working tree carries other agents' uncommitted files; they were left
+  untouched.
+- Read the directive and the three repo control files, inspected existing code and
+  tests, laid out the first implementation path.
+- Wrote `docs/analysis/BLM_90_DAY_DATA_READINESS_AUDIT.md`: 90-day clean-window
+  audit note with category investigations, the torn-DB provenance caveat for post-
+  2026-12-18 clean rows, sparse settlement caveat, stop condition, and pending exact
+  window counts. Exact window counts were launched from this host and were still
+  pending at report time; see `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md`.
+- Wrote the anticipatory opportunity research package scaffolding:
+  - `blm_v4/anticipatory_opportunity/README.md`
+  - `blm_v4/anticipatory_opportunity/forecast_snapshot.py`
+- Wrote placeholder research deliverables:
+  - `docs/analysis/BLM_ANTICIPATORY_OPPORTUNITY_RESEARCH.md`
+  - `docs/analysis/BLM_HISTORICAL_OPPORTUNITY_DISCOVERY.md`
+  - `docs/analysis/BLM_OPPORTUNITY_BACKTEST_REPORT.md`
+  - `docs/analysis/BLM_SELECTIVE_INTELLIGENCE_EVALUATION.md`
+- Wrote first tests:
+  - `tests/anticipatory_opportunity/__init__.py`
+  - `tests/anticipatory_opportunity/test_forecast_snapshot.py`
+- Verified the scaffolding directly: `ForecastSnapshot` immutability, preserved first
+  forecast in `ForecastRecord`, explicit `NO_OPPORTUNITY` case, and the directive's
+  state/direction vocabularies.
+
+**Tests:**
+
+- Direct unit checks on `forecast_snapshot.py`: passed.
+- `python3 -m pytest tests/anticipatory_opportunity/test_forecast_snapshot.py -q`:
+  refused by `tests/conftest.py:_refuse_production_host_run()` because a production
+  BLM collector is running on this host (pid 1774, `/usr/bin/python3 -m blm_v4.collector
+  --tick 10`). This is a live-host test-policy refusal, not a failure in the new code.
+  To run pytest here, use a scratch checkout or `BLM_ALLOW_HEAVY_TESTS=1` per the
+  project instructions.
+
+**Git:**
+
+- Branch: `fix/persistence-drop-window-2026-11-23`
+- Latest committed: `5a8262f` — record peak value API integration verification and report.
+- New files this session: `docs/analysis/BLM_90_DAY_DATA_READINESS_AUDIT.md`,
+  `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` (pending counts), `docs/analysis/BLM_ANTICIPATORY_OPPORTUNITY_RESEARCH.md`,
+  `docs/analysis/BLM_HISTORICAL_OPPORTUNITY_DISCOVERY.md`, `docs/analysis/BLM_OPPORTUNITY_BACKTEST_REPORT.md`,
+  `docs/analysis/BLM_SELECTIVE_INTELLIGENCE_EVALUATION.md`, `blm_v4/anticipatory_opportunity/README.md`,
+  `blm_v4/anticipatory_opportunity/forecast_snapshot.py`, `tests/anticipatory_opportunity/__init__.py`,
+  `tests/anticipatory_opportunity/test_forecast_snapshot.py`.
+- Nothing committed or pushed this session. Working tree carries other agents' uncommitted
+  changes and untracked artefacts, left untouched.
+
+**Next actions:**
+
+- Refresh the pending exact 90-day window counts and fold them into the data-readiness
+  audit.
+- Add market-line validity, duplicate, replay, clock, and market-integrity checks for the
+  window.
+- Build the historical opportunity dataset contract under `blm_v4/anticipatory_opportunity/`.
+- Implement Engine A and Engine B scaffolding and the backtesting replay engine in
+  testable form.
+- Train and evaluate only after the dataset and validation rules are agreed.
+- Run pytest for this package in a scratch checkout or with explicit host approval.
+
+**Risks:**
+
+- Execution host is the local laptop, not EC2; the directive requires EC2 execution, so
+  this session's research scaffolding is provisional until run/executed on the directed
+  EC2 environment.
+- Exact window counts were still pending when this entry was written.
+- Settlement coverage is sparse across the clean dataset.
+- Raw `blm_pokerbet.db` is torn; newest clean rows have partial provenance.
+
+## Git State
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: 5a8262f
+Remote: git@github.com:abwarren/BLM.git
+Push status: up to date with origin/fix/persistence-drop-window-2026-11-23
+Working tree: other agents' uncommitted files untouched; new scaffolding files untracked
+Uncommitted files: new research scaffolding and analysis notes (not yet committed)
+Next agent should start from: `docs/analysis/BLM_90_DAY_DATA_READINESS_AUDIT.md` and
+`blm_v4/anticipatory_opportunity/forecast_snapshot.py`; finish the pending window counts,
+then build the opportunity dataset contract and backtest scaffolding before any training.
+
+
+## 2026-12-25 — PREDROP/LIFECYCLE V2 DIRECTIVE AUDIT (PARTIAL, RESEARCH ONLY)
+
+**Status:** IMPLEMENTED — VERIFICATION PARTIAL (audit/read-only inspection only; no code changes).
+
+**Directive received:** "BLM — CONSOLIDATED RESEARCH DIRECTIVE Pre-Drop Pattern Recognition, Variance Attribution & Opportunity Lifecycle V2" (pasted by operator). The pasted text was CUT OFF at `# 6. VAR` (sections 6+ missing). No production/collector/executor changes made.
+
+**Phase 0 audit (evidence):**
+
+- `/tmp/predrop_step2_full.py` EXISTS (422 lines, 2026-12-25 12:24). Inspected. It reads `/home/ubuntu/blm-opp-research/docs/analysis/validated_opportunity_dataset_v2.csv` and writes `PREDROP_FEATURES_V1.csv`, `PREDROP_STEP2_METRICS.json`, `PREDROP_PATTERN_RECOGNITION_V1.md` to `/home/ubuntu/blm-opp-research/docs/analysis/`. The input dataset and all three outputs are NOT present on this host (`/home/ubuntu/blm-opp-research` does not exist; no matching files found). Reported V1 numbers (476 games / 50,053 obs / AUC 0.72 / precision 0.77 / recall 0.76 / FPR 0.45 / base 68%) could NOT be reproduced or independently verified here.
+- `blm_v4/opportunity_lifecycle/` DOES NOT EXIST. No `OPPORTUNITY_LIFECYCLE_V1.md` and no `LIFECYCLE_SIM_V1.json` found on host. The lifecycle V1 claim is unverified.
+- Existing related (different) package: `blm_v4/anticipatory_opportunity/` (forecast_snapshot, data_loader, features, labels, calibration, train) + `tests/anticipatory_opportunity/` (3 files, 19 tests) + `ml/models/opportunity_engine_v1/` artifacts present. This is not the same as predrop/lifecycle V1 named in directive.
+- `tests/anticipatory_opportunity` (3 files): 19 passed (`BLM_ALLOW_HEAVY_TESTS=1 python3 -m pytest tests/anticipatory_opportunity/test_forecast_snapshot.py tests/anticipatory_opportunity/test_labels.py tests/anticipatory_opportunity/test_calibration.py -q`, 4.31s). Pytest on this host is normally refused by conftest because production collector is running (pid 1774).
+- Data stores (read-only inspected): `blm_metrics_clean.db` (17G, tables clean_games/clean_projections/clean_market_observations/clean_observations/clean_snapshots; 90,205 games total, BETUAL_NBA 86,657, CYBER_2K26 3,548; 12,805,802 projection rows; 9,805,631 market observations; 15,008,183 observations). `blm_pokerbet.db` present (70G). No DB writes performed.
+
+**Gaps / blockers for the pasted directive:**
+- Directive text incomplete (cut at section 6). Sections 6+ (variance attribution, etc.), full acceptance criteria, and any later phases not received.
+- V1 predrop dataset/outputs missing on this host; cannot audit V1 results or compare V2 against V1 without the data or a reproducible data path.
+- `opportunity_lifecycle` module missing (claimed by directive but not in repo/host).
+- AGENTS.md startup rule also requires reading STATUS/DECISIONS and operating per AGENTS; AGENTS phase ladder (0-6) conflicts in naming with this research directive — AGENTS safety gates still apply.
+
+**Files changed this session:** `STATUS.md` (this entry only; also restored the 2026-12-24 entry that had been truncated). No code, no production files, no collector/executor.
+
+**Next actions (when full directive is provided):**
+- Obtain the missing directive sections (6+).
+- Locate or reconstruct the validated opportunity dataset v2 (or confirm canonical source) before rerunning predrop V1.
+- Reproduce V1 predrop metrics from `/tmp/predrop_step2_full.py` against the real dataset; record actual vs reported numbers.
+- Decide whether `opportunity_lifecycle` is to be built (missing) or recovered; do not guess.
+- Keep all work research-only; no production/collector/executor/model-promotion changes.
+
+## Git State
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: 32dc658 (HEAD, unchanged this session)
+Remote: git@github.com:abwarren/BLM.git
+Push status: not pushed this session (no new commit)
+Working tree: dirty before and after session (many unrelated modified/untracked files from other agents; left untouched). STATUS.md modified (restored + appended).
+Uncommitted files: STATUS.md (this append) plus pre-existing unrelated changes.
+Next agent should start from: get full directive text (section 6+), then reproduce/audit predrop V1 against real data, then address missing opportunity_lifecycle module.
