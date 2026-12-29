@@ -35,9 +35,9 @@ report, spec, tests, `STATUS.md`.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 184aad4
 Remote: git@github.com:abwarren/BLM.git
-Push status: pending
+Push status: VERIFIED
 Working tree: other agents' files untouched
 Next agent should start from: `docs/analysis/BLM_STRATEGY_V2_OUT_OF_SAMPLE_REPORT.md`.
 
