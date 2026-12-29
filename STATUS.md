@@ -1,3 +1,33 @@
+## 2026-12-29 — OE V1 EVALUATION EXPANDED TO FULL CYBER TEST SPLIT
+
+**Status:** COMPLETE (LOCAL). Follow-up to Data Validity V1; no code change,
+no training, no DB write.
+
+- CYBER_2K26 full chronological test split (all 156 test games): 155 with ≥20
+  eligible rows, 82,255 eligible rows, 81,790 checkpoint examples (ledger
+  appended). Peak AUC calibrated 0.7039, Brier 0.1616; min AUC 0.6925, Brier
+  0.1555; top-1% precision 0.952 / 0.954; regression MAE 6.36 / 6.21 / 17.04 /
+  22.46. The earlier 30-game sample (AUC 0.746/0.738) was optimistic and is
+  superseded.
+- BETUAL_NBA test split sample (200 of 5,707 games, every 28th): 157
+  qualifying, 5,381 eligible rows, 4,910 examples. Peak AUC 0.6298, min AUC
+  0.5328; top-1% precision 0.776 / 0.571.
+- Ledger now 101,989 predictions across 4 experiments, 0 outcomes.
+- Report §8 and summary updated. Gates unchanged; 90% target unvalidated.
+
+**Files changed:** `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md`,
+`STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md` §9.
+
+---
+
 ## 2026-12-29 — OPPORTUNITY ENGINE DATA VALIDITY V1 (LOCAL ONLY)
 
 **Trigger:** operator directive BLM Opportunity Engine Data Validity V1

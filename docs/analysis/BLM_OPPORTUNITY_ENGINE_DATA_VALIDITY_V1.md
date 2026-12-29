@@ -25,8 +25,8 @@ change.
 | P1 investigate 10 recoverable settlements | COMPLETE | All 10 raw rows are readable, totals agree, raw status `INVALID` |
 | P1 audit execution-to-game settlement matching | COMPLETE | 1,758 execution rows, 1,529 games, all found in clean; 19 games settled |
 | P1 why historical predictions are not persisted | COMPLETE | Clean/legacy tables empty; raw `predictions` has 32,381 rows from 2026-09-02..05 only; scorecard prediction freeze is on by default |
-| P1 append-only prediction experiment ledger | COMPLETE | New module + tests; 15,289 evaluation predictions recorded, 0 outcomes |
-| P2 evaluate OE V1 on eligible observations | COMPLETE (bounded test-split samples) | Metrics below; no profitability claim |
+| P1 append-only prediction experiment ledger | COMPLETE | New module + tests; 101,989 evaluation predictions recorded, 0 outcomes |
+| P2 evaluate OE V1 on eligible observations | COMPLETE (full CYBER test split; 200-game BETUAL test sample) | Metrics below; no profitability claim |
 | P2 measure selection coverage and performance | COMPLETE | Coverage/precision and calibration reported; samples are small |
 
 **Gates unchanged:** Gate 1 NO-GO; Gate 2 CONDITIONAL GO; Gate 3 NO-GO;
@@ -204,8 +204,8 @@ New module: `blm_v4/anticipatory_opportunity/prediction_ledger.py`.
   (append/read, immutability, duplicate rejection, required field rejection,
   outcome append-only + link, missing prediction rejection).
 
-Demonstration ledger (written by the evaluation below): **15,289** prediction
-rows, **0** outcome rows. These were recorded during a retrospective backtest;
+Demonstration ledger (written by the evaluations below): **101,989** prediction
+rows across four experiments, **0** outcome rows. These were recorded during a retrospective backtest;
 the ledger's append-only rule is enforced, and future live use must call
 `append_prediction` at prediction time before the outcome is known.
 
@@ -221,57 +221,69 @@ future market movements as labels only (no settlement data), and appends each
 prediction to the ledger before metrics are reported. Because the scans are
 bounded by local disk speed, deterministic spread samples were used.
 
-### 8.1 CYBER_2K26 — test split sample (30 of 156 games, every 5th)
+### 8.1 CYBER_2K26 — full chronological test split (all 156 test games)
 
 | Metric | Value |
 |---|---:|
-| Games scanned / with ≥20 eligible rows | 30 / 30 |
-| Eligible rows | 14,165 |
-| Checkpoint examples | 14,075 |
-| Ledger rows appended | 14,075 |
+| Games scanned / with ≥20 eligible rows | 156 / 155 |
+| Eligible rows | 82,255 |
+| Checkpoint examples | 81,790 |
+| Ledger rows appended | 81,790 |
 
 | Target | Base rate | AUC raw | AUC calibrated | Brier raw | Brier calibrated |
 |---|---:|---:|---:|---:|---:|
-| Peak event | 0.7492 | 0.7466 | 0.7464 | 0.1568 | 0.1634 |
-| Min event | 0.8218 | 0.7696 | 0.7383 | 0.1381 | 0.1458 |
+| Peak event | 0.7805 | 0.7150 | 0.7039 | 0.1565 | 0.1616 |
+| Min event | 0.8062 | 0.7214 | 0.6925 | 0.1496 | 0.1555 |
 
 Selection coverage (calibrated probability, top fraction):
 
 | Target | Top 1% precision | Top 3% | Top 5% | Top 10% |
 |---|---:|---:|---:|---:|
-| Peak event | 1.000 | 0.912 | 0.777 | 0.877 |
-| Min event | 1.000 | 0.950 | 0.946 | 0.908 |
+| Peak event | 0.952 | 0.942 | 0.884 | 0.892 |
+| Min event | 0.954 | 0.964 | 0.922 | 0.914 |
 
-Regression MAE: peak increment 5.03, min decrement 5.09, peak timing 13.83 pp,
-min timing 22.55 pp.
+Regression MAE: peak increment 6.36, min decrement 6.21, peak timing 17.04 pp,
+min timing 22.46 pp.
 
-Calibration note: peak buckets are reasonably ordered (predicted ~0.78 vs
-observed 0.79 in the 70–79 bucket; 0.92 vs 0.90 in 90–94). Min event is poorly
-calibrated below 60 (50–59 bucket: predicted 0.53, observed 0.82).
+Calibration note: peak 70–79 bucket: predicted 0.78 vs observed 0.83; 90–94:
+predicted 0.92 vs observed 0.88. Min 50–59 bucket: predicted 0.53 vs observed
+0.81 — poorly calibrated below 60; 95–100 bucket: predicted 1.00 vs observed
+0.89.
 
-### 8.2 BETUAL_NBA — test split sample (40 of 5,707 games, every 100th)
+### 8.2 BETUAL_NBA — test split sample (200 of 5,707 games, every 28th)
 
 | Metric | Value |
 |---|---:|
-| Games scanned / with ≥20 eligible rows | 40 / 38 |
-| Eligible rows | 1,328 |
-| Checkpoint examples | 1,214 |
-| Ledger rows appended | 1,214 |
+| Games scanned / with ≥20 eligible rows | 200 / 157 |
+| Eligible rows | 5,381 |
+| Checkpoint examples | 4,910 |
+| Ledger rows appended | 4,910 |
 
 | Target | Base rate | AUC raw | AUC calibrated | Brier raw | Brier calibrated |
 |---|---:|---:|---:|---:|---:|
-| Peak event | 0.5643 | 0.6169 | 0.6045 | 0.2719 | 0.2974 |
-| Min event | 0.6565 | 0.5426 | 0.5218 | 0.2329 | 0.2368 |
+| Peak event | 0.6479 | 0.6501 | 0.6298 | 0.2244 | 0.2454 |
+| Min event | 0.5951 | 0.5383 | 0.5328 | 0.2501 | 0.2474 |
 
-Regression MAE: peak increment 5.26, min decrement 4.88, peak timing 13.20 pp,
-min timing 19.44 pp.
+Selection coverage (calibrated probability, top fraction):
+
+| Target | Top 1% precision | Top 3% | Top 5% | Top 10% |
+|---|---:|---:|---:|---:|
+| Peak event | 0.776 | 0.789 | 0.764 | 0.741 |
+| Min event | 0.571 | 0.571 | 0.528 | 0.607 |
+
+Regression MAE: peak increment 5.06, min decrement 4.15, peak timing 14.97 pp,
+min timing 18.86 pp.
 
 ### 8.3 Limits of these results
 
-- These are small deterministic samples, not the full test split. Checkpoints
-  within one game are correlated; top-1% precision of 1.0 comes from 141 and
-  64 selected rows respectively and must not be read as a validated 100%
-  capability.
+- The CYBER result covers the whole chronological test split (155 qualifying
+  games). The BETUAL result is a 200-game deterministic spread sample, not the
+  full 5,707-game test split; 43 of 200 sampled BETUAL games had fewer than 20
+  eligible rows because of the market-capture regression.
+- The earlier 30-game CYBER sample gave optimistically higher AUC (0.746/0.738)
+  than the full test split (0.704/0.692). The small sample is superseded.
+- Checkpoints within one game are correlated; selection precision is measured
+  at checkpoint level, not independent game level.
 - The existing artefacts were trained earlier on a 50-game mixed sample
   (`metadata.json`), not under the current filtered gate. They are being
   evaluated, not promoted.
@@ -280,8 +292,6 @@ min timing 19.44 pp.
   No win rate, ROI, CLV or drawdown is computed because no verified
   entry/exit prices and settlement chain exist.
 - The 90% profitable-decision target remains **unvalidated**.
-
----
 
 ## 9. Files and next actions
 
