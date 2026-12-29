@@ -1,3 +1,46 @@
+## 2026-12-29 — DATA INTEGRITY AND SETTLEMENT RECOVERY (LOCAL ONLY)
+
+**Trigger:** operator next milestone — data integrity and settlement recovery
+(BETUAL market capture, raw DB recovery requirement, preserve test split,
+independently verifiable final outcomes, entry prices/settlement/win rate/ROI/CLV).
+
+**Status:** COMPLETE (LOCAL). No production DB write, no raw recovery, no
+service change, no model training. EC2 not contacted.
+
+**Deliverable:** `docs/analysis/BLM_DATA_INTEGRITY_AND_SETTLEMENT_RECOVERY_2026-12-29.md`.
+
+**Key results (LOCAL VERIFIED):**
+- BETUAL market capture: lines ARE still recorded (67 market obs in one sampled
+  2026-12-03 game) but fast-tick projections became MISSING after 2026-12-02
+  fail-soft writes inflated the denominator (event-view lines only on capture
+  ticks). Absolute line-bearing projections per sampled game fell ~98 (12-01)
+  to ~23 (12-03) while market obs fell ~111 to ~55; CYBER stayed ~1.7% missing.
+  No capture-code change made (would alter `MISSING`/`STALE` invariants).
+- Raw recovery blocked: 14 GB free < 80 GB required. Reclaim candidates
+  inventoried (ISOs/VMs ~29 GB). No forensic copy, no repair.
+- Untouched test split preserved: 0 CYBER test games settled; 7 BETUAL test
+  finals exist but have no readable raw link.
+- Settled outcomes (pre-cutoff, clean FINAL): 156 games (137 CYBER train, 19
+  BETUAL total: 6 train/6 val/7 test). Only 90 have strict raw-to-clean link.
+- Entry/ROI/CLV audit (`entry_price_roi_audit.py`, 70% progress, UNDER, flat
+  stake): win rate 47.4%, ROI -11.47%, avg CLV +0.32 pts (CYBER +0.67, BETUAL
+  -2.47). Research-only, in-sample; NOT a held-out claim.
+
+**Files changed:** `blm_v4/anticipatory_opportunity/entry_price_roi_audit.py` (new),
+`analysis/entry_price_roi_audit_2026-12-29.json` (new),
+`docs/analysis/BLM_DATA_INTEGRITY_AND_SETTLEMENT_RECOVERY_2026-12-29.md` (new),
+`STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_DATA_INTEGRITY_AND_SETTLEMENT_RECOVERY_2026-12-29.md`.
+
+---
+
 ## 2026-12-29 — OPPORTUNITY ENGINE V1 FULL CHRONOLOGICAL VALIDATION (LOCAL ONLY)
 
 **Trigger:** operator milestone — full chronological validation (larger
