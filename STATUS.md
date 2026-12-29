@@ -1,3 +1,40 @@
+## 2026-12-29 — STRICT OUT-OF-SAMPLE PROFITABILITY EXPERIMENT (LOCAL ONLY)
+
+**Trigger:** operator priority — strict out-of-sample profitability experiment
+(freeze rules, post-cutoff games, verified outcomes, entry price/stake/closing
+line, ROI/win rate/CLV/CIs, accepted+rejected recorded).
+
+**Status:** COMPLETE (LOCAL, pipeline). No model expansion, no training, no DB
+write. EC2 not contacted. Result: 0 scorable outcomes (no verified raw final
+in the test split).
+
+**Deliverable:** `docs/analysis/BLM_OOS_PROFITABILITY_EXPERIMENT_2026-12-29.md`,
+`blm_v4/anticipatory_opportunity/oos_profitability_experiment.py`,
+`analysis/oos_profitability_experiment_2026-12-29.json`.
+
+**Key results (LOCAL VERIFIED):**
+- Frozen rules locked before testing (entry progress 70-90%, under price 1.70-2.10,
+  market LIVE/STALE, UNDER, 1 unit flat, verified raw outcome required).
+- Test split candidates: 5,863 games. Opportunities recorded: 5,863
+  (accepted 2,831, rejected 3,032 — reasons: under_price_out_of_range 2,824,
+  no_entry_price 208). Rejected and accepted both recorded (no selection bias).
+- Accepted with independently verified final outcome: 0. ROI, win rate, CLV and
+  confidence intervals are not computable on this cohort.
+- The pipeline (frozen rules, accepted/rejected recording, bootstrap CIs) is
+  implemented and ready; it will produce numbers once raw repair or an
+  independent result source supplies verified outcomes for held-out games.
+
+**Files changed:** new runner, output JSON (3.6 MB), report, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_OOS_PROFITABILITY_EXPERIMENT_2026-12-29.md`.
+
+---
 ## 2026-12-29 — TRUSTWORTHY SETTLEMENT, TEST-SPLIT PROTECTION, PROFITABILITY BREAKDOWN (LOCAL ONLY)
 
 **Trigger:** operator priorities — (1) reconcile 156 settlements for independently
