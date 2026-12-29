@@ -36,6 +36,23 @@ work. No implementation was started.
    repo (or record their location).
 7. Rebuild `rag/blm_context.db` after consolidation.
 
+## 2b. V2 reconstruction update (2026-12-29, local only)
+
+See `BLM_SETTLEMENT_RECONSTRUCTION_V2.md`:
+
+- G18 — All 64 rejected settlement links classified (40 missing/unreadable raw,
+  20 incorrect raw state, 4 score disagreement); only 10 are immediately
+  recoverable candidates. Raw recovery blocked by free space (14 G < 80 G).
+- G19 — BETUAL_NBA market failure starts 2026-12-02 and persists (86.9–96.3%
+  missing daily); root cause evidence points to torn raw DB + Betual
+  event-view capture; exact upstream trigger INFERRED.
+- G20 — Stale rows affect 9,303 games (8,846 BETUAL, 457 CYBER); the
+  anticipatory_opportunity package has no STALE filter. No prediction ledger
+  exists (`blm_historical.predictions` = 0 rows).
+- G21 — Post-cutoff tail: 2,185 VALID PARTIAL PROVENANCE, 1 INVALID; keep
+  excluded from trusted data.
+- Gates: Gate 1 NO-GO, Gate 2 CONDITIONAL GO, Gate 3 NO-GO, Gate 4 NO-GO.
+
 ## 2a. Settlement readiness update (2026-12-29)
 
 See `BLM_SETTLEMENT_READINESS_AUDIT_V1.md`. New gaps confirmed by evidence:

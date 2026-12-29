@@ -102,6 +102,12 @@ promoted. No data, database, service, test or betting rule was changed.**
 
 ## 6a. Settlement readiness (2026-12-29, local only)
 
+- **V2 update (local only):** Gate 1 NO-GO · Gate 2 CONDITIONAL GO · Gate 3
+  NO-GO · Gate 4 NO-GO. 64 rejected settlement links all classified; 2,186
+  post-cutoff games classified (2,185 valid partial provenance, 1 invalid);
+  92,584 stale rows across 9,303 games; BETUAL failure starts 2026-12-02.
+  No training/evaluation authorized; raw DB recovery blocked by disk space
+  (14 G free, need ≥80 G).
 - **NO-GO** for profitability training and settlement-based evaluation;
   **CONDITIONAL GO** for research on filtered rows only.
 - Strict trustworthy prediction-to-settlement sample: **90 games**
@@ -147,6 +153,7 @@ See `BLM_GAPS_AND_RECOMMENDATIONS.md` §3. In order:
 | `BLM_MASTER_STATUS.md` | This document |
 | `BLM_90_DAY_WINDOW_COUNTS.md` | 90-day clean window counts (companion to readiness audit) |
 | `BLM_SETTLEMENT_READINESS_AUDIT_V1.md` | Data-integrity & settlement-readiness audit; S0–S5 funnel; NO-GO / CONDITIONAL GO |
+| `BLM_SETTLEMENT_RECONSTRUCTION_V2.md` | Local-only V2 reconstruction: 64 rejected links, post-cutoff classes, market failure, stale-games audit, provenance, 4-gate decision |
 
 ## 10. Git state (this session)
 

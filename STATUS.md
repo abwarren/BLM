@@ -1,3 +1,51 @@
+## 2026-12-29 — SETTLEMENT RECONSTRUCTION & COHORT RECOVERY V2 (LOCAL ONLY)
+
+**Trigger:** operator directive V2 (local-first continuation; EC2 out of scope).
+
+**Status:** COMPLETE local audit; remote UNVERIFIED; no DB write, no repair, no
+training, no ledger, service or code change.
+
+**Deliverable:** `docs/analysis/BLM_SETTLEMENT_RECONSTRUCTION_V2.md` (includes
+all 64 rejected settlement-link records in Appendix A).
+
+**Key results (LOCAL VERIFIED):**
+- 64 rejected links classified: 40 missing raw/unreadable chunk (14 BETUAL, 26
+  CYBER), 20 incorrect raw settlement state (10 raw total agrees → recovery
+  Yes; 10 raw total NULL → Unknown), 4 raw final-score disagreement (CYBER,
+  raw lower by 10–38; recovery No). Recovery: 10 Yes / 50 Unknown / 4 No.
+- 2,186 post-cutoff games: 2,185 VALID PARTIAL PROVENANCE, 1 INVALID
+  PROVENANCE (BETUAL, no obs/proj), 0 duplicate/recoverable/unknown.
+- Stale rows: 92,584 across 9,303 games (BETUAL 8,846; CYBER 457); 31 games
+  all-stale (BETUAL). Missing-line games: 45,983; all-missing: 674.
+- BETUAL market regression: first failed day 2026-12-02 (85.6% missing vs 4.2%
+  on 12-01), stays 86.9–96.3%; CYBER 0.8–7.4%. Torn raw DB + event-view
+  capture evidence documented in STATUS 2026-12-02 and
+  `analysis/market_obs_index_corruption_2026-11-30.md`; exact upstream trigger
+  INFERRED.
+- Provenance: `blm_historical.predictions` = 0 rows. `blm_betting.db` has
+  1,758 executions / 1,529 games and 673 candidate games, but only 19
+  execution games and 1 candidate game have a clean final_total.
+- Storage: 14 G free (<80 G requirement) → forensic copies/salvage NOT run;
+  small DB SHA-256 recorded, big DB hashes not completed (pending/UNVERIFIED).
+- Tests: targeted 8 files — 101 passed, 11 failed, 0 skipped, 1 warning (270.7 s).
+
+**Gates:** Gate 1 NO-GO · Gate 2 CONDITIONAL GO · Gate 3 NO-GO · Gate 4 NO-GO.
+Opportunity Engine V1: NO-GO for training/settlement evaluation; CONDITIONAL GO
+for component research only.
+
+**Files changed:** `docs/analysis/BLM_SETTLEMENT_RECONSTRUCTION_V2.md` (new),
+`docs/analysis/BLM_MASTER_STATUS.md`, `docs/analysis/BLM_GAPS_AND_RECOMMENDATIONS.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: recorded in commit message
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_SETTLEMENT_RECONSTRUCTION_V2.md` §13.
+
+---
+
 ## 2026-12-29 — SETTLEMENT READINESS & DATA INTEGRITY AUDIT V1 (LOCAL; EC2 UNVERIFIED)
 
 **Trigger:** operator directive — data-integrity and settlement-readiness audit.
