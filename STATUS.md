@@ -32,9 +32,9 @@ EC2 not contacted. Final decision: NOT SCORABLE — PIPELINE READY — OUTCOMES 
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 85a5dd2
 Remote: git@github.com:abwarren/BLM.git
-Push status: pending
+Push status: VERIFIED
 Working tree: other agents' files untouched
 Next agent should start from: `docs/analysis/BLM_STRATEGY_V2_FINAL_FINDINGS.md`.
 
