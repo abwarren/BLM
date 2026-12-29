@@ -1,3 +1,47 @@
+## 2026-12-29 — STRATEGY V2 CONTROLLED OOS EXPERIMENT (LOCAL ONLY)
+
+**Trigger:** operator directive — controlled challenger, freeze baseline + A-E,
+post-cutoff games, verified outcomes, accepted+rejected ledger, ROI/win rate/CLV/CIs,
+success gate, stop condition.
+
+**Status:** COMPLETE (LOCAL, pipeline). No model training, no production change, no DB write.
+EC2 not contacted. Result: PIPELINE READY — TEST SPLIT NOT SCORABLE (0 verified
+outcomes in test split).
+
+**Deliverables:**
+- `docs/analysis/BLM_STRATEGY_V2_EXPERIMENT_SPEC.md`
+- `analysis/strategy_v2_frozen_configs.json`
+- `analysis/strategy_v2_experiment_results.json`
+- `analysis/strategy_v2_opportunity_ledger.csv` (4.2 MB, 6 configs x 5863 rows)
+- `analysis/strategy_v2_verified_results.json` (empty, 0 verified)
+- `analysis/strategy_v2_unverified_results.json`
+- `docs/analysis/BLM_STRATEGY_V2_OUT_OF_SAMPLE_REPORT.md`
+- `blm_v4/anticipatory_opportunity/strategy_v2_experiment.py`
+- `tests/anticipatory_opportunity/test_strategy_v2_experiment.py` (5 tests)
+
+**Key results (LOCAL VERIFIED):**
+- Frozen configs: baseline (70), A (75), B (80), C (85), D (pace+market filters),
+  E (combined high-confidence).
+- Candidates per config: 5,863. Accepted: baseline 2,829; A 3,336; B 4,186;
+  C 4,525; D 165; E 130.
+- Verified settled accepted: 0 for all configs. ROI/win rate/CLV not computable.
+- Rejected+accepted both recorded in append-only ledger (no selection bias).
+- Success gate not met (sample/CI/CLV/provider/segment). Leakage audit: entry uses
+  only entry-time fields; no closing price, settlement or future obs in decisions.
+- Tests: anticipatory suite 59 passed (54 + 5 new). git diff --check clean.
+
+**Files changed:** new runner, configs, results, ledger, verified/unverified JSON,
+report, spec, tests, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_STRATEGY_V2_OUT_OF_SAMPLE_REPORT.md`.
+
+---
 ## 2026-12-29 — STRICT OUT-OF-SAMPLE PROFITABILITY EXPERIMENT (LOCAL ONLY)
 
 **Trigger:** operator priority — strict out-of-sample profitability experiment

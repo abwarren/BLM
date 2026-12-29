@@ -1,0 +1,57 @@
+{
+  "freeze_date": "2026-12-29",
+  "training_cutoff": "2026-12-03T19:12:00Z",
+  "test_start": "2026-12-12T04:48:00Z",
+  "test_end": "2026-12-18T09:42:39Z",
+  "entry_progress_base": 70.0,
+  "entry_progress_max": 90.0,
+  "under_price_min": 1.70,
+  "under_price_max": 2.10,
+  "market_freshness_seconds": 300,
+  "stake_units": 1.0,
+  "bet_direction": "UNDER",
+  "settlement_requirement": "raw status OK and raw total == clean total",
+  "configs": {
+    "baseline": {
+      "name": "Existing UNDER 70%",
+      "entry_progress_min": 70.0,
+      "filters": {}
+    },
+    "A": {
+      "name": "UNDER 75%",
+      "entry_progress_min": 75.0,
+      "filters": {}
+    },
+    "B": {
+      "name": "UNDER 80%",
+      "entry_progress_min": 80.0,
+      "filters": {}
+    },
+    "C": {
+      "name": "UNDER 85%",
+      "entry_progress_min": 85.0,
+      "filters": {}
+    },
+    "D": {
+      "name": "Market and pace filters",
+      "entry_progress_min": 70.0,
+      "filters": {
+        "pace_difference_max": 0.0,
+        "market_fair_difference_max": -5.0,
+        "market_age_max_seconds": 300,
+        "market_status_in": ["LIVE"]
+      }
+    },
+    "E": {
+      "name": "Combined high-confidence",
+      "entry_progress_min": 75.0,
+      "filters": {
+        "pace_difference_max": 0.0,
+        "market_fair_difference_max": -5.0,
+        "market_age_max_seconds": 300,
+        "market_status_in": ["LIVE"],
+        "under_price_max": 2.00
+      }
+    }
+  }
+}
