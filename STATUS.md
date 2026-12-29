@@ -1,3 +1,51 @@
+## 2026-12-29 — OPPORTUNITY ENGINE V1 FULL CHRONOLOGICAL VALIDATION (LOCAL ONLY)
+
+**Trigger:** operator milestone — full chronological validation (larger
+untouched test sample, game-level evaluation, strict prediction-time
+boundaries, market prices and settlement, realistic thresholds, profitability).
+
+**Status:** COMPLETE (LOCAL). No production DB write, no raw recovery, no
+model promotion, no deployment. EC2 not contacted.
+
+**Deliverable:** `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_FULL_VALIDATION.md`.
+
+**Key results (LOCAL VERIFIED):**
+- Existing OE V1 artefacts are contaminated: their 50-game training sample
+  included 3 test-split games (`sample_game_ids(50)`: 29 train, 5 val, 3 test,
+  13 outside window).
+- Fresh train-only model (237 sampled train games / 70,212 examples; val 166
+  games / 61,680 examples) evaluated on untouched test split (156 CYBER games;
+  140 have a pre-declared checkpoint at progress ≥70% with ≥3 future rows).
+- Game-level test results: peak-event AUC 0.583 (95% CI 0.478–0.684), Brier
+  0.194; min-event AUC 0.485 (95% CI 0.382–0.589), Brier 0.211. Existing
+  artefacts: peak AUC 0.548, min 0.541.
+- Peak precision@0.80 = 0.838 but coverage 26.4% and recall 29.8%; min has no
+  ranking. The apparent CYBER signal does NOT survive game-level validation.
+- Settlement: CYBER test split has 0 games with `final_total`; BETUAL test has
+  7, all raw-unreadable. Odds exist but ROI/profitability cannot be computed on
+  the untouched test split. No ROI claim.
+- 54 anticipatory tests pass (6 new full-validation tests). Ledger now holds
+  one more experiment (140 game-level predictions, 0 outcomes).
+
+**Files changed:** `blm_v4/anticipatory_opportunity/full_validation.py`
+(new), `tests/anticipatory_opportunity/test_full_validation.py` (new),
+`docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_FULL_VALIDATION.md` (new),
+`blm_v4/anticipatory_opportunity/README.md`, `STATUS.md`.
+
+**Next actions:** do not expand model complexity; profitability requires
+settled held-out outcomes (raw recovery needs ≥80 GB); fix BETUAL capture;
+resolve 11 failing targeted tests separately.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_FULL_VALIDATION.md` §8.
+
+---
+
 ## 2026-12-29 — OE V1 EVALUATION EXPANDED TO FULL CYBER TEST SPLIT
 
 **Status:** COMPLETE (LOCAL). Follow-up to Data Validity V1; no code change,

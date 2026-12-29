@@ -69,6 +69,10 @@ described in the BLM master directive:
   the chronological test split, appends predictions to the ledger, and reports
   AUC/Brier/coverage/MAE separately per cohort. No training, no settlement.
 - Report: `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md`.
+- `full_validation.py` — full chronological game-level validation (one
+  pre-declared checkpoint per game, fresh train-only model, bootstrap CIs,
+  strict settlement/ROI availability check). Report:
+  `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_FULL_VALIDATION.md`.
 - `train.py` does **not** yet use the gate; do not train on unfiltered rows.
 
 ## Directory policy
