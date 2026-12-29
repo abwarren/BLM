@@ -125,9 +125,43 @@ To use it for BLM recovery storage, one of the following is required:
 
 No checksums recorded, no copy performed, no repair attempted. All per Phase 5 restrictions.
 
-## 5. Recommendation
+## 5. Formatting authorised and completed (2026-12-29)
 
-Do not proceed with formatting until the operator explicitly approves wiping `/dev/sdb`. If approved, the device path `/dev/sdb` (serial S2Y9NB0J201252) can be prepared as ext4 and mounted at `/mnt/blm-recovery`. Until then, raw DB recovery remains blocked by storage (14 GB free on primary disk).
+Operator explicitly approved wiping `/dev/sdb`. Executed:
+
+1. Identity re-verified: model `SAMSUNG MZ7LN256HMJP-000H1`, serial `S2Y9NB0J201252`, capacity 256,060,514,304 bytes. Not the OS disk (`/dev/sda` untouched).
+2. Processes using partitions: only kernel mount of `/media/ubuntu/WINDOWS1`; no user processes. Unmounted successfully.
+3. CRC investigation: SMART attribute 199 = 3,268 CRC errors; attribute 5/198 = 0 reallocated/uncorrectable; no pending sectors. SMART short self-test completed without error. One historical I/O error logged at sector 80312320 (start of old Windows partition) — no new uncorrectable/pending sectors, so formatting proceeded per directive.
+4. Erase + format: `sgdisk --zap-all /dev/sdb`; `parted mklabel gpt mkpart primary ext4 0% 100%`; `mkfs.ext4 -L BLM_RECOVERY /dev/sdb1`. `/dev/sda` untouched.
+5. Mount: `/mnt/blm-recovery` on `/dev/sdb1` (ext4, rw, noatime). Ownership set to ubuntu:ubuntu. Read/write test passed.
+6. Persistence: `/etc/fstab` line added: `UUID=ad84b8ef-8491-433b-980a-1e20f2810c1e /mnt/blm-recovery ext4 defaults,noatime 0 2`. `systemctl daemon-reload` run. `findmnt --verify` reports no error for this entry.
+
+### Final state
+
+- Filesystem: ext4 (label BLM_RECOVERY)
+- Device: /dev/sdb1 (UUID ad84b8ef-8491-433b-980a-1e20f2810c1e)
+- Total size: 234 GB
+- Used: 28 KB
+- Available: 222 GB
+- Mount: /mnt/blm-recovery (rw, noatime)
+- SMART health: PASSED
+- Read/write: OK
+
+### Recovery readiness
+
+- Raw DB (`blm_pokerbet.db`) is 66 GB on the primary OS disk.
+- Recovery SSD has 222 GB free — exceeds the 80 GB minimum.
+- No database copy, repair, or salvage performed yet. Separate approval required before any DB operation.
+- Original raw DB preserved in place; work only on a separate copy.
+
+## Git State
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: docs/analysis/BLM_SECONDARY_SSD_RECOVERY_STORAGE_AUDIT.md
+
 
 ## Git State
 Branch: fix/persistence-drop-window-2026-11-23
