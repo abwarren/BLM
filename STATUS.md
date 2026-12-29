@@ -28,9 +28,9 @@ in the test split).
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 4e41c0e
 Remote: git@github.com:abwarren/BLM.git
-Push status: pending
+Push status: VERIFIED
 Working tree: other agents' files untouched
 Next agent should start from: `docs/analysis/BLM_OOS_PROFITABILITY_EXPERIMENT_2026-12-29.md`.
 
