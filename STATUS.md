@@ -38,7 +38,7 @@ resolve 11 failing targeted tests separately.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: c616b9a
 Remote: git@github.com:abwarren/BLM.git
 Push status: VERIFIED
 Working tree: other agents' files untouched
