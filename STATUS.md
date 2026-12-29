@@ -54,7 +54,7 @@ build prediction ledger before any training.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: recorded in commit message
+Commit: 11e12ab
 Remote: git@github.com:abwarren/BLM.git
 Push status: VERIFIED
 Working tree: other agents' uncommitted files left untouched
