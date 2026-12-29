@@ -57,7 +57,7 @@ re-run full test-split evaluation; fix BETUAL capture separately.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: pending (recorded in follow-up commit)
+Commit: 557a632
 Remote: git@github.com:abwarren/BLM.git
 Push status: VERIFIED
 Working tree: other agents' uncommitted files left untouched
