@@ -1,3 +1,48 @@
+## 2026-12-29 — TRUSTWORTHY SETTLEMENT, TEST-SPLIT PROTECTION, PROFITABILITY BREAKDOWN (LOCAL ONLY)
+
+**Trigger:** operator priorities — (1) reconcile 156 settlements for independently
+verifiable raw evidence; (2) protect the untouched test split with verified
+outcomes and entry prices; (3) break down profitability by provider, progress
+band, entry line, odds, and opportunity confidence.
+
+**Status:** COMPLETE (LOCAL). No model expansion, no training, no DB write,
+no raw repair, no service change. EC2 not contacted.
+
+**Deliverable:** `docs/analysis/BLM_TRUSTWORTHY_SETTLEMENT_AND_BREAKDOWN_2026-12-29.md`.
+
+**Key results (LOCAL VERIFIED):**
+- Raw scan recovered 65,600 of ~71,969 `game_results` rows before a malformed
+  page. Of 156 clean-settled games: 90 strict trustworthy (raw OK + agree),
+  10 status mismatch, 9 raw total NULL, 4 score disagreement, 43 no readable row.
+- By split: train 90 verified / 53 not; val 0/6; test 0/7. Test split preserved
+  but has no independently verifiable outcomes.
+- Profitability (UNDER, flat stake, entry >=70%): overall 156 games, win rate
+  47.4%, ROI -11.47%. CYBER -8.37% (n=137), BETUAL -36.47% (n=19).
+- Verified-raw-only subset (90, all train): win rate 55.1%, ROI +3.63%,
+  avg CLV +1.43 — in-sample only, not a held-out claim.
+- Breakdowns: by entry line 180-190 (n=3) ROI +80%, 190-200 (n=17) +1.82%,
+  >=200 (n=125) -13.50%; by under price <1.80 (n=25) -10.60%, 1.80-1.90
+  (n=53) -6.70%, 1.90-2.00 (n=54) -14.17%, >=2.00 (n=22) -17.36%.
+- OE confidence is not stored for settled games; `market_fair_difference` was
+  used as a proxy and must not be reported as OE confidence.
+
+**Git push status (correction):** prior "pending" note was stale. Milestone
+commit `75019dc` and follow-up `9503d52` were pushed and verified this session.
+Branch `fix/persistence-drop-window-2026-11-23` at `9503d52`.
+
+**Files changed:** `analysis/settlement_reconciliation_156_2026-12-29.json` (new),
+`docs/analysis/BLM_TRUSTWORTHY_SETTLEMENT_AND_BREAKDOWN_2026-12-29.md` (new),
+`STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_TRUSTWORTHY_SETTLEMENT_AND_BREAKDOWN_2026-12-29.md`.
+
+---
 ## 2026-12-29 — DATA INTEGRITY AND SETTLEMENT RECOVERY (LOCAL ONLY)
 
 **Trigger:** operator next milestone — data integrity and settlement recovery
