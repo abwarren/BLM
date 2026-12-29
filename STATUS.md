@@ -1,3 +1,38 @@
+## 2026-12-29 — C-SERIES PACE STRATEGY INVENTORY + EVALUATION (LOCAL ONLY)
+
+**Trigger:** addendum — evaluate existing BLM pace strategies before new logic.
+
+**Status:** COMPLETE (LOCAL, pipeline). No model training, no production change, no DB write.
+EC2 not contacted.
+
+**Deliverables:**
+- `docs/analysis/BLM_C_SERIES_PACE_STRATEGY_INVENTORY.md` (inventory of C1,C2,C3,C4,C5,C6,R1,R2)
+- `analysis/c_series_frozen_configs.json`
+- `blm_v4/anticipatory_opportunity/c_series_experiment.py`
+- `analysis/c_series_experiment_results.json`
+- `analysis/c_series_opportunity_ledger.csv` (2 configs x 5863 rows)
+- `docs/analysis/BLM_C_SERIES_OUT_OF_SAMPLE_REPORT.md`
+
+**Key results (LOCAL VERIFIED):**
+- C2 is the only C-series fingerprint evaluable on the clean DB (uses
+  recent_pace_3m - actual_pts_per_min <= -0.5). C1/C3/C5/R2 need
+  competition pace + Q3 references not stored in clean DB.
+- Candidates 5,863 per config. Accepted: baseline_70 2,829; C2 1,819
+  (rejected: c2_failed 994, c2_unavailable 16).
+- Verified settled accepted: 0 for both. Profitability not scorable.
+- Final status: EXISTING STRATEGIES INVENTORIED AND FROZEN — PROFITABILITY NOT SCORABLE.
+
+**Files changed:** new runner, configs, results, ledger, inventory, report, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_C_SERIES_PACE_STRATEGY_INVENTORY.md`.
+
+---
 ## 2026-12-29 — STRATEGY V2 CONTROLLED OOS EXPERIMENT (LOCAL ONLY)
 
 **Trigger:** operator directive — controlled challenger, freeze baseline + A-E,
