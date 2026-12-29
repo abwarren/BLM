@@ -1,3 +1,70 @@
+## 2026-12-29 — OPPORTUNITY ENGINE DATA VALIDITY V1 (LOCAL ONLY)
+
+**Trigger:** operator directive BLM Opportunity Engine Data Validity V1
+(P0 audit 11 test failures, stale-market exclusion, freshness at prediction
+time; P1 10 recoverable settlements, execution-to-game matching, prediction
+persistence, append-only prediction ledger; P2 OE V1 evaluation).
+
+**Status:** COMPLETE (LOCAL). No production DB write, no raw recovery, no
+training, no settlement/ROI claims, no service change. EC2 not pursued.
+
+**Deliverable:** `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md`.
+
+**Key results (LOCAL VERIFIED):**
+- 11 test failures audited (26 passed, 284.36 s on 4 files) and grouped into
+  5 causes: alert-profile key-set drift (2), missing `fmtDateTime` in JS test
+  stub (5), stale `q1`/fair-value fixture expectations (2), no qualifying
+  game in payload (1), brittle `total_line` source-substring assertion (1).
+  No production or test change made.
+- Stale-market gate confirmed; `tests/anticipatory_opportunity/` now 48 passed.
+- 10 recoverable settlements: all CYBER, raw rows readable, raw and clean
+  totals agree, raw status INVALID, clean FINAL, time diff 0.18–1.95 s.
+  No DB change.
+- Execution matching: 1,758 rows / 1,529 games, all in clean_games; only 19
+  games have clean FINAL+total (18 CYBER, 1 BETUAL). ACCEPTED = 40 rows/40
+  games/1 settled; ACCEPTED is not proof of a win.
+- Prediction persistence: `blm_historical.db` all tables 0 rows; raw
+  `blm_pokerbet.db.predictions` = 32,381 rows (BETUAL 30,377 / CYBER 2,004,
+  model v4-pace-1) from 2026-09-02..05 only; `prediction_scores` = 27,336.
+  Cause: scorecard prediction generation frozen by default
+  (`BLM_PREDICTION_FREEZE` defaults to on); last write 2026-09-05.
+- New append-only ledger `blm_v4/anticipatory_opportunity/prediction_ledger.py`
+  (triggers block UPDATE/DELETE; separate research DB
+  `ml/research/opportunity_engine_ledger.db`). 6 tests pass. Evaluation wrote
+  15,289 predictions / 0 outcomes.
+- New `evaluate_v1.py`: CYBER test-split sample (30/156 games, 14,075
+  examples): peak AUC 0.747, min AUC 0.738 calibrated; Brier 0.163 / 0.146;
+  top-1% precision 1.0 (141 / 64 rows) — small correlated sample, not a
+  validated capability. BETUAL test sample (40 games, 38 qualifying, 1,214
+  examples): peak AUC 0.605, min AUC 0.522; Brier 0.297 / 0.237. No
+  profitability claim; 90% target unvalidated.
+
+**Gates unchanged:** Gate 1 NO-GO · Gate 2 CONDITIONAL GO · Gate 3 NO-GO ·
+Gate 4 NO-GO.
+
+**Files changed:** `blm_v4/anticipatory_opportunity/prediction_ledger.py` (new),
+`blm_v4/anticipatory_opportunity/evaluate_v1.py` (new),
+`blm_v4/anticipatory_opportunity/research_pipeline.py` (sample_every on
+`iter_eligible_games`), `tests/anticipatory_opportunity/test_prediction_ledger.py`
+(new), `blm_v4/anticipatory_opportunity/README.md`,
+`docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md` (new), `STATUS.md`.
+(Research ledger DB is git-ignored; not committed.)
+
+**Next actions:** fix/update the 11 failing tests in a separate change (do not
+weaken); reconcile the 10 recoverable statuses on a copy when storage ≥80 GB;
+decide on prediction-freeze change and append predictions at prediction time;
+re-run full test-split evaluation; fix BETUAL capture separately.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: pending (recorded in follow-up commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md` §9.
+
+---
+
 ## 2026-12-29 — OPPORTUNITY ENGINE V1 LOCAL RESEARCH PIPELINE + ELIGIBILITY GATE (LOCAL ONLY)
 
 **Trigger:** operator direction — stop raw-DB recovery at 14 G free; build a

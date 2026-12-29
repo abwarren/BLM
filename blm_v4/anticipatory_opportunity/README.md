@@ -62,6 +62,13 @@ described in the BLM master directive:
 - Tests: `tests/anticipatory_opportunity/test_eligibility.py` and
   `test_research_pipeline.py`.
 - Report: `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md`.
+- `prediction_ledger.py` — append-only research prediction ledger (new
+  separate SQLite file; UPDATE/DELETE blocked by triggers). Outcomes go in a
+  separate append-only table.
+- `evaluate_v1.py` — evaluates existing OE V1 artefacts on eligible rows with
+  the chronological test split, appends predictions to the ledger, and reports
+  AUC/Brier/coverage/MAE separately per cohort. No training, no settlement.
+- Report: `docs/analysis/BLM_OPPORTUNITY_ENGINE_DATA_VALIDITY_V1.md`.
 - `train.py` does **not** yet use the gate; do not train on unfiltered rows.
 
 ## Directory policy

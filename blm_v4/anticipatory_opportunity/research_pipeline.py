@@ -188,11 +188,15 @@ def iter_eligible_games(
     max_games: Optional[int] = None,
     min_rows: int = 20,
     db_path: Optional[str] = None,
+    sample_every: int = 1,
 ) -> Iterator[dict[str, Any]]:
     """Yield eligible per-game bundles in chronological order."""
     con = connect(db_path)
     try:
-        games = list_window_games(con, classification=classification, max_games=None)
+        games = list_window_games(
+            con, classification=classification, max_games=None,
+            sample_every=sample_every,
+        )
         if split:
             games = [g for g in games if split_for_ts(g[1]) == split]
         if max_games:
@@ -200,12 +204,6 @@ def iter_eligible_games(
         for gid, start_ts, cls in games:
             raw = fetch_game_rows(con, gid)
             accepted, rejected = filter_eligible_rows(raw)
-            if len(accepted) < min_rows:
-                yield {
-                    "game_id": gid, "start_ts": start_ts, "classification": cls,
-                    "rows": accepted, "rejected": rejected, "raw_count": len(raw),
-                }
-                continue
             yield {
                 "game_id": gid, "start_ts": start_ts, "classification": cls,
                 "rows": accepted, "rejected": rejected, "raw_count": len(raw),
