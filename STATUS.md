@@ -1,3 +1,34 @@
+## 2026-12-29 — C-SERIES COMBINATION AUDIT (LOCAL ONLY)
+
+**Trigger:** next step — C1/C2/C3/C5/R2 combination audit on OOS pipeline.
+
+**Status:** COMPLETE (LOCAL, pipeline). No production change. EC2 not contacted.
+
+**Deliverables:**
+- `blm_v4/anticipatory_opportunity/c_series_combination_audit.py`
+- `analysis/c_series_combination_audit_results.json`
+- `analysis/c_series_combination_audit_ledger.csv` (5 configs x 5863 rows)
+- `docs/analysis/BLM_C_SERIES_COMBINATION_AUDIT.md`
+
+**Key results (LOCAL VERIFIED):**
+- baseline_70: 2,829 accepted. alert_75: 637 accepted.
+- C2: 1,819 accepted (c2_failed 994, c2_unavailable 16).
+- C1 and C1_AND_C2: 0 accepted — C1 unavailable for all base entries
+  (league-average pace not reconstructable from raw DB for these games).
+- C3/C5/R2: not evaluable (Q3 pace references absent from clean DB).
+- Verified settled accepted: 0 for all. Profitability not scorable.
+
+**Files changed:** new runner, results, ledger, report, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_C_SERIES_COMBINATION_AUDIT.md`.
+
+---
 ## 2026-12-29 — C-SERIES PACE STRATEGY INVENTORY + EVALUATION (LOCAL ONLY)
 
 **Trigger:** addendum — evaluate existing BLM pace strategies before new logic.
