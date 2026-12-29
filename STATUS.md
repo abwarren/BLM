@@ -1,3 +1,35 @@
+## 2026-12-29 — STRATEGY V2 INTEGRITY AND REPRODUCIBILITY AUDIT (LOCAL ONLY)
+
+**Trigger:** integrity/reproducibility audit of Strategy V2 deliverables.
+
+**Status:** COMPLETE. No production change, no DB write, EC2 not contacted.
+
+**Findings:**
+- All 10 deliverables exist at 7231dc2.
+- Fixed integrity defect: consolidated `analysis/strategy_v2_results.json` had only
+  `baseline` under strategy_v2; rebuilt to include baseline+A-E (counts match ledger).
+- Overlap matrix rebuilt from `c_series_combination_audit_ledger.csv` using
+  `decision=='ACCEPT'`; includes C1 and C1_AND_C2 (0 accepted).
+- C1/C3/C5/R2 statuses reconciled to source (under_fingerprints.py); C1 unavailable
+  for all base entries, C3/C5/R2 not evaluable on clean DB.
+- Frozen config hash not recorded; frozen_configs in results byte-equal to config file.
+- ROI formula verified; audit re-run: overall -11.47% (n=156), CYBER -8.37% (n=137),
+  BETUAL -36.47% (n=19).
+- Anticipatory suite 59 passed.
+
+**Files changed:** `docs/analysis/BLM_STRATEGY_V2_INTEGRITY_AUDIT.md`,
+`analysis/strategy_v2_results.json`, `analysis/strategy_v2_overlap_matrix.csv`,
+`analysis/strategy_v2_opportunity_dataset.csv`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_STRATEGY_V2_INTEGRITY_AUDIT.md`.
+
+---
 ## 2026-12-29 — STRATEGY V2 FULL VALIDATION DIRECTIVE (LOCAL ONLY)
 
 **Trigger:** full validation directive — architecture audit, fingerprint inventory,
