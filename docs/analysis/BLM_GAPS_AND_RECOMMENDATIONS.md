@@ -15,7 +15,7 @@ work. No implementation was started.
 | G5 | Settlement coverage ~0.2% | `final_total` ~164 of ~90k clean games | No real profitability/ROI/CLV evaluation possible |
 | G6 | No independent QA | Milestone register: C0001/C0002 AWAITING_QA | No model can be promoted |
 | G7 | No evaluation report for Opportunity Engine v1 | 50-game train artefacts exist, no report | Cannot judge the main research track |
-| G8 | Missing deliverables from the anticipatory track | 90-day window counts doc missing; backtest, selective intelligence, historical discovery = "not started" | 90% objective cannot be measured |
+| G8 | Missing deliverables from the anticipatory track | 90-day window counts now written (2026-12-29); backtest, selective intelligence, historical discovery = "not started" | 90% objective cannot be measured |
 | G9 | Uncommitted rewrite breaks a test | `blm_v4/peak_value_model.py` vs `tests/test_peak_value_model.py` | Regression risk in working tree |
 | G10 | ML dependencies missing | `torch`, `lightgbm`, `xgboost` not installed locally | Artefacts not reproducible on this host |
 | G11 | Unconsolidated research branches | `research/high-confidence-opportunity-v1-ec2`, `research/blm-3b-specialist` not merged | Work risks being lost; also `/home/ubuntu/blm/ml/best_under_v3/qwen_reasoner.py` exists outside git |

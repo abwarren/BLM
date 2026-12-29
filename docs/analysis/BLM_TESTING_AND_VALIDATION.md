@@ -49,9 +49,12 @@ A full `pytest tests -q` run was started on the audit host
   pre-existing failures (forensic relative-pace freeze, prospective freeze)
   appear early in the output; the other failure names were not printed because
   pytest did not reach its summary section.
-- Likely stall area: collection order around test 950 points to
-  `tests/test_final_result_recovery.py` / `test_fixture_context.py`. This is an
-  inference, not confirmed by a verbose rerun.
+- **Stall located (confirmed by verbose probe):** the run hangs in
+  `tests/test_forensic_relative_pace_freeze.py::test_eligibility_gate_2_5_is_inclusive_and_absolute`.
+  Running that file alone with `-v` stops on the first test (60 s timeout,
+  rc=124). The nearby `test_final_result_recovery.py`, `test_fixture_context.py`
+  and `test_fixture_integrity.py` pass in seconds when run alone.
+  This is the same file that carries the known pre-existing failures.
 - No code was changed by this audit, so all failures in this portion come from
   the existing working tree (including other agents' uncommitted changes).
 - The full suite must be rerun with verbose output to name every failure and

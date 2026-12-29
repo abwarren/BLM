@@ -1,3 +1,44 @@
+## 2026-12-29 — CONSOLIDATION CONTINUATION: 90-DAY WINDOW COUNTS + TEST STALL LOCATED
+
+**Trigger:** operator — continue with the directive.
+
+**Status:** COMPLETE (read-only data audit; no code/DB/service/model change).
+
+**Done this session:**
+- EC2 re-probed: port 22 still closed; AWS CLI still `InvalidClientTokenId`. No EC2 access.
+- Completed `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` (read-only on `blm_metrics_clean.db`):
+  90,205 total clean_games; **69,179** in window 2026-09-25..2026-12-24
+  (BETUAL_NBA 66,901; CYBER_2K26 2,278); 164 with `final_total`;
+  2,186 games after the torn raw cut-off; 68,941 games with projections;
+  11,535,204 projection rows; 13,260,784 observations; 13,260,784 snapshots;
+  8,205,375 market observations; 4,641,784 projection rows (40.2%) with NULL
+  `live_total_line`/MISSING; 92,584 STALE; 0 NULL clock.
+- Decision recorded: window APPROVED FOR RESEARCH WITH CAVEATS; NOT approved for
+  settlement-based training (164 settled of 69,179). Score-integrity, replay and
+  per-class breakdowns still pending.
+- Located the full-suite stall: `tests/test_forensic_relative_pace_freeze.py::test_eligibility_gate_2_5_is_inclusive_and_absolute`
+  hangs when run alone (60 s timeout, rc=124). Nearby recovery/fixture tests pass.
+  Updated `docs/analysis/BLM_TESTING_AND_VALIDATION.md` and `BLM_MASTER_STATUS.md`.
+
+**Tests run:** `tests/test_final_result_recovery.py`, `tests/test_fixture_context.py`,
+`tests/test_fixture_integrity.py` pass alone (19 + 5 tests); forensic file first test
+hangs. Full suite not rerun.
+
+**Files changed:** `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` (new),
+`BLM_TESTING_AND_VALIDATION.md`, `BLM_MASTER_STATUS.md`,
+`BLM_MASTER_SYSTEM_INVENTORY.md`, `BLM_GAPS_AND_RECOMMENDATIONS.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: recorded in commit message
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` §4 and
+`docs/analysis/BLM_GAPS_AND_RECOMMENDATIONS.md` §3.
+
+---
+
 ## 2026-12-29 — MASTER CONSOLIDATION AUDIT (8 DELIVERABLES, READ-ONLY)
 
 **Trigger:** operator directive — BLM MASTER DIRECTIVE: consolidate all existing work.

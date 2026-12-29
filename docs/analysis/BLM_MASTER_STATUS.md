@@ -41,8 +41,10 @@ promoted. No data, database, service, test or betting rule was changed.**
 
 ## 3. What is incomplete
 
-- 90-day data-readiness audit: exact window counts missing
-  (`BLM_90_DAY_WINDOW_COUNTS.md` does not exist).
+- ~~90-day data-readiness audit: exact window counts missing~~ → written
+  `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` (2026-12-29): 69,179 window games,
+  11.5M projections, 40.2% projection rows without a live line, 164 settled.
+  Remaining window checks: score integrity, replay, per-class breakdown.
 - Backtest, selective intelligence evaluation, historical opportunity discovery:
   all "not started" notes.
 - High-confidence opportunity v2: no artefact found.
@@ -74,7 +76,9 @@ promoted. No data, database, service, test or betting rule was changed.**
   on this host.
 - **Full test suite is not green and did not complete.** It stalled at
   ~40% (≈950 of 2,376 tests) and was killed by timeout; 51 failures were seen
-  in that portion. See `BLM_TESTING_AND_VALIDATION.md`.
+  in that portion. **Stall located:**
+  `tests/test_forensic_relative_pace_freeze.py::test_eligibility_gate_2_5_is_inclusive_and_absolute`
+  hangs when run alone. See `BLM_TESTING_AND_VALIDATION.md`.
 
 ## 5. What has been validated
 
@@ -128,6 +132,7 @@ See `BLM_GAPS_AND_RECOMMENDATIONS.md` §3. In order:
 | `BLM_TESTING_AND_VALIDATION.md` | Test results, failures, coverage gaps |
 | `BLM_GAPS_AND_RECOMMENDATIONS.md` | Blockers and next five actions |
 | `BLM_MASTER_STATUS.md` | This document |
+| `BLM_90_DAY_WINDOW_COUNTS.md` | 90-day clean window counts (companion to readiness audit) |
 
 ## 10. Git state (this session)
 

@@ -147,8 +147,8 @@ active (dashboard/API only, collector disabled); collector disabled on EC2;
 
 - `docs/analysis/PEAK_RUNMIN_TECHNICAL_AUDIT_HANDOVER_2026-12-24.md` is
   **16,238 NUL bytes** — corrupt, unreadable.
-- `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` is referenced by the readiness
-  audit but **does not exist**.
+- `docs/analysis/BLM_90_DAY_WINDOW_COUNTS.md` was missing at inventory time;
+  written 2026-12-29 as part of the consolidation (`69,179` window games).
 - `docs/analysis/PEAK_70_80_V1_REPORT.md` lists ONNX at
   `ml/models/peak_70_80_v1/lightgbm.onnx`; actual location is
   `data/peak_70_80_v1/models/lightgbm.onnx`.
