@@ -46,9 +46,12 @@ See `BLM_SETTLEMENT_RECONSTRUCTION_V2.md`:
 - G19 — BETUAL_NBA market failure starts 2026-12-02 and persists (86.9–96.3%
   missing daily); root cause evidence points to torn raw DB + Betual
   event-view capture; exact upstream trigger INFERRED.
-- G20 — Stale rows affect 9,303 games (8,846 BETUAL, 457 CYBER); the
-  anticipatory_opportunity package has no STALE filter. No prediction ledger
-  exists (`blm_historical.predictions` = 0 rows).
+- G20 — Stale rows affect 9,303 games (8,846 BETUAL, 457 CYBER). A
+  fail-closed eligibility gate and read-only research pipeline now refuse
+  stale/invalid market rows for OE research (2026-12-29; see
+  `BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md`). `train.py` still does not
+  use the gate. No prediction ledger exists (`blm_historical.predictions` = 0
+  rows).
 - G21 — Post-cutoff tail: 2,185 VALID PARTIAL PROVENANCE, 1 INVALID; keep
   excluded from trusted data.
 - Gates: Gate 1 NO-GO, Gate 2 CONDITIONAL GO, Gate 3 NO-GO, Gate 4 NO-GO.

@@ -1,3 +1,67 @@
+## 2026-12-29 — OPPORTUNITY ENGINE V1 LOCAL RESEARCH PIPELINE + ELIGIBILITY GATE (LOCAL ONLY)
+
+**Trigger:** operator direction — stop raw-DB recovery at 14 G free; build a
+reliable research pipeline on valid local data; milestone is a testable
+Opportunity Engine component that refuses stale or invalid market information.
+
+**Status:** COMPLETE (LOCAL). No DB write, no raw recovery, no training, no
+settlement evaluation, no ledger or service change. EC2 not pursued.
+
+**Deliverable:** `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md`.
+
+**New code:**
+- `blm_v4/anticipatory_opportunity/eligibility.py` — fail-closed row gate
+  (LIVE market status, line > 0, age <= 300 s, VALID observation, non-terminal,
+  predictive-eligible, clock/progress, score consistency, pre-cutoff) plus
+  sequence checks (timestamp/score/progress regressions). Reasons returned
+  explicitly; older lines never substituted.
+- `blm_v4/anticipatory_opportunity/research_pipeline.py` — read-only
+  chronological pipeline (pre-cutoff 2026-09-25..2026-12-18T09:42:39Z,
+  70/10/20 split boundaries), gate applied per game, optional point-in-time
+  example builder using existing `features_at`/`build_labels`; CLI stats.
+
+**Tests (LOCAL VERIFIED):**
+`python3 -m pytest -q -p no:cacheprovider tests/anticipatory_opportunity/`
+→ **42 passed**, 0 failed, 6.00 s. New files: `test_eligibility.py`,
+`test_research_pipeline.py`. No existing test changed.
+
+**Local runs (LOCAL VERIFIED, read-only):**
+- CYBER_2K26 full pre-cutoff: 2,212 games scanned, 2,112 with >=20 eligible
+  rows, 747,895 raw rows, 710,178 eligible rows in qualifying games, 37,183
+  refused rows. Main reasons: PROGRESS_REGRESSION 14,033; missing line 11,168;
+  MARKET_STALE 9,347; MARKET_AGE_ABOVE_LIMIT 9,347; terminal/non-predictive
+  3,036 each; SCORE_MISSING 187; SCORE_REGRESSION 24; POST_CUTOFF 1.
+  (Label note: missing-line rows showed MARKET_STATUS_UNKNOWN because the run
+  started before the label fix; current code reports MARKET_STATUS_MISSING.)
+- BETUAL_NBA deterministic spread sample (every 216th game, 300 games): 211
+  with >=20 eligible rows, 43,683 raw rows, 25,528 eligible rows in qualifying
+  games, 17,286 refused; 17,092 missing line. Full BETUAL scan not run (slow
+  random disk I/O); sample is INFERRED for the full cohort.
+
+**Gates unchanged:** Gate 1 NO-GO · Gate 2 CONDITIONAL GO · Gate 3 NO-GO ·
+Gate 4 NO-GO. No model trained; no profitability claim.
+
+**Files changed:** `blm_v4/anticipatory_opportunity/eligibility.py` (new),
+`blm_v4/anticipatory_opportunity/research_pipeline.py` (new),
+`tests/anticipatory_opportunity/test_eligibility.py` (new),
+`tests/anticipatory_opportunity/test_research_pipeline.py` (new),
+`blm_v4/anticipatory_opportunity/README.md`,
+`docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md` (new), `STATUS.md`.
+
+**Next actions:** keep component research on filtered rows only; fix BETUAL
+market capture separately; resume settlement recovery only with >=80 G free;
+build prediction ledger before any training.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: recorded in commit message
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md` §6.
+
+---
+
 ## 2026-12-29 — SETTLEMENT RECONSTRUCTION & COHORT RECOVERY V2 (LOCAL ONLY)
 
 **Trigger:** operator directive V2 (local-first continuation; EC2 out of scope).

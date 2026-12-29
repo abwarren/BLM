@@ -48,6 +48,22 @@ described in the BLM master directive:
 8. Betting safety limits and execution authority remain server-side and outside
    this research package.
 
+## Implemented research components (2026-12-29)
+
+- `eligibility.py` — fail-closed eligibility gate. A row is refused for
+  missing/invalid line, non-LIVE or unknown market status, unknown or > 300 s
+  market age, non-VALID observation status, terminal or non-predictive flag,
+  missing/invalid clock, score mismatch, post-cutoff timestamp, or sequence
+  regression. Never substitutes an older line.
+- `research_pipeline.py` — read-only chronological pipeline over pre-cutoff
+  clean rows (`mode=ro`, `PRAGMA query_only=1`). Applies the gate per game,
+  builds point-in-time examples with `features_at`/`build_labels`, and reports
+  eligible/refused counts by reason.
+- Tests: `tests/anticipatory_opportunity/test_eligibility.py` and
+  `test_research_pipeline.py`.
+- Report: `docs/analysis/BLM_OPPORTUNITY_ENGINE_V1_LOCAL_PIPELINE.md`.
+- `train.py` does **not** yet use the gate; do not train on unfiltered rows.
+
 ## Directory policy
 
 - Keep research code, fixtures, and tests under this package instead of scattering
