@@ -1,3 +1,53 @@
+## 2026-12-29 — SETTLEMENT READINESS & DATA INTEGRITY AUDIT V1 (LOCAL; EC2 UNVERIFIED)
+
+**Trigger:** operator directive — data-integrity and settlement-readiness audit.
+
+**Status:** COMPLETE on local audit host; remote EC2 unverified. **NO-GO for
+profitability training / settlement-based evaluation; CONDITIONAL GO for
+filtered research.** No DB write, no training, no ledger or prediction change,
+no service action.
+
+**Deliverable:** `docs/analysis/BLM_SETTLEMENT_READINESS_AUDIT_V1.md`.
+
+**Reconciliation funnel (games):** S0 window 69,179 (66,901 BETUAL / 2,278
+CYBER) → S1 pre-cutoff 66,993 (64,781 / 2,212) → S2 ≥1 VALID obs 66,756
+(64,547 / 2,209) → S3 line + line≥75% 60,967 (59,133 / 1,834) → S4 FINAL +
+final_total 154 (17 / 137) → S5 raw readable OK agree **90 (3 / 87)**.
+
+**Key findings:**
+- 2,186 post-cutoff games start 2026-12-19T22:12Z after a 36.5 h gap; 89.1% of
+  their projection rows lack a line; exclude from raw-verified data.
+- 40.2% missing market lines = BETUAL_NBA collapse from 2026-12-02 (4.2% →
+  85.6% missing, then 87–96% daily); CYBER ~1.7% missing. Not an early/late
+  game effect. Exact code cause not proved; matches documented Betual
+  event-view rotation / MARKET_REFRESH_S note.
+- 92,584 STALE rows classified: BETUAL 82,981; CYBER 9,603; 300–900s 30,421;
+  900–1800s 18,028; 1800–3600s 7,259; ≥3600s 36,876; 71.8% in Q4. Old lines,
+  not corrupt values.
+- Observations 13,260,784: VALID 11,548,125; MISSING_CLOCK 1,597,466; REPLAY
+  115,193. Score arithmetic mismatches 0; score-null rows 1,382,449; score
+  decrease rows 26,721; progress decrease 40,746; timestamp decrease 69,648.
+- Settlement: clean 164 final_total (21 BETUAL / 143 CYBER), 158 FINAL.
+  Raw `game_results` full scan malformed; chunked read recovered 67,090 rows
+  (218/1,052 chunks bad), 43,495 window matches, 40,319 OK results. Coverage
+  in clean layer is only 164. Of 121 clean-settled games readable in raw,
+  105 agree and 16 fail the link. Raw `result_reconciliation` unreadable.
+
+**Tests run:** none (read-only audit, no code change).
+
+**Files changed:** `docs/analysis/BLM_SETTLEMENT_READINESS_AUDIT_V1.md` (new),
+`docs/analysis/BLM_MASTER_STATUS.md`, `docs/analysis/BLM_GAPS_AND_RECOMMENDATIONS.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: recorded in commit message
+Remote: git@github.com:abwarren/BLM.git
+Push status: VERIFIED
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `docs/analysis/BLM_SETTLEMENT_READINESS_AUDIT_V1.md` §11.
+
+---
+
 ## 2026-12-29 — CONSOLIDATION CONTINUATION: 90-DAY WINDOW COUNTS + TEST STALL LOCATED
 
 **Trigger:** operator — continue with the directive.

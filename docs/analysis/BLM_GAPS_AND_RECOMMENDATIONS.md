@@ -36,21 +36,42 @@ work. No implementation was started.
    repo (or record their location).
 7. Rebuild `rag/blm_context.db` after consolidation.
 
+## 2a. Settlement readiness update (2026-12-29)
+
+See `BLM_SETTLEMENT_READINESS_AUDIT_V1.md`. New gaps confirmed by evidence:
+
+- G14 — Settlement link stalled: raw-readable OK results exist for 40,319
+  window games, but clean `final_total` exists for only 164; strict
+  trustworthy prediction-to-settlement sample = 90 games (3 BETUAL, 87 CYBER).
+- G15 — BETUAL_NBA market-line collapse from 2026-12-02: 85–96% of daily
+  BETUAL projection rows lack a live line to window end (CYBER ~1.7%).
+- G16 — Clean-vs-raw total disagreement: 16 of 121 overlap cases fail the
+  link; raw `game_results` full scan is malformed and `result_reconciliation`
+  is unreadable in chunked reads.
+- G17 — Post-cutoff provenance: 2,186 games after 2026-12-18T09:42:39Z with
+  no raw parent; exclude until raw DB is repaired.
+
+**Decision:** NO-GO for profitability training / settlement-based evaluation;
+CONDITIONAL GO for research using pre-cutoff `VALID` observations and `LIVE`
+market lines only.
+
 ## 3. Next five highest-priority actions
 
 1. **Restore EC2 access and reconcile the two checkouts.** Establish the real
    git root, branch, and uncommitted work on `blm-stage-cpt`; do not merge or
    deploy without approval.
 2. **Fix storage and the torn raw DB** (operator approval; need ≥80 GB free),
-   then restart collection and confirm raw + clean rows persist.
-3. **Finish the 90-day data-readiness audit**: write
-   `BLM_90_DAY_WINDOW_COUNTS.md`, add market-line validity, duplicate, replay,
-   clock and provenance checks; tag post-2026-12-18 rows as partial provenance.
-4. **Evaluate Opportunity Engine v1 on the real window** with chronological
-   splits, and produce the missing backtest, selective-intelligence and
-   historical-discovery reports — including ROI/CLV on the settled subset with
-   explicit coverage caveats.
-5. **Consolidate research branches and artefacts**: merge the two research
+   then re-link settlement for the ~40.3k raw-OK window games and confirm raw
+   + clean rows persist.
+3. **Fix BETUAL_NBA market-line capture** (regression starts on 2026-12-02)
+   and measure daily missing rate after the fix.
+4. **Re-run the Settlement Readiness audit on the repaired remote environment**
+   and issue a new GO / NO-GO with the S0–S5 funnel per cohort.
+5. **Evaluate Opportunity Engine v1 only on filtered rows** (pre-cutoff,
+   `VALID` observations, `LIVE` market lines) and produce the missing
+   backtest, selective-intelligence and historical-discovery reports with
+   explicit coverage caveats — no profitability claims.
+6. **Consolidate research branches and artefacts**: merge the two research
    branches, deduplicate the logistic models, repair the corrupt handover doc,
    and record every disposition in `BLM_RESEARCH_CONSOLIDATION.md`.
 

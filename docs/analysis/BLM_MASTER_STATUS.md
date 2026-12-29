@@ -98,7 +98,18 @@ promoted. No data, database, service, test or betting rule was changed.**
 - The 90% profitable-decision objective (no evidence supports it yet).
 - EC2 current state (unreachable: SSH timeout, port 22 closed, AWS CLI
   credentials invalid).
-- Data-quality checks of the 90-day window.
+- Repaired raw-settlement integrity across the full window (raw DB torn).
+
+## 6a. Settlement readiness (2026-12-29, local only)
+
+- **NO-GO** for profitability training and settlement-based evaluation;
+  **CONDITIONAL GO** for research on filtered rows only.
+- Strict trustworthy prediction-to-settlement sample: **90 games**
+  (3 BETUAL_NBA, 87 CYBER_2K26); see the S0–S5 funnel in
+  `BLM_SETTLEMENT_READINESS_AUDIT_V1.md`.
+- Missing market lines (40.2%) come from a BETUAL_NBA collapse that starts on
+  2026-12-02 (85–96% daily missing afterwards); CYBER is ~1.7%.
+- 2,186 post-cutoff games have no raw parent; exclude until raw DB is repaired.
 
 ## 7. Strategic objective status
 
@@ -115,10 +126,12 @@ See `BLM_GAPS_AND_RECOMMENDATIONS.md` §3. In order:
    two checkouts safely.
 2. Free disk and repair torn `blm_pokerbet.db` (operator approval).
 3. Restore the collector and confirm raw + clean writes.
-4. Complete the 90-day window counts and data-quality checks.
-5. Evaluate Opportunity Engine v1 on the real window; produce the missing
-   backtest/selective/historical reports.
-6. Consolidate research branches and deduplicate artefacts.
+4. Complete settlement re-link after raw repair; then re-run
+   `BLM_SETTLEMENT_READINESS_AUDIT_V1.md` on the remote environment.
+5. Fix BETUAL_NBA market capture (regression on 2026-12-02).
+6. Evaluate Opportunity Engine v1 only on filtered rows; no profitability
+   claims until S5 is large and verified.
+7. Consolidate research branches and deduplicate artefacts.
 
 ## 9. Deliverables index
 
@@ -133,6 +146,7 @@ See `BLM_GAPS_AND_RECOMMENDATIONS.md` §3. In order:
 | `BLM_GAPS_AND_RECOMMENDATIONS.md` | Blockers and next five actions |
 | `BLM_MASTER_STATUS.md` | This document |
 | `BLM_90_DAY_WINDOW_COUNTS.md` | 90-day clean window counts (companion to readiness audit) |
+| `BLM_SETTLEMENT_READINESS_AUDIT_V1.md` | Data-integrity & settlement-readiness audit; S0–S5 funnel; NO-GO / CONDITIONAL GO |
 
 ## 10. Git state (this session)
 
