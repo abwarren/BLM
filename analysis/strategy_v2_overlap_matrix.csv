@@ -1,0 +1,4 @@
+strategy,C2,alert_75,baseline_70
+C2,1819,419,1819
+alert_75,419,637,637
+baseline_70,1819,637,2829

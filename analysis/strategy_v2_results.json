@@ -1,0 +1,202 @@
+{
+  "strategy_v2": {
+    "baseline": {
+      "candidates": 5863,
+      "accepted": 2829,
+      "rejected": 3034,
+      "rejected_reasons": {
+        "under_price_out_of_range_base": 2824,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 2829,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0,
+      "by_provider": {}
+    }
+  },
+  "c_series": {
+    "baseline_70": {
+      "candidates": 5863,
+      "accepted": 2829,
+      "rejected": 3034,
+      "rejected_reasons": {
+        "under_price_out_of_range": 2824,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 2829,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0,
+      "by_provider": {}
+    },
+    "C2": {
+      "candidates": 5863,
+      "accepted": 1819,
+      "rejected": 4044,
+      "rejected_reasons": {
+        "under_price_out_of_range": 2824,
+        "c2_failed": 994,
+        "c2_unavailable": 16,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 1819,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0,
+      "by_provider": {}
+    }
+  },
+  "combination_audit": {
+    "baseline_70": {
+      "candidates": 5863,
+      "accepted": 2829,
+      "rejected": 3034,
+      "rejected_reasons": {
+        "under_price_out_of_range": 2824,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 2829,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0
+    },
+    "alert_75": {
+      "candidates": 5863,
+      "accepted": 637,
+      "rejected": 5226,
+      "rejected_reasons": {
+        "under_price_out_of_range": 2824,
+        "fingerprint_failed": 2192,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 637,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0
+    },
+    "C1": {
+      "candidates": 5863,
+      "accepted": 0,
+      "rejected": 5863,
+      "rejected_reasons": {
+        "c1_unavailable": 2829,
+        "under_price_out_of_range": 2824,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 0,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0
+    },
+    "C2": {
+      "candidates": 5863,
+      "accepted": 1819,
+      "rejected": 4044,
+      "rejected_reasons": {
+        "under_price_out_of_range": 2824,
+        "fingerprint_failed": 994,
+        "c2_unavailable": 16,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 1819,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0
+    },
+    "C1_AND_C2": {
+      "candidates": 5863,
+      "accepted": 0,
+      "rejected": 5863,
+      "rejected_reasons": {
+        "c1_unavailable": 2829,
+        "under_price_out_of_range": 2824,
+        "no_entry_price": 208,
+        "market_too_old": 2
+      },
+      "accepted_verified": 0,
+      "accepted_unverified": 0,
+      "wins": 0,
+      "losses": 0,
+      "pushes": 0,
+      "win_rate": null,
+      "win_rate_ci_95": null,
+      "total_profit": null,
+      "roi_pct": null,
+      "roi_ci_95_pct": null,
+      "avg_clv": null,
+      "clv_ci_95": null,
+      "n_profit": 0
+    }
+  }
+}

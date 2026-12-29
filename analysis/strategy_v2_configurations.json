@@ -1,0 +1,173 @@
+{
+  "freeze_date": "2026-12-29",
+  "strategy_v2": {
+    "freeze_date": "2026-12-29",
+    "training_cutoff": "2026-12-03T19:12:00Z",
+    "test_start": "2026-12-12T04:48:00Z",
+    "test_end": "2026-12-18T09:42:39Z",
+    "entry_progress_base": 70.0,
+    "entry_progress_max": 90.0,
+    "under_price_min": 1.7,
+    "under_price_max": 2.1,
+    "market_freshness_seconds": 300,
+    "stake_units": 1.0,
+    "bet_direction": "UNDER",
+    "settlement_requirement": "raw status OK and raw total == clean total",
+    "configs": {
+      "baseline": {
+        "name": "Existing UNDER 70%",
+        "entry_progress_min": 70.0,
+        "filters": {}
+      },
+      "A": {
+        "name": "UNDER 75%",
+        "entry_progress_min": 75.0,
+        "filters": {}
+      },
+      "B": {
+        "name": "UNDER 80%",
+        "entry_progress_min": 80.0,
+        "filters": {}
+      },
+      "C": {
+        "name": "UNDER 85%",
+        "entry_progress_min": 85.0,
+        "filters": {}
+      },
+      "D": {
+        "name": "Market and pace filters",
+        "entry_progress_min": 70.0,
+        "filters": {
+          "pace_difference_max": 0.0,
+          "market_fair_difference_max": -5.0,
+          "market_age_max_seconds": 300,
+          "market_status_in": [
+            "LIVE"
+          ]
+        }
+      },
+      "E": {
+        "name": "Combined high-confidence",
+        "entry_progress_min": 75.0,
+        "filters": {
+          "pace_difference_max": 0.0,
+          "market_fair_difference_max": -5.0,
+          "market_age_max_seconds": 300,
+          "market_status_in": [
+            "LIVE"
+          ],
+          "under_price_max": 2.0
+        }
+      }
+    }
+  },
+  "c_series": {
+    "freeze_date": "2026-12-29",
+    "source_note": "Inventory of existing pace/fingerprint strategies in code and analysis artifacts. No rule changes.",
+    "strategies": {
+      "C1": {
+        "name": "Required pace 1.10-1.20x league avg",
+        "status": "implemented_in_code",
+        "source": "blm_v4/live_analytics/under_fingerprints.py",
+        "function": "evaluate_fingerprints",
+        "direction": "UNDER (fingerprint on UNDER alert context)",
+        "entry_rule": "1.10 <= required_pts_per_min / league_average_pace < 1.20",
+        "data_requirements": [
+          "required_pts_per_min",
+          "league_average_pace (competition-specific, settled OK finals)"
+        ],
+        "evaluable_on_clean_db": "partial (league avg must be computed from settled finals; clean DB has few settled finals)",
+        "existing_tests": "tests/test_under_fingerprints.py",
+        "known_historical_result": "N=17, UNDER 88.24% (oos_weekly 2026-09-21, small sample)"
+      },
+      "C2": {
+        "name": "Recent deceleration",
+        "status": "implemented_in_code",
+        "source": "blm_v4/live_analytics/under_fingerprints.py",
+        "function": "evaluate_fingerprints",
+        "direction": "UNDER (fingerprint)",
+        "entry_rule": "recent_pace_3m - actual_pts_per_min <= -0.5",
+        "data_requirements": [
+          "recent_pace_3m",
+          "actual_pts_per_min"
+        ],
+        "evaluable_on_clean_db": "yes (clean_projections.recent_pace_3m, clean_observations.actual_pts_per_min)",
+        "existing_tests": "tests/test_under_fingerprints.py",
+        "known_historical_result": "N=111, UNDER 74.77% (oos_weekly 2026-09-21)"
+      },
+      "C3": {
+        "name": "Required pace >1.04x + Q3 below average",
+        "status": "implemented_in_code",
+        "source": "blm_v4/live_analytics/under_fingerprints.py",
+        "function": "evaluate_fingerprints",
+        "direction": "UNDER (fingerprint)",
+        "entry_rule": "required_pts_per_min / league_average_pace > 1.04 AND q3_ratio < 1.00",
+        "data_requirements": [
+          "required_pts_per_min",
+          "league_average_pace",
+          "q3_ppm",
+          "q3_league_avg"
+        ],
+        "evaluable_on_clean_db": "no (q3 pace not stored in clean DB)",
+        "existing_tests": "tests/test_under_fingerprints.py",
+        "known_historical_result": "N=147, UNDER 72.79% (oos_weekly 2026-09-21)"
+      },
+      "C4": {
+        "name": "C1 AND C2 (composite)",
+        "status": "retired_from_production (analysis-only historical composite)",
+        "source": "analysis scripts / oos_weekly_rolling_2026-09-21.py",
+        "direction": "UNDER",
+        "entry_rule": "C1 AND C2",
+        "evaluable_on_clean_db": "partial (depends on C1 and C2)",
+        "known_historical_result": "N=7, UNDER 100% (tiny sample)"
+      },
+      "C5": {
+        "name": "Required pace >1.10x + Q3 below average",
+        "status": "implemented_in_code",
+        "source": "blm_v4/live_analytics/fingerprint_c5.py",
+        "function": "fingerprint_c5",
+        "direction": "UNDER (fingerprint)",
+        "entry_rule": "required_pts_per_min / league_average_pace > 1.10 AND q3_ratio < 1.00",
+        "data_requirements": [
+          "required_pts_per_min",
+          "league_average_pace",
+          "q3_ppm",
+          "q3_league_avg"
+        ],
+        "evaluable_on_clean_db": "no (q3 pace not stored in clean DB)",
+        "existing_tests": "tests/test_under_fingerprints.py",
+        "known_historical_result": "N=103, UNDER 76.70% (oos_weekly 2026-09-21)"
+      },
+      "C6": {
+        "name": "C2 AND q3<avg (composite)",
+        "status": "retired_from_production (analysis-only historical composite)",
+        "source": "analysis scripts / oos_weekly_rolling_2026-09-21.py",
+        "direction": "UNDER",
+        "entry_rule": "C2 AND q3_ratio < 1.0",
+        "evaluable_on_clean_db": "no (q3 not in clean DB)",
+        "known_historical_result": "N=75, UNDER 76.00% (oos_weekly 2026-09-21)"
+      },
+      "R2": {
+        "name": "Q3 <0.90x league Q3 average",
+        "status": "implemented_in_code",
+        "source": "blm_v4/live_analytics/under_fingerprints.py",
+        "function": "evaluate_fingerprints",
+        "direction": "UNDER (fingerprint)",
+        "entry_rule": "q3_ppm / q3_league_avg < 0.90",
+        "data_requirements": [
+          "q3_ppm",
+          "q3_league_avg"
+        ],
+        "evaluable_on_clean_db": "no (q3 pace not stored in clean DB)",
+        "existing_tests": "tests/test_under_fingerprints.py",
+        "known_historical_result": "N=87, UNDER 78.16% (oos_weekly 2026-09-21)"
+      },
+      "R1": {
+        "name": "Widened req_ratio [1.10,1.35)",
+        "status": "explicitly_excluded",
+        "reason": "Below historical UNDER baseline (56.47% vs 59.71%); not implemented; excluded by directive and code",
+        "evaluable_on_clean_db": "n/a"
+      }
+    }
+  }
+}

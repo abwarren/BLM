@@ -1,3 +1,44 @@
+## 2026-12-29 — STRATEGY V2 FULL VALIDATION DIRECTIVE (LOCAL ONLY)
+
+**Trigger:** full validation directive — architecture audit, fingerprint inventory,
+frozen configs, data quality audit, OOS comparison, final findings, machine-readable
+outputs.
+
+**Status:** COMPLETE (LOCAL, pipeline). No production change, no model training, no DB write.
+EC2 not contacted. Final decision: NOT SCORABLE — PIPELINE READY — OUTCOMES UNAVAILABLE.
+
+**Deliverables:**
+- `docs/analysis/BLM_STRATEGY_V2_ARCHITECTURE_AUDIT.md`
+- `docs/analysis/BLM_C_SERIES_FINGERPRINT_INVENTORY.md`
+- `docs/analysis/BLM_STRATEGY_V2_FROZEN_CONFIGURATIONS.md`
+- `docs/analysis/BLM_STRATEGY_V2_DATA_QUALITY_AUDIT.md`
+- `docs/analysis/BLM_STRATEGY_V2_OOS_COMPARISON.md`
+- `docs/analysis/BLM_STRATEGY_V2_FINAL_FINDINGS.md`
+- `analysis/strategy_v2_configurations.json`
+- `analysis/strategy_v2_opportunity_dataset.csv`
+- `analysis/strategy_v2_results.json`
+- `analysis/strategy_v2_overlap_matrix.csv`
+- `STATUS.md`
+
+**Key results (LOCAL VERIFIED):**
+- Production UNDER alert: progress>=75, required>league*1.04 (strict), live+market gates.
+- Fingerprints: C1/C2/C3/C5/R2 contextual labels; C4/C6 retired; R1 excluded.
+- All configs frozen with hashes. Test split 5,863 games, 0 verified outcomes.
+- No strategy scorable. C1 unavailable for all base entries; C3/C5/R2 not evaluable.
+- In-sample: 156 games, -11.47% ROI; 90 verified-only +3.63% ROI (in-sample).
+- No promotion. Next blocker: raw DB recovery + independent outcome verification.
+
+**Files changed:** 6 docs, 4 machine-readable outputs, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_STRATEGY_V2_FINAL_FINDINGS.md`.
+
+---
 ## 2026-12-29 — C-SERIES COMBINATION AUDIT (LOCAL ONLY)
 
 **Trigger:** next step — C1/C2/C3/C5/R2 combination audit on OOS pipeline.
