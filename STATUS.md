@@ -33,9 +33,9 @@ no repair, no threshold/strategy/model change, no EC2.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: pending
+Commit: a6fd982
 Remote: git@github.com:abwarren/BLM.git
-Push status: pending
+Push status: VERIFIED
 Working tree: other agents' files untouched
 Next agent should start from: `docs/analysis/BLM_FINAL_SCORE_DB_RECONCILIATION.md`.
 
