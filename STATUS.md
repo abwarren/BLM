@@ -1,3 +1,49 @@
+## 2026-12-30 — C-SERIES VS FALSE-POSITIVE RECONCILIATION (LOCAL ONLY)
+
+**Trigger:** reconciliation directive (reconstruct C-series, compare with 89-entry
+false-positive dataset, apples-to-apples, filter comparison, sample-size cause).
+
+**Status:** COMPLETE (research, read-only). No production change, no DB write,
+no threshold/strategy/model change.
+
+**Evidence (LOCAL VERIFIED reads; EXPLORATORY filters):**
+- Historical C-series reconstructed from resolved 2026-09-21 dataset
+  (CSV + shadow JSONL): 281 CLEAN settled triggers (281 unique games),
+  2026-09-05..2026-09-21; 236 BETUAL_NBA / 45 CYBER_2K26; UNDER classification
+  rates (no entry odds, not raw-verified, in-sample). C1 n=17 (88.24%),
+  C2 n=111 (74.77%), C3 n=147 (72.79%), C5 n=103 (76.70%), R2 n=87 (78.16%);
+  baseline 281 = 60.50%.
+- FP dataset: 89 strict verified, all train split, 2026-10-03..2026-11-21,
+  86 CYBER / 3 BETUAL; entry at first VALID obs progress>=70%; only 7/89 at >=75%.
+- Overlap: 0 common games (0/281 vs FP; 0 of 10,819 historical boundary games).
+  Current clean layer has final_total for 164/90,205 games (all 2026-10-03+);
+  0 of 281 historical triggers have final_total.
+- Apples-to-apples on 89 strict verified at 75% trigger line/price:
+  C2 n=45, 24W/21L, WR 53.3% (39.1-67.1%), ROI +2.71% (-25.7 to +31.2%).
+  All 89 baseline at 75%: 51W/38L, ROI +8.33%. FP-entry C2 n=43 ROI +1.37%.
+  C1/C3/C5/R2 NOT EVALUABLE on 89 (missing league pace / Q3 reference).
+  Intersection = 0 games; test verified settlements = 0 (OOS NOT EVALUABLE).
+- Filters: against C2-entry baseline (ROI +1.37%), named filters that raise
+  ROI discard 7.9-18.7 profit units and keep 12-51% coverage; z_score>=0
+  reduces C2 ROI to -5.56%; entry_progress>=75 reduces to -21.60%. No filter
+  promoted.
+- Answer: the new analysis measures a different, smaller population; it does
+  not show an improvement to existing C-series strategies.
+
+**Files changed:** `docs/analysis/BLM_C_SERIES_FALSE_POSITIVE_RECONCILIATION.md`,
+`analysis/c_series_fp_reconciliation_2026-12-30.json`,
+`blm_v4/anticipatory_opportunity/c_series_fp_reconciliation.py`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_C_SERIES_FALSE_POSITIVE_RECONCILIATION.md`.
+
+---
+
 ## 2026-12-30 — GRANULAR FALSE-POSITIVE ELIMINATION (LOCAL ONLY)
 
 **Trigger:** additional false-positive elimination phase directive.
