@@ -1,0 +1,237 @@
+{
+  "trigger_count": 281,
+  "unique_canonical_games": 281,
+  "raw_db_join": {
+    "matched": 281,
+    "missing": 0,
+    "classification_mismatches": 0,
+    "non_ok_status": 0,
+    "null_final_total": 0,
+    "coverage_pct": 100.0
+  },
+  "clean_db_cross_check": {
+    "trigger_games_present": 281,
+    "trigger_games_with_null_final": 281,
+    "clean_final_totals_by_classification": {
+      "BETUAL_NBA": 21,
+      "CYBER_2K26": 143
+    }
+  },
+  "conflicts_raw_vs_shadow": {
+    "count": 16,
+    "games": [
+      {
+        "gid": "30819218",
+        "shadow_ft": 143,
+        "raw_ft": 168,
+        "trigger_line": 164.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30819219",
+        "shadow_ft": 144,
+        "raw_ft": 181,
+        "trigger_line": 175.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30819220",
+        "shadow_ft": 128,
+        "raw_ft": 168,
+        "trigger_line": 146.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30819221",
+        "shadow_ft": 126,
+        "raw_ft": 147,
+        "trigger_line": 136.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30823651",
+        "shadow_ft": 184,
+        "raw_ft": 235,
+        "trigger_line": 237.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30824171",
+        "shadow_ft": 128,
+        "raw_ft": 183,
+        "trigger_line": 166.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30824676",
+        "shadow_ft": 143,
+        "raw_ft": 177,
+        "trigger_line": 186.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30844298",
+        "shadow_ft": 129,
+        "raw_ft": 172,
+        "trigger_line": 169.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30863209",
+        "shadow_ft": 157,
+        "raw_ft": 197,
+        "trigger_line": 198.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30868298",
+        "shadow_ft": 175,
+        "raw_ft": 209,
+        "trigger_line": 227.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30869122",
+        "shadow_ft": 174,
+        "raw_ft": 223,
+        "trigger_line": 222.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30915895",
+        "shadow_ft": 192,
+        "raw_ft": 245,
+        "trigger_line": 246.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30916603",
+        "shadow_ft": 149,
+        "raw_ft": 182,
+        "trigger_line": 192.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30916604",
+        "shadow_ft": 179,
+        "raw_ft": 240,
+        "trigger_line": 227.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "over"
+      },
+      {
+        "gid": "30926829",
+        "shadow_ft": 148,
+        "raw_ft": 182,
+        "trigger_line": 190.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      },
+      {
+        "gid": "30927846",
+        "shadow_ft": 154,
+        "raw_ft": 194,
+        "trigger_line": 196.5,
+        "shadow_outcome": "under",
+        "raw_outcome": "under"
+      }
+    ]
+  },
+  "outcome_tables_raw_final": {
+    "C1": {
+      "triggers": 17,
+      "under": 15,
+      "over": 2,
+      "push": 0,
+      "under_pct": 88.23529411764706
+    },
+    "C2": {
+      "triggers": 111,
+      "under": 77,
+      "over": 34,
+      "push": 0,
+      "under_pct": 69.36936936936937
+    },
+    "C3": {
+      "triggers": 147,
+      "under": 104,
+      "over": 43,
+      "push": 0,
+      "under_pct": 70.74829931972789
+    },
+    "C5": {
+      "triggers": 103,
+      "under": 76,
+      "over": 27,
+      "push": 0,
+      "under_pct": 73.7864077669903
+    },
+    "R2": {
+      "triggers": 87,
+      "under": 67,
+      "over": 20,
+      "push": 0,
+      "under_pct": 77.01149425287356
+    }
+  },
+  "outcome_tables_shadow_original": {
+    "C1": {
+      "triggers": 17,
+      "under": 15,
+      "over": 2,
+      "push": 0,
+      "under_pct": 88.23529411764706
+    },
+    "C2": {
+      "triggers": 111,
+      "under": 83,
+      "over": 28,
+      "push": 0,
+      "under_pct": 74.77477477477477
+    },
+    "C3": {
+      "triggers": 147,
+      "under": 107,
+      "over": 40,
+      "push": 0,
+      "under_pct": 72.78911564625851
+    },
+    "C5": {
+      "triggers": 103,
+      "under": 79,
+      "over": 24,
+      "push": 0,
+      "under_pct": 76.69902912621359
+    },
+    "R2": {
+      "triggers": 87,
+      "under": 68,
+      "over": 19,
+      "push": 0,
+      "under_pct": 78.16091954022988
+    }
+  },
+  "overall_outcomes": {
+    "raw": {
+      "under": 162,
+      "over": 119
+    },
+    "shadow": {
+      "under": 170,
+      "over": 111
+    }
+  }
+}

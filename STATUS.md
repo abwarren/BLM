@@ -1,4 +1,47 @@
-## 2026-12-30 — C-SERIES VS FALSE-POSITIVE RECONCILIATION (LOCAL ONLY)
+## 2026-12-30 — FINAL SCORE DATABASE RECONCILIATION (LOCAL ONLY)
+
+**Trigger:** final score database reconciliation directive (locate and use
+existing final-score data across BLM databases to establish actual
+UNDER/OVER outcomes for the historical C-series triggers).
+
+**Status:** COMPLETE (research, read-only). No production change, no DB write,
+no repair, no threshold/strategy/model change, no EC2.
+
+**Evidence (LOCAL VERIFIED reads):**
+- `blm_metrics_clean.db.clean_games`: 90,205 rows, 86,328 unique games;
+  `final_total` non-null 164 (BETUAL 21, CYBER 143); all 281 historical
+  triggers present but with NULL final_total / UNKNOWN status.
+- `blm_pokerbet.db.game_results`: all 281 historical triggers matched
+  (100%), status OK, final_total non-null; classifications match providers.
+- No other database holds final scores for these games.
+- Outcome tables using raw final_total: C1 15/17 (88.24%), C2 77/111
+  (69.37%), C3 104/147 (70.75%), C5 76/103 (73.79%), R2 67/87 (77.01%).
+  Overall 162 UNDER / 119 OVER.
+- 16 conflicts vs frozen shadow artifact (shadow ft was the in-progress score
+  at trigger; raw final is the post-game final). 8 triggers flip UNDER→OVER.
+- Previous reports' 21 BETUAL / 143 CYBER came from the clean layer only;
+  281 additional outcomes recovered from raw DB.
+
+**Files changed:**
+- `docs/analysis/BLM_FINAL_SCORE_DB_RECONCILIATION.md` (new)
+- `blm_v4/anticipatory_opportunity/c_series_final_score_reconciliation.py` (new)
+- `analysis/c_series_final_score_reconciliation_2026-12-30.json` (new)
+- `tests/anticipatory_opportunity/test_c_series_final_score_reconciliation.py` (new)
+- `STATUS.md`
+
+**Tests:** 7 passed (independent validation). `git diff --check` clean.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: pending
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_FINAL_SCORE_DB_RECONCILIATION.md`.
+
+---
+
+
 
 **Trigger:** reconciliation directive (reconstruct C-series, compare with 89-entry
 false-positive dataset, apples-to-apples, filter comparison, sample-size cause).
