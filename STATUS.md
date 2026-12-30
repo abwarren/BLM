@@ -1,3 +1,38 @@
+## 2026-12-30 — RAW DB COPY VERIFICATION (PHASE 1, LOCAL ONLY)
+
+**Trigger:** recovery copy verification directive + raw database recovery phase.
+
+**Status:** COMPLETE — COPY VERIFIED, BYTE-FOR-BYTE IDENTICAL.
+
+**Evidence (LOCAL VERIFIED):**
+- Source `blm_pokerbet.db` = 70,161,731,584 bytes; copy = same.
+- Full `cmp` in 7 segments (0-70.16 GB): all CMP_EXIT=0.
+- SHA-256 both: `0e7f937ce148b508bd524ef6fe10c5790478d0b0eeb3514180106b980840805c`.
+- Source mtime 2026-12-29 22:21:04 +0200, unchanged through final copy + hash.
+- WAL 0 bytes, SHM 32,768 bytes. Journal mode wal. WAL empty → consistent snapshot.
+- Source stability: STABLE during final copy. Disclosure: an earlier
+  `PRAGMA wal_checkpoint` (my read connection) merged WAL into the source main file
+  (grew 70,161,678,336 → 70,161,731,584) before the final copy. No deletion/arbitrary edits.
+
+**Phase 2 initial observation (read-only on copy):**
+- 29 tables. `PRAGMA integrity_check` did not finish in tool time limits.
+- Several read queries return `database disk image is malformed (11)`
+  (e.g. GROUP BY classification on games, min/max result_at on game_results).
+- Dataset cannot be classified TRUSTED until malformed pages are mapped.
+- games date coverage: 2026-09-02T15:02:47Z .. 2026-12-24T23:47:56Z.
+
+**Files changed:** `docs/analysis/BLM_RAW_DB_COPY_VERIFICATION_2026-12-30.md`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/BLM_RAW_DB_COPY_VERIFICATION_2026-12-30.md`;
+Phase 2 (read-only integrity audit of the verified copy) remains.
+
+---
 ## 2026-12-29 — STRATEGY V2 INTEGRITY AND REPRODUCIBILITY AUDIT (LOCAL ONLY)
 
 **Trigger:** integrity/reproducibility audit of Strategy V2 deliverables.
