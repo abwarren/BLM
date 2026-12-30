@@ -1,3 +1,35 @@
+## 2026-12-30 — GRANULAR FALSE-POSITIVE ELIMINATION (LOCAL ONLY)
+
+**Trigger:** additional false-positive elimination phase directive.
+
+**Status:** COMPLETE (research). No production change, no DB write, no threshold promotion.
+
+**Evidence (LOCAL VERIFIED for reads; EXPLORATORY for filters):**
+- Verified population: 90 strict settlements (86 CYBER, 4 BETUAL); 89 with entry line.
+- All strict verified are train split. Test split verified settlements = 0.
+- Chronological OOS profitability: NOT EVALUABLE.
+- In-sample (89): 49W/40L, WR 55.1% (CI 44.7-65.0), ROI +3.63% (CI -16.0 to +23.2).
+- FP classification of 40 losses: FP2 market trap 39, FP4 timing trap 36,
+  FP1 pace trap 23, FP5 baseline 2, FP3 volatility 1.
+- Threshold scan: 89 tests, Bonferroni alpha 0.00056; no result survives.
+- Interaction scan: 24 interactions; best n=6-28, exploratory only.
+- No filter recommended for promotion. Three hypotheses noted for future OOS test.
+
+**Files changed:** `docs/analysis/FALSE_POSITIVE_ELIMINATION_REPORT.md`,
+`analysis/false_positive_elimination_2026-12-30.json`,
+`analysis/false_positive_elimination_dataset_2026-12-30.csv`,
+`analysis/false_positive_interactions_2026-12-30.json`,
+`blm_v4/anticipatory_opportunity/false_positive_elimination.py`, `STATUS.md`.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' files untouched
+Next agent should start from: `docs/analysis/FALSE_POSITIVE_ELIMINATION_REPORT.md`.
+
+---
 ## 2026-12-30 — RAW DB COPY VERIFICATION (PHASE 1, LOCAL ONLY)
 
 **Trigger:** recovery copy verification directive + raw database recovery phase.
