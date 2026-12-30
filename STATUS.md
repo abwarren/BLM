@@ -36,7 +36,7 @@ no threshold/strategy/model change.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 6af1bfe (implementation; STATUS hash update follows)
 Remote: git@github.com:abwarren/BLM.git
 Push status: pending
 Working tree: other agents' files untouched
