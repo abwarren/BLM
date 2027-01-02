@@ -42,9 +42,9 @@ in `quarter_market_observations`, then restart the collector when authorized.
 
 **Git State**
 Branch: fix/persistence-drop-window-2026-11-23
-Commit: (this commit)
+Commit: 57db903
 Remote: git@github.com:abwarren/BLM.git
-Push status: pending
+Push status: VERIFIED (57db903 pushed)
 Working tree: other agents' uncommitted files left untouched
 Next agent should start from: `tests/test_event_quarter_lines.py` and the
 `Quarters` tab helper in `blm_v4/collector.py`.
