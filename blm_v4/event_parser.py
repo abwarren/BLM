@@ -59,6 +59,50 @@ _RE_QUARTER_SCORES = re.compile(r"\((\d{1,2}):(\d{1,2})\)")
 
 SECTION_HEADERS = ("Points Handicap", "Total Points", "Match Winner")
 
+# Quarter-total market headers on the event view (e.g. "4th Quarter Total
+# Points").  Matched before the team-total suffix check so a quarter header
+# is never stored as a team total.
+_QUARTER_TOTAL_RE = re.compile(
+    r"^(?P<ord>1st|2nd|3rd|4th)\s+Quarter\s+Total(?:\s+Points)?$", re.I)
+_QUARTER_NUM = {"1st": 1, "2nd": 2, "3rd": 3, "4th": 4}
+
+
+def _parse_total_ladder(body: list[str]) -> list[dict]:
+    """Parse line/over/under triples from one total-market section body."""
+    toks = _tokenize(body)
+    ladder: list[dict] = []
+    k = next((i for i, t in enumerate(toks) if _RE_LINE.match(t)), len(toks))
+    while k + 2 < len(toks):
+        a, b, c = toks[k], toks[k + 1], toks[k + 2]
+        if _RE_LINE.match(a) and _RE_ODD.match(b) and _RE_ODD.match(c):
+            ladder.append({"line": float(a), "over": float(b),
+                           "under": float(c)})
+            k += 3
+        else:
+            break
+    return ladder
+
+
+def _total_market_dict(ladder: list[dict]) -> Optional[dict[str, Any]]:
+    """Build the total-market selection dict (same policy for game and
+    quarter totals).  None when the ladder is empty."""
+    if not ladder:
+        return None
+    sel = select_total_market(ladder)
+    return {
+        "first_line": sel["line"],
+        "selected_side": sel["side"],
+        "selected_price": sel["price"],
+        "selection_rule": sel["rule"],
+        "over_odds": sel["over"],
+        "under_odds": sel["under"],
+        "ladder": ladder,
+        # set only when the reading was REFUSED as split: the point
+        # distance between the widest two rows (operator directive
+        # 2026-11-02, LADDER_MAX_ROW_GAP)
+        "ladder_gap": sel.get("ladder_gap"),
+    }
+
 # ── Selected-section extraction (2026-09-30) ────────────────────────
 # BetConstruct obfuscates class names per deploy, but the LEFT-MENU
 # "selected" game section has kept stable markers across deploys
@@ -353,6 +397,7 @@ def parse_event_view(text: str, identity_html: Optional[str] = None
     handicaps: dict[str, Any] = {}
     team_totals: dict[str, Any] = {}
     match_winner: dict[str, Any] = {}
+    quarters: dict[str, Any] = {}
     simulated_note = False
 
     n = len(lines)
@@ -366,7 +411,12 @@ def parse_event_view(text: str, identity_html: Optional[str] = None
 
         # section header?
         header = None
-        if l in SECTION_HEADERS:
+        quarter_key: Optional[str] = None
+        qm = _QUARTER_TOTAL_RE.match(l)
+        if qm:
+            header = "quarter_total"
+            quarter_key = "Q%d" % _QUARTER_NUM[qm.group("ord").lower()]
+        elif l in SECTION_HEADERS:
             header = l
         elif l.endswith(TEAM_TOTAL_SUFFIX) and l != TEAM_TOTAL_SUFFIX:
             header = "team_total"
@@ -380,41 +430,26 @@ def parse_event_view(text: str, identity_html: Optional[str] = None
         body: list[str] = []
         while j < n:
             nl = lines[j]
-            if nl in SECTION_HEADERS or (nl.endswith(TEAM_TOTAL_SUFFIX) and nl != TEAM_TOTAL_SUFFIX):
+            if (nl in SECTION_HEADERS or _QUARTER_TOTAL_RE.match(nl)
+                    or (nl.endswith(TEAM_TOTAL_SUFFIX)
+                        and nl != TEAM_TOTAL_SUFFIX)):
                 break
             body.append(nl)
             j += 1
 
         if header == "Total Points":
-            toks = _tokenize(body)
-            ladder: list[dict] = []
-            k = next((i for i, t in enumerate(toks) if _RE_LINE.match(t)), len(toks))
-            while k + 2 < len(toks):
-                a, b, c = toks[k], toks[k + 1], toks[k + 2]
-                if _RE_LINE.match(a) and _RE_ODD.match(b) and _RE_ODD.match(c):
-                    ladder.append({"line": float(a), "over": float(b), "under": float(c)})
-                    k += 3
-                else:
-                    break
-            if ladder:
-                # Price-aware selection over the WHOLE ladder (never
-                # positional).  ``ladder`` is preserved untouched for
-                # research/audit; the selected triple stays bound to its
-                # ladder row (line/price/side synchronized).
-                sel = select_total_market(ladder)
-                totals = {
-                    "first_line": sel["line"],
-                    "selected_side": sel["side"],
-                    "selected_price": sel["price"],
-                    "selection_rule": sel["rule"],
-                    "over_odds": sel["over"],
-                    "under_odds": sel["under"],
-                    "ladder": ladder,
-                    # set only when the reading was REFUSED as split: the point
-                    # distance between the widest two rows (operator directive
-                    # 2026-11-02, LADDER_MAX_ROW_GAP)
-                    "ladder_gap": sel.get("ladder_gap"),
-                }
+            # Price-aware selection over the WHOLE ladder (never
+            # positional).  ``ladder`` is preserved untouched for
+            # research/audit; the selected triple stays bound to its
+            # ladder row (line/price/side synchronized).
+            d = _total_market_dict(_parse_total_ladder(body))
+            if d:
+                totals = d
+        elif header == "quarter_total":
+            d = _total_market_dict(_parse_total_ladder(body))
+            if d and quarter_key:
+                d["market_name"] = l
+                quarters[quarter_key] = d
         elif header == "Points Handicap":
             home, away = _extract_teams(body)
             toks = _tokenize(body)
@@ -477,13 +512,27 @@ def parse_event_view(text: str, identity_html: Optional[str] = None
         "handicap": handicaps,
         "team_totals": team_totals,
         "match_winner": match_winner,
+        "quarters": quarters,
         "raw_json": json.dumps(text),
         "markets_json": json.dumps({
             "total": totals,
             "handicap": handicaps,
             "team_totals": team_totals,
             "match_winner": match_winner,
+            "quarters": quarters,
             "quarter_scores": quarter_scores,
             "simulated_note": simulated_note,
         }, default=str),
     }
+
+
+def parse_quarter_totals(text: str) -> dict[str, Any]:
+    """Return only the quarter-total market sections found in page text.
+
+    Used after the collector selects the event view's "Quarters" market
+    tab: the rendered text then carries sections such as
+    ``4th Quarter Total Points`` that the default tab may not show.  The
+    returned mapping is keyed ``Q1``..``Q4`` with the same ladder and
+    price-aware selection dict as the game total.  Pure function.
+    """
+    return parse_event_view(text).get("quarters") or {}

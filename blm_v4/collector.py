@@ -113,7 +113,7 @@ from blm_v4.discovery import (
 )
 from blm_v4.event_parser import (
     LADDER_MAX_ROW_GAP, PREFERRED_PRICE_BAND, PREFERRED_PRICE_TARGET,
-    parse_event_view, select_total_market,
+    parse_event_view, parse_quarter_totals, select_total_market,
 )
 from blm_v4.projection import clock_minutes, duration_for
 from blm_v4.models import (
@@ -5346,6 +5346,99 @@ class PokerBetCollector:
     _SELECTED_SECTION_SELECTOR = (
         '[class*="market-game-section"][class*="active"]')
 
+    # The event view's market family tabs (All / Match / Totals / Handicaps /
+    # Halves / Quarters).  Quarter-total markets are not always rendered on the
+    # default tab and the eu-swarm feed omits Q4 QuarterTotal for most Cyber
+    # games, so the slow event-view visit clicks the Quarters tab once and
+    # reads the rendered text.  Best-effort only: a failed click or read must
+    # never affect the ordinary event-view capture.
+    _QUARTERS_TAB_WAIT_MS = 400
+    _QUARTERS_TAB_JS = """() => {
+        const norm = s => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+        let el = [...document.querySelectorAll('.horizontal-sl-tab-bc')]
+            .find(e => norm(e.innerText || e.textContent) === 'quarters');
+        if (!el) {
+            el = [...document.querySelectorAll('div,button,a,li,span')]
+                .find(e => e.children.length === 0 &&
+                           norm(e.innerText || e.textContent) === 'quarters');
+        }
+        if (!el) return false;
+        el.click();
+        return true;
+    }"""
+
+    def _read_quarters_tab_text(self, page: Optional[Page]) -> Optional[str]:
+        """Click the event view's Quarters tab and return the rendered text.
+
+        Returns None when the tab is absent or anything fails; never raises
+        into the capture path.  The caller parses quarter sections only; the
+        ordinary full-game parse uses the text read BEFORE this click.
+        """
+        if page is None:
+            return None
+        try:
+            if not page.evaluate(self._QUARTERS_TAB_JS):
+                return None
+            page.wait_for_timeout(self._QUARTERS_TAB_WAIT_MS)
+            return page.inner_text("body", timeout=10000)
+        except Exception:
+            logger.debug("quarters tab read failed:\n%s",
+                         traceback.format_exc())
+            return None
+
+    def _record_event_quarter_lines(
+        self, game: PokerBetGame, quarters: dict, captured_at: str,
+        period_label: Optional[str], clock: Optional[str],
+        home_score: Optional[int], away_score: Optional[int],
+    ) -> None:
+        """Persist quarter-total lines parsed from the event-view DOM.
+
+        One quarter_market_observations row per ladder line, with the same
+        QuarterTotal type/period labels the WS path uses.  Failure-isolated:
+        collection-only, never feeds alerts, fingerprints or betting.
+        """
+        for qkey, mkt in (quarters or {}).items():
+            if not isinstance(qkey, str) or len(qkey) != 2 or qkey[0] != "Q":
+                continue
+            try:
+                qnum = int(qkey[1])
+            except (TypeError, ValueError):
+                continue
+            if qnum not in (1, 2, 3, 4) or not isinstance(mkt, dict):
+                continue
+            ladder = mkt.get("ladder") or []
+            market_name = (mkt.get("market_name")
+                           or f"{qkey} Quarter Total Points")
+            for row in ladder:
+                if not isinstance(row, dict) or row.get("line") is None:
+                    continue
+                obs = {
+                    "captured_at": captured_at,
+                    "market_type": "QuarterTotal",
+                    "market_name": market_name,
+                    "line_value": row.get("line"),
+                    "over_price": row.get("over"),
+                    "under_price": row.get("under"),
+                    "home_score": home_score,
+                    "away_score": away_score,
+                    "period_label": period_label,
+                    "clock": clock,
+                    "raw": {
+                        "source": "event_view",
+                        "market_id": f"event-view-{qkey}",
+                        "market_name": market_name,
+                        "ladder": ladder,
+                        "selected_side": mkt.get("selected_side"),
+                        "selected_price": mkt.get("selected_price"),
+                        "selection_rule": mkt.get("selection_rule"),
+                    },
+                }
+                try:
+                    self._enqueue_quarter_observation(game, obs, qkey, qnum)
+                except Exception:
+                    logger.error("event quarter line enqueue failed:\n%s",
+                                 traceback.format_exc())
+
     def _selected_section_html(self, page: Optional[Page]) -> Optional[str]:
         """outerHTML of the SELECTED game's sidebar section — the ONLY page
         region that belongs to THIS event.
@@ -5429,6 +5522,7 @@ class PokerBetCollector:
     def _capture_event_state(
         self, page: Optional[Page], cls: Classification, game: PokerBetGame,
         event_text: str, end: bool = False,
+        quarter_text: Optional[str] = None,
     ) -> bool:
         """Capture full event-view market state + reconcile.
 
@@ -5518,6 +5612,24 @@ class PokerBetCollector:
             # COLLECTION ONLY) — record exactly what the verified event
             # view presented, validated and flagged, never corrected.
             self._record_quarter_scores(game, parsed)
+            # Quarter-total lines (event-view path): the WS feed supplies most
+            # Q1-Q3 lines but omits Q4 for most Cyber games; record any quarter
+            # sections in the event text and in the Quarters-tab text (if the
+            # slow path captured one).  Collection-only, failure-isolated.
+            try:
+                self._record_event_quarter_lines(
+                    game, parsed.get("quarters") or {}, obs.captured_at,
+                    parsed.get("period_label"), parsed.get("clock"),
+                    parsed.get("home_score"), parsed.get("away_score"))
+                if quarter_text:
+                    self._record_event_quarter_lines(
+                        game, parse_quarter_totals(quarter_text),
+                        obs.captured_at, parsed.get("period_label"),
+                        parsed.get("clock"), parsed.get("home_score"),
+                        parsed.get("away_score"))
+            except Exception:
+                logger.error("event quarter-line record failed:\n%s",
+                             traceback.format_exc())
             # Betual-only dataset (§1): internal-timer score observation
             # from the SAME verified parse — failure-isolated, and
             # nothing here feeds any decision path (§19).
@@ -5986,6 +6098,9 @@ class PokerBetCollector:
                     self._attempt_streak[gid] = self._attempt_streak.get(gid, 0) + 1
                     continue
                 text = page.inner_text("body", timeout=10000)
+                # Quarter-total lines from the Quarters market tab (the main
+                # event text above stays untouched for the full-game parse).
+                quarter_text = self._read_quarters_tab_text(page)
                 # PHASE 2: line-parse timing (event-view scoreboard +
                 # market text -> structured parse) is its own bucket so a
                 # slow parse is never misattributed to page capture.
@@ -6036,7 +6151,8 @@ class PokerBetCollector:
                 cur = int(eh) + int(ea)
                 if self._is_final_state(parsed) and (
                         prev_tot is None or cur >= prev_tot):
-                    self._capture_event_state(page, cls, game, text, end=True)
+                    self._capture_event_state(page, cls, game, text, end=True,
+                                              quarter_text=quarter_text)
                     captured += 1
                     continue
                 sig = self._detect_event_reset(
@@ -6061,7 +6177,8 @@ class PokerBetCollector:
                         game.classification = url_cls.value
                         game.game_family = url_cls.game_family.value
                     self._safe_upsert_game(game)
-                self._capture_event_state(page, cls, game, text)
+                self._capture_event_state(page, cls, game, text,
+                                          quarter_text=quarter_text)
                 captured += 1
                 self._last_market_at[gid] = now
                 self._last_market_attempt_at[gid] = now

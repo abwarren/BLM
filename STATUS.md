@@ -1,3 +1,56 @@
+## 2027-01-02 — QUARTERLY LINE CAPTURE ADDED TO COLLECTOR EVENT-VIEW PATH (CODE ONLY, NOT DEPLOYED)
+
+**Trigger:** operator — "implement a quarterly line into the collector — write code,
+ do not deploy yet".
+
+**Status:** IMPLEMENTED — TARGETED TESTS PASS; LIVE EVENT-VIEW VERIFICATION
+ PENDING. No service restart, no DB write, no deployment.
+
+**Why:** read-only DB audit showed the WS path stores Cyber Q1-Q3 QuarterTotal
+lines, but Q4 QuarterTotal is absent for most Cyber games (0 Q4 rows in sampled
+Nov-Dec games; e.g. game 31722264 Q4 frame had MatchTotal only). The collector
+event-view path parsed only game totals and never read the Quarters market tab.
+
+**Change:**
+- `blm_v4/event_parser.py`: parse quarter-total sections ("1st..4th Quarter
+  Total [Points]") with the same price-aware ladder selection as game totals;
+  added `quarters` to parse output/markets_json and pure `parse_quarter_totals()`;
+  quarter headers are excluded from team totals.
+- `blm_v4/collector.py`: slow event-view visit clicks the "Quarters" market tab
+  (`_read_quarters_tab_text`, failure-isolated) after reading the main text;
+  `_capture_event_state` records quarter lines from the main text and the tab
+  text via `_record_event_quarter_lines` -> existing quarter persistence worker
+  (`quarter_market_observations`, market_type QuarterTotal, Q1..Q4, raw ladder
+  kept, source event_view). Collection-only; no alert/betting/threshold change.
+- `tests/test_event_quarter_lines.py` (new, 6 tests).
+
+**Tests:**
+- `tests/test_event_quarter_lines.py` + `test_event_view_selected_section.py` +
+  `test_market_line_selection_2026_09_16.py`: 43 passed.
+- Pre-existing failures (not caused by this change): `test_quarter_collection.py`
+  3 failed, `test_quarter_persist_worker_2026_10_04.py` 8 failed (stub drift /
+  missing worker attrs in dirty tree).
+- Not run: full suite; live page tab click not verified against PokerBet.
+
+**Files changed:** `blm_v4/event_parser.py`, `blm_v4/collector.py` (additive hunks
+ only; other agents' uncommitted collector changes untouched),
+ `tests/test_event_quarter_lines.py`, `STATUS.md`.
+
+**Next actions:** live-verify the Quarters tab click on one Cyber event page in a
+controlled (non-production) browser session, confirm Q4 QuarterTotal rows land
+in `quarter_market_observations`, then restart the collector when authorized.
+
+**Git State**
+Branch: fix/persistence-drop-window-2026-11-23
+Commit: (this commit)
+Remote: git@github.com:abwarren/BLM.git
+Push status: pending
+Working tree: other agents' uncommitted files left untouched
+Next agent should start from: `tests/test_event_quarter_lines.py` and the
+`Quarters` tab helper in `blm_v4/collector.py`.
+
+---
+
 ## 2026-12-30 — FINAL SCORE DATABASE RECONCILIATION (LOCAL ONLY)
 
 **Trigger:** final score database reconciliation directive (locate and use
